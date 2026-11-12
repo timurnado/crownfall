@@ -1,4 +1,4 @@
-# CROWNFALL: game design
+# TOWERWARD: game design
 
 Numbers quoted here are a snapshot; the source of truth is `data/*.json`.
 
@@ -6,7 +6,7 @@ Numbers quoted here are a snapshot; the source of truth is `data/*.json`.
 
 Reference points (from genre knowledge, not a paid market study): Kingdom Rush series (fixed build slots, 4 tower families, hero + abilities, stars), Bloons TD 6 (deep upgrades, long retention), Realm Defense, Infinitode, Element TD 2, Arknights (heavier, gacha). What players of the classic branch reward: readable maps, towers with distinct jobs, short sessions (8–12 min), three-star replay. What they punish: energy timers, pay-to-win power-ups, forced ads.
 
-CROWNFALL's angle: the classic fixed-slot formula, played on a battlefield that looks like a real landscape seen from a high strategy camera rather than a cartoon diorama. No heroes, no gacha, no energy.
+Towerward's angle: the classic fixed-slot formula, played on a battlefield that looks like a real landscape seen from a high strategy camera rather than a cartoon diorama. No heroes, no gacha, no energy.
 
 ## Core loop
 

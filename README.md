@@ -1,4 +1,4 @@
-# CROWNFALL: The Last Bastion
+# TOWERWARD: The Last Bastion
 
 Fantasy tower defense for iOS, Android and Huawei AppGallery. *Build. Defend. Survive.*
 

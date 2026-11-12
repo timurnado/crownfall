@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 
-config/name="CROWNFALL: The Last Bastion"
+config/name="TOWERWARD: The Last Bastion"
 config/description="Build. Defend. Survive."
 config/version="0.1.0"
 run/main_scene="res://scenes/main.tscn"
