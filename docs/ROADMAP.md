@@ -13,7 +13,7 @@
 
 1. **Device build**: export presets, Codemagic workflows (iOS TestFlight, Android/Huawei APK), first run on real phones. Measure fps, memory, load time; tune camera and touch feel on device.
 2. **Audio pass**: listen to and replace weak takes of the generated SFX, add music, mix on device.
-3. **Art pass 1**: OpenArt concept sheets for towers and enemies → pick the image-to-3D route (needs approval) → replace blockouts for Archer tower and Goblin Runner first to prove the pipeline, then the rest. Tree models with LODs.
+3. **Art pass 1**: concept sheets exist (`art/concepts/`). Run `tools/gen3d/image_to_glb.py` (TripoSR) on the six tower crops, judge quality in engine, then replace blockouts for Archer tower and Goblin Runner first to prove the pipeline, then the rest. Tree models with LODs.
 4. **Feel pass**: human playtests of Greenvale 1, rebalance, tutorial hints for the first two waves.
 5. Phase 3 content: Greenvale levels 2–6, tower unlock order, permanent progression.
 
