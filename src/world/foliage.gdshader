@@ -7,7 +7,7 @@ render_mode cull_disabled, depth_prepass_alpha;
 uniform sampler2D leaf_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float wind = 0.1;
-uniform float alpha_cut = 0.42;
+uniform float alpha_cut = 0.25;  // below the atlas mean coverage, so far mips stay solid instead of vanishing
 
 varying float tree_rand;
 

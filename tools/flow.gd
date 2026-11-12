@@ -1,0 +1,91 @@
+extends Node
+## Verifies the app flow with real clicks: title -> level select -> battle, then a
+## close-up of a wave with a meteor strike.  tools/shot.sh res://tools/flow.tscn -- out=/tmp/flow
+
+var out := "/tmp/flow"
+var report := PackedStringArray()
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("out="):
+			out = a.substr(4)
+	DirAccess.make_dir_recursive_absolute(out)
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _frames(5)
+	await _shot("title")
+	await _click(_find_button(main, tr("menu.play")))
+	await _frames(3)
+	await _shot("levels")
+	var level_btn := _find_button(main, tr("level.greenvale_01.name"))
+	_expect(level_btn != null, "level select lists Riverwatch Crossing")
+	await _click(level_btn)
+	await _frames(6)
+	var battle: Battle = main._screen as Battle
+	_expect(battle != null, "clicking the level starts a battle")
+	if battle:
+		battle.input.tap_max_ms = 600000
+		for step in [[10, "archer"], [8, "cannon"], [9, "frost"], [7, "arcane"]]:
+			battle.select_slot(step[0])
+			battle.build_selected(step[1])
+		battle.deselect()
+		battle.start_wave()
+		battle.cam.zoom_by(0.01)
+		battle.cam.jump_to(Vector2(2, 4))
+		battle.speed = 2
+		battle.max_steps_per_frame = 30
+		var guard := 0
+		while guard < 400:
+			guard += 1
+			await get_tree().process_frame
+			var near := 0
+			for e in battle.sim.enemies:
+				if e.pos.distance_to(Vector2(-2, 5)) < 9.0:
+					near += 1
+			if near >= 3:
+				break
+		await _shot("closeup_wave")
+		battle.sim.cast_ability("meteor", Vector2(0, 5))
+		await _frames(2)
+		await _shot("closeup_meteor_falling")
+		await _frames(6)
+		await _shot("closeup_meteor_after")
+	print("\n".join(report))
+	get_tree().quit()
+
+
+func _find_button(root: Node, text: String) -> Button:
+	for n in root.find_children("*", "Button", true, false):
+		if n.text == text and n.is_visible_in_tree():
+			return n
+	return null
+
+
+func _expect(cond: bool, what: String) -> void:
+	report.append(("PASS  " if cond else "FAIL  ") + what)
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _shot(shot_name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, shot_name])
+
+
+func _click(b: Button) -> void:
+	if b == null:
+		report.append("FAIL  button not found")
+		return
+	var pos := b.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = pos
+		ev.global_position = pos
+		Input.parse_input_event(ev)
+		await _frames(1)
