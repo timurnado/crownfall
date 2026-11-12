@@ -13,7 +13,7 @@
 
 1. **Device build**: export presets, Codemagic workflows (iOS TestFlight, Android/Huawei APK), first run on real phones. Measure fps, memory, load time; tune camera and touch feel on device.
 2. **Audio pass**: listen to and replace weak takes of the generated SFX, add music, mix on device.
-3. **Art pass 1**: concept sheets exist (`art/concepts/`). Run `tools/gen3d/image_to_glb.py` (TripoSR) on the six tower crops, judge quality in engine, then replace blockouts for Archer tower and Goblin Runner first to prove the pipeline, then the rest. Tree models with LODs.
+3. **Art pass 1**: concept sheets exist (`art/concepts/`). TripoSR has turned the six tower crops into `assets/models/towers/<id>.glb` (6k tris, vertex colours, upright, pivot at ground centre). Archer, frost and arcane read well; ballista arms are blobby, the cannon barrel and the venom cauldron/pipes are lost. Next: judge them in engine, then replace blockouts for Archer tower and Goblin Runner first to prove the pipeline, then the rest. Tree models with LODs.
 4. **Feel pass**: human playtests of Greenvale 1, rebalance, tutorial hints for the first two waves.
 5. Phase 3 content: Greenvale levels 2–6, tower unlock order, permanent progression.
 
