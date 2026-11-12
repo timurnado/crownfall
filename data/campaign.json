@@ -1,0 +1,8 @@
+{
+  "regions": [
+    {"id": "greenvale", "name_key": "region.greenvale", "levels": ["greenvale_01"]},
+    {"id": "ashen", "name_key": "region.ashen", "levels": [], "locked": true},
+    {"id": "frostpeak", "name_key": "region.frostpeak", "levels": [], "locked": true},
+    {"id": "cursed", "name_key": "region.cursed", "levels": [], "locked": true}
+  ]
+}

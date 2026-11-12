@@ -1,0 +1,90 @@
+class_name DataLoader
+extends RefCounted
+## Loads and validates the JSON game data. Validation failures are returned as
+## a list of human-readable problems so bad data is caught by tests, not players.
+
+const DATA_DIR := "res://data/"
+
+
+static func load_json(path: String) -> Dictionary:
+	var text := FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		push_error("Data file missing or empty: %s" % path)
+		return {}
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("Data file is not a JSON object: %s" % path)
+		return {}
+	var d: Dictionary = parsed
+	d.erase("_doc")
+	return d
+
+
+static func load_all() -> Dictionary:
+	var db := {
+		"towers": load_json(DATA_DIR + "towers.json"),
+		"enemies": load_json(DATA_DIR + "enemies.json"),
+		"abilities": load_json(DATA_DIR + "abilities.json"),
+		"economy": load_json(DATA_DIR + "economy.json"),
+		"campaign": load_json(DATA_DIR + "campaign.json"),
+		"levels": {},
+	}
+	for region in db.campaign.get("regions", []):
+		for id in region.get("levels", []):
+			db.levels[id] = load_json(DATA_DIR + "levels/%s.json" % id)
+	return db
+
+
+static func new_sim(db: Dictionary, level_id: String, rng_seed := 1) -> SimWorld:
+	return SimWorld.new(db.levels[level_id], db.towers, db.enemies, db.abilities, db.economy, rng_seed)
+
+
+static func validate(db: Dictionary) -> PackedStringArray:
+	var errs := PackedStringArray()
+	for id in db.towers:
+		var t: Dictionary = db.towers[id]
+		if t.get("levels", []).size() != 3:
+			errs.append("tower %s: expected 3 levels" % id)
+		for lv in t.get("levels", []):
+			for key in ["cost", "damage", "range", "cooldown", "projectile_speed"]:
+				if not lv.has(key):
+					errs.append("tower %s: level missing %s" % [id, key])
+		if t.get("damage_type", "") not in ["physical", "magic", "poison"]:
+			errs.append("tower %s: bad damage_type" % id)
+	for id in db.enemies:
+		var e: Dictionary = db.enemies[id]
+		for key in ["health", "speed", "armor", "magic_resist", "reward", "leak", "radius"]:
+			if not e.has(key):
+				errs.append("enemy %s: missing %s" % [id, key])
+	for id in db.levels:
+		var lv: Dictionary = db.levels[id]
+		if lv.is_empty():
+			errs.append("level %s: failed to load" % id)
+			continue
+		var routes := {}
+		for rid in lv.routes:
+			routes[rid] = SimRoute.new(rid, lv.routes[rid].points, lv.routes[rid].get("air", false))
+		for tid in lv.towers:
+			if not db.towers.has(tid):
+				errs.append("level %s: unknown tower %s" % [id, tid])
+		for i in lv.waves.size():
+			for g in lv.waves[i].groups:
+				if not db.enemies.has(g.enemy):
+					errs.append("level %s wave %d: unknown enemy %s" % [id, i + 1, g.enemy])
+				if not routes.has(g.route):
+					errs.append("level %s wave %d: unknown route %s" % [id, i + 1, g.route])
+				elif db.enemies.has(g.enemy) and routes[g.route].is_air != bool(db.enemies[g.enemy].get("flying", false)):
+					errs.append("level %s wave %d: %s on mismatched route %s" % [id, i + 1, g.enemy, g.route])
+		# Build slots must never sit on a ground route, the river, or each other.
+		var river: SimRoute = SimRoute.new("river", lv.world.river) if lv.world.has("river") else null
+		for a in lv.build_slots.size():
+			var p := Vector2(lv.build_slots[a][0], lv.build_slots[a][1])
+			for rid in routes:
+				if not routes[rid].is_air and routes[rid].distance_to_point(p) < 3.5:
+					errs.append("level %s: slot %d too close to route %s" % [id, a, rid])
+			if river and river.distance_to_point(p) < 5.0:
+				errs.append("level %s: slot %d too close to river" % [id, a])
+			for b in range(a + 1, lv.build_slots.size()):
+				if p.distance_to(Vector2(lv.build_slots[b][0], lv.build_slots[b][1])) < 5.0:
+					errs.append("level %s: slots %d and %d overlap" % [id, a, b])
+	return errs

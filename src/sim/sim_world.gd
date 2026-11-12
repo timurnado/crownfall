@@ -1,0 +1,533 @@
+class_name SimWorld
+extends RefCounted
+## Deterministic, engine-independent battle simulation.
+##
+## Owns every gameplay rule (movement, targeting, damage, economy, waves,
+## abilities). It never touches nodes: the presentation layer sends commands
+## (build_tower, start_wave, ...) and reads `events` + public state each frame.
+## That keeps the rules testable headless and lets balance bots play levels.
+
+const STATE_BUILD := "build"
+const STATE_WAVE := "wave"
+const STATE_VICTORY := "victory"
+const STATE_DEFEAT := "defeat"
+
+class Projectile:
+	extends RefCounted
+	var uid: int
+	var kind: String
+	var pos: Vector2
+	var target_uid: int
+	var target_pos: Vector2
+	var speed: float
+	var stats: Dictionary
+	var damage_type: String
+	var hits_air: bool
+
+var level: Dictionary
+var tower_defs: Dictionary
+var enemy_defs: Dictionary
+var ability_defs: Dictionary
+var economy: Dictionary
+
+var state := STATE_BUILD
+var gold := 0
+var lives := 0
+var max_lives := 0
+var wave_index := -1  # index of the wave in progress / last started
+var time := 0.0
+var routes: Dictionary = {}
+var slots: PackedVector2Array
+var towers: Dictionary = {}  # slot index -> SimTower
+var enemies: Array[SimEnemy] = []
+var projectiles: Array[Projectile] = []
+var ability_cooldowns: Dictionary = {}
+var barrier_points := 0
+var barrier_time := 0.0
+var events: Array[Dictionary] = []
+var stats := {"kills": 0, "leaks": 0, "gold_earned": 0, "towers_built": 0}
+
+var _rng := RandomNumberGenerator.new()
+var _next_uid := 1
+var _pending_spawns: Array[Dictionary] = []
+var _wave_time := 0.0
+var _pending_strikes: Array[Dictionary] = []
+var _by_uid: Dictionary = {}
+
+
+func _init(level_def: Dictionary, towers_def: Dictionary, enemies_def: Dictionary,
+		abilities_def: Dictionary, economy_def: Dictionary, rng_seed := 1) -> void:
+	level = level_def
+	tower_defs = towers_def
+	enemy_defs = enemies_def
+	ability_defs = abilities_def
+	economy = economy_def
+	_rng.seed = rng_seed
+	gold = int(level.start_gold)
+	lives = int(level.lives)
+	max_lives = lives
+	for id in level.routes:
+		var r: Dictionary = level.routes[id]
+		routes[id] = SimRoute.new(id, r.points, r.get("air", false))
+	for s in level.build_slots:
+		slots.append(Vector2(s[0], s[1]))
+	for id in level.get("abilities", []):
+		ability_cooldowns[id] = 0.0
+
+
+# ---------------------------------------------------------------- commands
+
+func wave_count() -> int:
+	return level.waves.size()
+
+
+func can_start_wave() -> bool:
+	return state == STATE_BUILD and wave_index + 1 < wave_count()
+
+
+func start_wave() -> bool:
+	if not can_start_wave():
+		return false
+	wave_index += 1
+	state = STATE_WAVE
+	_wave_time = 0.0
+	_pending_spawns.clear()
+	for g in level.waves[wave_index].groups:
+		var t: float = g.get("delay", 0.0)
+		for i in int(g.count):
+			_pending_spawns.append({"t": t + i * float(g.interval), "enemy": g.enemy, "route": g.route})
+	_pending_spawns.sort_custom(func(a, b): return a.t < b.t)
+	events.append({"t": "wave_start", "index": wave_index, "boss": level.waves[wave_index].get("boss", false)})
+	return true
+
+
+func build_cost(type_id: String) -> int:
+	return int(tower_defs[type_id].levels[0].cost)
+
+
+func can_build(slot: int, type_id: String) -> bool:
+	return _playing() and slot >= 0 and slot < slots.size() and not towers.has(slot) \
+		and tower_defs.has(type_id) and type_id in level.towers and gold >= build_cost(type_id)
+
+
+func build_tower(slot: int, type_id: String) -> bool:
+	if not can_build(slot, type_id):
+		return false
+	var t := SimTower.new()
+	t.slot = slot
+	t.type_id = type_id
+	t.def = tower_defs[type_id]
+	t.pos = slots[slot]
+	t.invested = build_cost(type_id)
+	gold -= t.invested
+	towers[slot] = t
+	stats.towers_built += 1
+	events.append({"t": "tower_built", "slot": slot})
+	return true
+
+
+func can_upgrade(slot: int) -> bool:
+	if not _playing() or not towers.has(slot):
+		return false
+	var t: SimTower = towers[slot]
+	return t.can_upgrade() and gold >= t.upgrade_cost()
+
+
+func upgrade_tower(slot: int) -> bool:
+	if not can_upgrade(slot):
+		return false
+	var t: SimTower = towers[slot]
+	var cost := t.upgrade_cost()
+	gold -= cost
+	t.invested += cost
+	t.level += 1
+	events.append({"t": "tower_upgraded", "slot": slot})
+	return true
+
+
+func sell_value(slot: int) -> int:
+	if not towers.has(slot):
+		return 0
+	return int(floor(towers[slot].invested * float(economy.sell_refund)))
+
+
+func sell_tower(slot: int) -> bool:
+	if not _playing() or not towers.has(slot):
+		return false
+	gold += sell_value(slot)
+	towers.erase(slot)
+	events.append({"t": "tower_sold", "slot": slot})
+	return true
+
+
+func set_target_mode(slot: int, mode: String) -> bool:
+	if not towers.has(slot) or mode not in SimTower.TARGET_MODES:
+		return false
+	towers[slot].target_mode = mode
+	return true
+
+
+func can_cast(id: String) -> bool:
+	return _playing() and ability_cooldowns.has(id) and ability_cooldowns[id] <= 0.0
+
+
+func cast_ability(id: String, at: Vector2) -> bool:
+	if not can_cast(id):
+		return false
+	var a: Dictionary = ability_defs[id]
+	ability_cooldowns[id] = float(a.cooldown)
+	match id:
+		"meteor":
+			_pending_strikes.append({"t": float(a.delay), "pos": at, "def": a})
+		"frost_nova":
+			for e in enemies:
+				if e.alive and e.pos.distance_to(at) <= float(a.radius):
+					e.freeze_time = maxf(e.freeze_time, float(a.boss_freeze if e.def.get("boss", false) else a.freeze))
+		"barrier":
+			barrier_points = int(a.absorb)
+			barrier_time = float(a.duration)
+	events.append({"t": "ability", "id": id, "pos": at})
+	return true
+
+
+func enemy_by_uid(uid: int) -> SimEnemy:
+	return _by_uid.get(uid)
+
+
+func stars() -> int:
+	if state != STATE_VICTORY:
+		return 0
+	var ratio := float(lives) / float(max_lives)
+	var n := 0
+	for th in economy.star_thresholds:
+		if ratio >= float(th):
+			n += 1
+	return n
+
+
+# ------------------------------------------------------------------- tick
+
+func step(dt: float) -> void:
+	if not _playing():
+		return
+	time += dt
+	for id in ability_cooldowns:
+		ability_cooldowns[id] = maxf(0.0, ability_cooldowns[id] - dt)
+	if barrier_time > 0.0:
+		barrier_time -= dt
+		if barrier_time <= 0.0:
+			barrier_points = 0
+	if state == STATE_WAVE:
+		_spawn(dt)
+	_update_strikes(dt)
+	_update_enemies(dt)
+	_update_towers(dt)
+	_update_projectiles(dt)
+	_cleanup()
+	_check_end()
+
+
+func _playing() -> bool:
+	return state == STATE_BUILD or state == STATE_WAVE
+
+
+func _spawn(dt: float) -> void:
+	_wave_time += dt
+	while not _pending_spawns.is_empty() and _pending_spawns[0].t <= _wave_time:
+		var s: Dictionary = _pending_spawns.pop_front()
+		spawn_enemy(s.enemy, s.route)
+
+
+func spawn_enemy(type_id: String, route_id: String, at_dist := 0.0) -> SimEnemy:
+	var e := SimEnemy.new()
+	e.uid = _next_uid
+	_next_uid += 1
+	e.type_id = type_id
+	e.def = enemy_defs[type_id]
+	e.route = routes[route_id]
+	e.dist = at_dist
+	e.flying = e.def.get("flying", false)
+	e.max_health = float(e.def.health)
+	e.health = e.max_health
+	e.max_shield = float(e.def.get("shield", 0.0))
+	e.shield = e.max_shield
+	e.lateral = _rng.randf_range(-0.9, 0.9)
+	e.skill_timer = _rng.randf_range(0.5, 1.5)
+	_place(e)
+	enemies.append(e)
+	_by_uid[e.uid] = e
+	events.append({"t": "spawn", "uid": e.uid})
+	return e
+
+
+func _place(e: SimEnemy) -> void:
+	var dir := e.route.direction_at(e.dist)
+	e.pos = e.route.position_at(e.dist) + Vector2(-dir.y, dir.x) * e.lateral
+
+
+func _update_enemies(dt: float) -> void:
+	for e in enemies:
+		if not e.alive:
+			continue
+		# status effects
+		if e.poison_time > 0.0:
+			e.poison_time -= dt
+			e.health -= e.poison_dps * dt
+			if e.health <= 0.0:
+				_kill(e)
+				continue
+		elif e.def.has("regen") and e.health < e.max_health:
+			e.health = minf(e.max_health, e.health + float(e.def.regen) * dt)
+		if e.slow_time > 0.0:
+			e.slow_time -= dt
+			if e.slow_time <= 0.0:
+				e.slow_factor = 0.0
+		if e.haste_time > 0.0:
+			e.haste_time -= dt
+			if e.haste_time <= 0.0:
+				e.haste = 0.0
+		if e.freeze_time > 0.0:
+			e.freeze_time -= dt
+			continue
+		# special behaviours
+		e.skill_timer -= dt
+		if e.skill_timer <= 0.0:
+			_use_skill(e)
+		# movement
+		e.dist += float(e.def.speed) * (1.0 - e.slow_factor) * (1.0 + e.haste) * dt
+		if e.dist >= e.route.length:
+			_leak(e)
+		else:
+			_place(e)
+
+
+func _use_skill(e: SimEnemy) -> void:
+	var d := e.def
+	if d.has("heal"):
+		var h: Dictionary = d.heal
+		e.skill_timer = float(h.interval)
+		var healed := false
+		for o in enemies:
+			if o.alive and o != e and o.health < o.max_health and o.pos.distance_to(e.pos) <= float(h.radius):
+				o.health = minf(o.max_health, o.health + float(h.amount))
+				healed = true
+		if healed:
+			events.append({"t": "heal", "uid": e.uid, "radius": h.radius})
+	elif d.has("suppress"):
+		var s: Dictionary = d.suppress
+		e.skill_timer = float(s.interval)
+		var best: SimTower = null
+		var best_d := float(s.range)
+		for slot in towers:
+			var t: SimTower = towers[slot]
+			var dd := t.pos.distance_to(e.pos)
+			if dd <= best_d:
+				best_d = dd
+				best = t
+		if best:
+			best.suppress_factor = float(s.factor)
+			best.suppress_time = float(s.duration)
+			events.append({"t": "suppress", "uid": e.uid, "slot": best.slot})
+	elif d.has("rally"):
+		var r: Dictionary = d.rally
+		e.skill_timer = float(r.interval)
+		for o in enemies:
+			if o.alive and o != e and o.pos.distance_to(e.pos) <= float(r.radius):
+				o.haste = float(r.speed_bonus)
+				o.haste_time = float(r.duration)
+		events.append({"t": "rally", "uid": e.uid, "radius": r.radius})
+	else:
+		e.skill_timer = INF
+
+
+func _update_towers(dt: float) -> void:
+	for slot in towers:
+		var t: SimTower = towers[slot]
+		if t.suppress_time > 0.0:
+			t.suppress_time -= dt
+			if t.suppress_time <= 0.0:
+				t.suppress_factor = 0.0
+		t.cooldown -= dt * (1.0 - t.suppress_factor)
+		if t.cooldown > 0.0:
+			continue
+		var target := _pick_target(t)
+		if target == null:
+			t.cooldown = 0.0
+			continue
+		var s := t.stats()
+		t.cooldown = float(s.cooldown)
+		t.target_uid = target.uid
+		_fire(t, target, s)
+
+
+func _pick_target(t: SimTower) -> SimEnemy:
+	var s := t.stats()
+	var rng2: float = float(s.range) * float(s.range)
+	var hits_air: bool = t.def.targets_air
+	var wants_fresh := s.has("poison_dps") or s.has("slow")
+	var best: SimEnemy = null
+	var best_score := -INF
+	for e in enemies:
+		if not e.alive or (e.flying and not hits_air):
+			continue
+		var d2 := e.pos.distance_squared_to(t.pos)
+		if d2 > rng2:
+			continue
+		var score: float
+		match t.target_mode:
+			"last": score = -e.progress()
+			"strong": score = e.health + e.shield
+			"close": score = -d2
+			_: score = e.progress()
+		# Support towers spread their effect instead of re-hitting the same enemy.
+		if wants_fresh:
+			var affected := (s.has("poison_dps") and e.poison_time > 0.4) or (s.has("slow") and e.slow_time > 0.4)
+			if not affected:
+				score += 1000.0
+		if score > best_score:
+			best_score = score
+			best = e
+	return best
+
+
+func _fire(t: SimTower, target: SimEnemy, s: Dictionary) -> void:
+	var speed := float(s.projectile_speed)
+	if speed <= 0.0:  # hitscan (beam)
+		events.append({"t": "shot", "slot": t.slot, "kind": t.def.projectile, "target": target.uid, "to": target.pos})
+		_impact(target.pos, target, s, t.def.damage_type, t.def.targets_air, t.def.projectile)
+		return
+	var p := Projectile.new()
+	p.uid = _next_uid
+	_next_uid += 1
+	p.kind = t.def.projectile
+	p.pos = t.pos
+	p.target_uid = target.uid
+	p.target_pos = target.pos
+	p.speed = speed
+	p.stats = s
+	p.damage_type = t.def.damage_type
+	p.hits_air = t.def.targets_air
+	projectiles.append(p)
+	events.append({"t": "shot", "slot": t.slot, "kind": p.kind, "target": target.uid, "proj": p.uid})
+
+
+func _update_projectiles(dt: float) -> void:
+	var i := projectiles.size() - 1
+	while i >= 0:
+		var p := projectiles[i]
+		var target: SimEnemy = _by_uid.get(p.target_uid)
+		if target != null and target.alive:
+			p.target_pos = target.pos
+		else:
+			target = null
+		var to := p.target_pos - p.pos
+		var move := p.speed * dt
+		if to.length() <= move:
+			p.pos = p.target_pos
+			_impact(p.pos, target, p.stats, p.damage_type, p.hits_air, p.kind)
+			projectiles.remove_at(i)
+		else:
+			p.pos += to.normalized() * move
+		i -= 1
+
+
+func _impact(at: Vector2, target: SimEnemy, s: Dictionary, dmg_type: String, hits_air: bool, kind: String) -> void:
+	var splash := float(s.get("splash", 0.0))
+	events.append({"t": "hit", "pos": at, "kind": kind, "splash": splash, "air": target != null and target.flying})
+	if splash > 0.0:
+		for e in enemies:
+			if e.alive and (hits_air or not e.flying) and e.pos.distance_to(at) <= splash + float(e.def.radius):
+				_apply_hit(e, s, dmg_type)
+	elif target != null and target.alive:
+		_apply_hit(target, s, dmg_type)
+
+
+func _apply_hit(e: SimEnemy, s: Dictionary, dmg_type: String) -> void:
+	if s.has("slow") and not e.def.get("slow_immune", false):
+		var f := float(s.slow) * (1.0 - float(e.def.get("slow_resist", 0.0)))
+		if f >= e.slow_factor:
+			e.slow_factor = f
+			e.slow_time = float(s.slow_duration)
+	if s.has("poison_dps") and float(s.poison_dps) >= e.poison_dps * (1.0 if e.poison_time > 0.0 else 0.0):
+		e.poison_dps = float(s.poison_dps)
+		e.poison_time = float(s.poison_duration)
+	damage_enemy(e, float(s.damage), dmg_type, float(s.get("armor_pierce", 0.0)))
+
+
+func damage_enemy(e: SimEnemy, amount: float, dmg_type: String, pierce := 0.0) -> void:
+	if not e.alive:
+		return
+	match dmg_type:
+		"magic":
+			amount *= 1.0 - float(e.def.magic_resist)
+		"physical":
+			if e.shield > 0.0:
+				var absorbed := minf(e.shield, amount)
+				e.shield -= absorbed
+				amount -= absorbed
+			amount *= 1.0 - float(e.def.armor) * (1.0 - pierce)
+	e.health -= amount
+	if e.health <= 0.0:
+		_kill(e)
+
+
+func _update_strikes(dt: float) -> void:
+	var i := _pending_strikes.size() - 1
+	while i >= 0:
+		var st := _pending_strikes[i]
+		st.t -= dt
+		if st.t <= 0.0:
+			var a: Dictionary = st.def
+			events.append({"t": "strike", "pos": st.pos, "radius": a.radius})
+			for e in enemies:
+				if e.alive and e.pos.distance_to(st.pos) <= float(a.radius) + float(e.def.radius):
+					damage_enemy(e, float(a.damage), a.damage_type)
+			_pending_strikes.remove_at(i)
+		i -= 1
+
+
+func _kill(e: SimEnemy) -> void:
+	e.alive = false
+	e.health = 0.0
+	var reward := int(e.def.reward)
+	gold += reward
+	stats.kills += 1
+	stats.gold_earned += reward
+	events.append({"t": "death", "uid": e.uid, "reward": reward, "pos": e.pos})
+
+
+func _leak(e: SimEnemy) -> void:
+	e.alive = false
+	var cost := int(e.def.leak)
+	var absorbed := mini(cost, barrier_points)
+	barrier_points -= absorbed
+	cost -= absorbed
+	lives = maxi(0, lives - cost)
+	stats.leaks += 1
+	events.append({"t": "leak", "uid": e.uid, "lost": cost, "absorbed": absorbed})
+
+
+func _cleanup() -> void:
+	var i := enemies.size() - 1
+	while i >= 0:
+		if not enemies[i].alive:
+			_by_uid.erase(enemies[i].uid)
+			enemies.remove_at(i)
+		i -= 1
+
+
+func _check_end() -> void:
+	if lives <= 0:
+		state = STATE_DEFEAT
+		events.append({"t": "defeat"})
+		return
+	if state == STATE_WAVE and _pending_spawns.is_empty() and enemies.is_empty():
+		var bonus := int(economy.wave_clear_bonus_base) + int(economy.wave_clear_bonus_per_wave) * wave_index
+		if wave_index + 1 >= wave_count():
+			state = STATE_VICTORY
+			events.append({"t": "victory", "stars": stars()})
+		else:
+			state = STATE_BUILD
+			gold += bonus
+			stats.gold_earned += bonus
+			events.append({"t": "wave_clear", "index": wave_index, "bonus": bonus})

@@ -1,0 +1,23 @@
+{
+  "meteor": {
+    "name_key": "ability.meteor",
+    "cooldown": 50,
+    "radius": 4.5,
+    "damage": 180,
+    "damage_type": "magic",
+    "delay": 0.9
+  },
+  "frost_nova": {
+    "name_key": "ability.frost_nova",
+    "cooldown": 70,
+    "radius": 7.0,
+    "freeze": 3.0,
+    "boss_freeze": 1.0
+  },
+  "barrier": {
+    "name_key": "ability.barrier",
+    "cooldown": 90,
+    "absorb": 5,
+    "duration": 20
+  }
+}
