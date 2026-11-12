@@ -46,8 +46,8 @@ static func play(sim: SimWorld, plan: Array, use_abilities := false, max_seconds
 ## Mixed defence a thoughtful new player could find: archers early, a cannon at
 ## the junction, frost + ballista for armour, arcane for shields, venom for trolls.
 const PLAN_MIXED := [
-	[16, "archer"], [11, "archer"], [12, "cannon"], [17, "archer"], [10, "ballista"], [9, "venom"],
-	[15, "frost"], [14, "arcane"], [8, "cannon"], [13, "ballista"], [7, "archer"], [6, "arcane"],
+	[16, "archer"], [11, "archer"], [14, "arcane"], [17, "archer"], [12, "cannon"], [10, "ballista"],
+	[15, "frost"], [9, "venom"], [8, "cannon"], [13, "ballista"], [7, "archer"], [6, "arcane"],
 	[5, "venom"], [4, "archer"], [2, "ballista"], [3, "cannon"],
 ]
 const PLAN_ARCHERS_ONLY := [

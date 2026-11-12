@@ -68,7 +68,7 @@ func _init(level_def: Dictionary, towers_def: Dictionary, enemies_def: Dictionar
 	max_lives = lives
 	for id in level.routes:
 		var r: Dictionary = level.routes[id]
-		routes[id] = SimRoute.new(id, r.points, r.get("air", false))
+		routes[id] = SimRoute.new(id, r.points, r.get("air", false), true)
 	for s in level.build_slots:
 		slots.append(Vector2(s[0], s[1]))
 	for id in level.get("abilities", []):

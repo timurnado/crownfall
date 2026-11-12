@@ -1,0 +1,84 @@
+# CROWNFALL: game design
+
+Numbers quoted here are a snapshot; the source of truth is `data/*.json`.
+
+## Positioning
+
+Reference points (from genre knowledge, not a paid market study): Kingdom Rush series (fixed build slots, 4 tower families, hero + abilities, stars), Bloons TD 6 (deep upgrades, long retention), Realm Defense, Infinitode, Element TD 2, Arknights (heavier, gacha). What players of the classic branch reward: readable maps, towers with distinct jobs, short sessions (8–12 min), three-star replay. What they punish: energy timers, pay-to-win power-ups, forced ads.
+
+CROWNFALL's angle: the classic fixed-slot formula, played on a battlefield that looks like a real landscape seen from a high strategy camera rather than a cartoon diorama. No heroes, no gacha, no energy.
+
+## Core loop
+
+Select level → inspect map (routes, slots, next-wave preview) → build → start wave → kill for gold → upgrade/sell/retarget → survive final wave → stars → unlock.
+
+Rules that keep it simple: towers only on build slots (routes can never be blocked), one currency in battle (gold), lives instead of base HP, three abilities on cooldown.
+
+## Damage model
+
+| Type | Reduced by | Notes |
+|---|---|---|
+| Physical | armor (0–1), absorbed first by shield | Ballista has armor pierce |
+| Magic | magic resist | Ignores shields |
+| Poison | nothing | Damage over time; stops regeneration; ground only |
+
+## Towers (3 tiers each)
+
+| Tower | Role | Hits air | Counter to | Weak against |
+|---|---|---|---|---|
+| Archer | cheap, fast single target | yes | Goblin Runner, Harpy | Siege Brute, shields |
+| Ballista | slow heavy bolt, 60–80 % armor pierce | yes | Siege Brute, Stone Troll, Warlord | swarms |
+| Cannon | splash | no | grouped ground units | Harpy, single big targets |
+| Frost | area slow 30–50 % | yes | everything fast; multiplies other towers | Cursed Beast (immune), low damage |
+| Arcane | magic hitscan beam | yes | Orc Guard shields, armored units | Cursed Beast, Dark Shaman |
+| Venom | poison cloud | no | Stone Troll (regen), high-HP ground | Harpy, fast runners |
+
+Targeting modes per tower: first, last, strongest, closest. Support towers (frost, venom) automatically prefer enemies not yet affected.
+Later (after core is stable): a two-way branch at tier 3 for Archer and Cannon only.
+
+## Enemies
+
+| Enemy | Trait | Intended answer |
+|---|---|---|
+| Goblin Runner | fast, fragile, comes in packs | Archer, Cannon |
+| Orc Guard | armor 35 % + shield (physical only) | Arcane |
+| Stone Troll | huge HP, regenerates | Venom, Ballista |
+| Harpy | flies a separate, shorter route | Archer, Ballista, Arcane, Frost |
+| Dark Shaman | heals nearby enemies | focus with Ballista ("strongest"), Meteor |
+| Siege Brute | armor 70 %, costs 3 lives | Ballista, Venom, Arcane |
+| Goblin Archer | suppresses the nearest tower's fire rate | kill early; placement depth |
+| Cursed Beast | 75 % magic resist, immune to slow | physical damage |
+| The Warlord (boss) | 3200 HP, rallies escorts (+35 % speed), ends the level if he gets through | everything, saved abilities |
+
+Planned bosses: The Ancient Dragon (flying, Frostpeak), The Corrupted Guardian (Cursed Realm).
+
+## Abilities
+
+Meteor Strike (area magic damage, 50 s), Frost Nova (freeze 3 s, bosses 1 s, 70 s), Healing Barrier (absorbs the next 5 lives of leaks for 20 s, 90 s). The level is winnable without them (tested); they exist to rescue mistakes and to reach three stars.
+
+## Economy
+
+Start gold per level (300 on Greenvale 1), kill rewards, wave-clear bonus 20 + 4 × wave, sell refund 70 %. Stars by lives kept: 1 for any win, 2 at ≥ 50 %, 3 at ≥ 90 %.
+
+## Waves
+
+10–20 per level, authored as groups (enemy, count, interval, delay, route). Each wave introduces or combines at most one new idea; the HUD shows the composition of the next wave, and the air route is drawn on the ground before a wave with flyers.
+
+Greenvale 1 "Riverwatch Crossing": two ground entrances (west road over the bridge, north road) that merge before the castle, one air route. 18 build slots, 10 waves, Warlord finale.
+
+## Progression and retention (Phase 3–4)
+
+- World map with four regions (Greenvale, Ashen Lands, Frostpeak, Cursed Realm), ~30 levels, stars gate regions.
+- Tower unlocks through the campaign (start with Archer, Cannon; one new tower every 2–3 levels).
+- One permanent currency (Crown Shards, from stars and challenges) for a small upgrade tree (+start gold, cooldowns). Capped so it never replaces skill.
+- Daily challenge (one seeded modifier), weekly defense (endless on one map with a leaderboard later), achievements, cosmetic tower skins.
+- No energy, no wait timers, no notification spam.
+
+## Monetization (Phase 5)
+
+- Rewarded ads only, player-initiated: +1 ability charge before a level, double shard payout after a win.
+- One-time "Remove ads / supporter" purchase that grants the rewards without watching.
+- Cosmetic skins and later optional premium level packs.
+- Never: forced interstitials, paid power-ups that change difficulty, loot boxes.
+
+Platform notes: Apple (StoreKit, App Tracking Transparency if an ad SDK tracks, privacy labels), Google Play (Play Billing, families/ads policies), Huawei AppGallery (HMS IAP + Ads Kit, no GMS on device, separate build flavour and separate products). Each store's SDK is only linked in its own build.

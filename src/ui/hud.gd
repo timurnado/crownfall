@@ -1,0 +1,370 @@
+class_name Hud
+extends Control
+## Battle HUD. Compact corner widgets keep the battlefield clear; the context
+## panel only appears for the thing the player tapped. Emits intents; the
+## battle controller decides what they do.
+
+signal start_wave
+signal build_chosen(type_id: String)
+signal build_confirmed(type_id: String)
+signal upgrade_pressed
+signal sell_pressed
+signal target_mode_pressed
+signal ability_pressed(id: String)
+signal targeting_cancelled
+signal pause_pressed
+signal speed_pressed
+signal resume_pressed
+signal restart_pressed
+signal quit_pressed
+signal panel_closed
+
+var _lives: Label
+var _gold: Label
+var _wave: Label
+var _speed_btn: Button
+var _start_btn: Button
+var _preview: Label
+var _context: PanelContainer
+var _context_body: VBoxContainer
+var _toast: Label
+var _hint: PanelContainer
+var _overlay: ColorRect
+var _ability_btns: Dictionary = {}
+var _build_btns: Dictionary = {}
+var _pending_build := ""
+var _upgrade_btn: Button
+var _toast_tween: Tween
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var margins := UiKit.safe_margins(self)
+	add_child(margins)
+	var root := Control.new()
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margins.add_child(root)
+
+	# top-left: resources
+	var res := UiKit.panel(8)
+	var row := UiKit.hbox(14)
+	res.add_child(row)
+	_lives = _stat(row, "heart", UiKit.RED)
+	_gold = _stat(row, "coin", UiKit.GOLD)
+	_wave = _stat(row, "wave", UiKit.INK)
+	root.add_child(res)
+	res.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+
+	# top-right: speed + pause
+	var ctl := UiKit.hbox(8)
+	_speed_btn = UiKit.icon_button("play", 52)
+	_speed_btn.pressed.connect(func(): speed_pressed.emit())
+	ctl.add_child(_speed_btn)
+	var pause := UiKit.icon_button("pause", 52)
+	pause.pressed.connect(func(): pause_pressed.emit())
+	ctl.add_child(pause)
+	root.add_child(ctl)
+	ctl.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	ctl.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+
+	# bottom-left: abilities
+	var abil := UiKit.hbox(8)
+	abil.name = "Abilities"
+	root.add_child(abil)
+	abil.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	abil.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_ability_btns["_box"] = abil
+
+	# bottom-right: next wave
+	var wave_box := UiKit.vbox(6)
+	wave_box.alignment = BoxContainer.ALIGNMENT_END
+	_preview = UiKit.label("", 15, UiKit.DIM)
+	_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	wave_box.add_child(_preview)
+	_start_btn = UiKit.button("", Vector2(190, 58), true)
+	_start_btn.pressed.connect(func(): start_wave.emit())
+	wave_box.add_child(_start_btn)
+	root.add_child(wave_box)
+	wave_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	wave_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	wave_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+	# bottom-centre: context panel
+	_context = UiKit.panel(10)
+	_context_body = UiKit.vbox(8)
+	_context.add_child(_context_body)
+	_context.visible = false
+	root.add_child(_context)
+	_context.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_context.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_context.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+	# top-centre: toast + targeting hint
+	_toast = UiKit.label("", 26, UiKit.GOLD)
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.modulate.a = 0.0
+	root.add_child(_toast)
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_toast.offset_top = 70
+	_hint = UiKit.panel(8)
+	var hint_row := UiKit.hbox(12)
+	var hint_label := UiKit.label(tr("hud.pick_target"), 18)
+	hint_row.add_child(hint_label)
+	var cancel := UiKit.button(tr("hud.cancel"), Vector2(100, 44))
+	cancel.pressed.connect(func(): targeting_cancelled.emit())
+	hint_row.add_child(cancel)
+	_hint.add_child(hint_row)
+	_hint.visible = false
+	root.add_child(_hint)
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+
+	# full-screen overlay (pause / result)
+	_overlay = ColorRect.new()
+	_overlay.color = Color(0, 0, 0, 0.55)
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.visible = false
+	add_child(_overlay)
+
+
+func _stat(row: HBoxContainer, icon: String, tint: Color) -> Label:
+	var h := UiKit.hbox(6)
+	h.add_child(IconRect.new(icon, 26, tint))
+	var l := UiKit.label("0", 22)
+	h.add_child(l)
+	row.add_child(h)
+	return l
+
+
+func setup_abilities(ids: Array) -> void:
+	var box: HBoxContainer = _ability_btns["_box"]
+	for id in ids:
+		var b := UiKit.icon_button(id, 62)
+		var cd := ProgressBar.new()
+		cd.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cd.show_percentage = false
+		cd.fill_mode = ProgressBar.FILL_BOTTOM_TO_TOP
+		cd.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cd.add_theme_stylebox_override("background", StyleBoxEmpty.new())
+		cd.add_theme_stylebox_override("fill", UiKit.box(Color(0, 0, 0, 0.62), 10, Color(0, 0, 0, 0), 0))
+		cd.name = "Cooldown"
+		b.add_child(cd)
+		b.pressed.connect(func(): ability_pressed.emit(id))
+		box.add_child(b)
+		_ability_btns[id] = b
+
+
+# ---------------------------------------------------------------- per-frame
+
+func refresh(sim: SimWorld, speed: int) -> void:
+	_lives.text = str(sim.lives)
+	_gold.text = str(sim.gold)
+	_wave.text = tr("hud.wave") % [maxi(sim.wave_index + 1, 1) if sim.wave_index >= 0 else 0, sim.wave_count()]
+	var icon: IconRect = _speed_btn.find_child("Icon", true, false)
+	icon.icon = "fast" if speed > 1 else "play"
+	icon.color = UiKit.GOLD if speed > 1 else UiKit.INK
+	var building := sim.state == SimWorld.STATE_BUILD
+	_start_btn.visible = building
+	_preview.visible = building
+	for id in _ability_btns:
+		if id == "_box":
+			continue
+		var b: Button = _ability_btns[id]
+		var cd: ProgressBar = b.get_node("Cooldown")
+		cd.max_value = float(sim.ability_defs[id].cooldown)
+		cd.value = sim.ability_cooldowns[id]
+		b.disabled = sim.ability_cooldowns[id] > 0.0
+	for id in _build_btns:
+		var b: Button = _build_btns[id]
+		if is_instance_valid(b):
+			b.disabled = sim.gold < sim.build_cost(id)
+	if _upgrade_btn and is_instance_valid(_upgrade_btn) and _upgrade_btn.has_meta("slot"):
+		_upgrade_btn.disabled = not sim.can_upgrade(_upgrade_btn.get_meta("slot"))
+
+
+func set_wave_preview(sim: SimWorld) -> void:
+	var next := sim.wave_index + 1
+	if next >= sim.wave_count():
+		return
+	var wave: Dictionary = sim.level.waves[next]
+	var counts := {}
+	for g in wave.groups:
+		counts[g.enemy] = int(counts.get(g.enemy, 0)) + int(g.count)
+	var lines := PackedStringArray()
+	for id in counts:
+		lines.append("%d × %s" % [counts[id], tr(sim.enemy_defs[id].name_key)])
+	_preview.text = "\n".join(lines)
+	_start_btn.text = tr("hud.boss_wave") if wave.get("boss", false) else (tr("hud.start_wave") if next == 0 else tr("hud.next_wave"))
+
+
+func toast(text: String, color := UiKit.GOLD) -> void:
+	_toast.text = text
+	_toast.add_theme_color_override("font_color", color)
+	if _toast_tween:
+		_toast_tween.kill()
+	_toast.modulate.a = 1.0
+	_toast_tween = create_tween()
+	_toast_tween.tween_interval(1.6)
+	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.6)
+
+
+func set_targeting(active: bool) -> void:
+	_hint.visible = active
+	if active:
+		close_panel()
+
+
+# ---------------------------------------------------------------- context panel
+
+func _open_panel() -> void:
+	for c in _context_body.get_children():
+		c.queue_free()
+	_build_btns.clear()
+	_upgrade_btn = null
+	_context.visible = true
+	_context.reset_size()
+
+
+func close_panel() -> void:
+	_context.visible = false
+	_pending_build = ""
+
+
+func _panel_header(title: String, subtitle := "") -> void:
+	var head := UiKit.hbox(10)
+	var titles := UiKit.vbox(0)
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.add_child(UiKit.label(title, 20, UiKit.GOLD))
+	if subtitle != "":
+		var sub := UiKit.label(subtitle, 15, UiKit.DIM)
+		sub.name = "Subtitle"
+		titles.add_child(sub)
+	head.add_child(titles)
+	var x := UiKit.icon_button("close", 40)
+	x.pressed.connect(func(): panel_closed.emit())
+	head.add_child(x)
+	_context_body.add_child(head)
+
+
+func show_build_menu(sim: SimWorld) -> void:
+	_open_panel()
+	_pending_build = ""
+	var info := UiKit.label(" ", 15, UiKit.DIM)
+	info.custom_minimum_size.x = 420
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var row := UiKit.hbox(8)
+	for id in sim.level.towers:
+		var b := UiKit.icon_button(id, 58, str(sim.build_cost(id)))
+		b.pressed.connect(func():
+			if _pending_build == id:
+				build_confirmed.emit(id)
+				return
+			_pending_build = id
+			var s: Dictionary = sim.tower_defs[id].levels[0]
+			info.text = "%s — %s\n%s %d   %s %.0f   %s %.1f/s" % [tr(sim.tower_defs[id].name_key), tr(sim.tower_defs[id].role_key),
+				tr("hud.damage"), int(s.damage), tr("hud.range"), float(s.range), tr("hud.rate"), 1.0 / float(s.cooldown)]
+			for other in _build_btns:
+				UiKit.style_button(_build_btns[other], other == id)
+			build_chosen.emit(id))
+		row.add_child(b)
+		_build_btns[id] = b
+	var x := UiKit.icon_button("close", 58)
+	x.pressed.connect(func(): panel_closed.emit())
+	row.add_child(x)
+	_context_body.add_child(info)
+	_context_body.add_child(row)
+
+
+func show_tower(sim: SimWorld, slot: int) -> void:
+	_open_panel()
+	var t: SimTower = sim.towers[slot]
+	var s := t.stats()
+	_panel_header(tr(t.def.name_key), "%s   %s %d   %s %.0f   %s %.1f/s" % [tr("hud.level") % (t.level + 1),
+		tr("hud.damage"), int(s.damage), tr("hud.range"), float(s.range), tr("hud.rate"), 1.0 / float(s.cooldown)])
+	var row := UiKit.hbox(8)
+	_upgrade_btn = UiKit.button("", Vector2(170, 52), true)
+	if t.can_upgrade():
+		_upgrade_btn.text = "%s  %d" % [tr("hud.upgrade"), t.upgrade_cost()]
+		_upgrade_btn.set_meta("slot", slot)
+		_upgrade_btn.pressed.connect(func(): upgrade_pressed.emit())
+	else:
+		_upgrade_btn.text = tr("hud.max")
+		_upgrade_btn.disabled = true
+	row.add_child(_upgrade_btn)
+	var mode := UiKit.button("%s: %s" % [tr("hud.target"), tr("hud.target." + t.target_mode)], Vector2(170, 52))
+	mode.pressed.connect(func(): target_mode_pressed.emit())
+	row.add_child(mode)
+	var sell := UiKit.button("%s  +%d" % [tr("hud.sell"), sim.sell_value(slot)], Vector2(130, 52))
+	sell.pressed.connect(func(): sell_pressed.emit())
+	row.add_child(sell)
+	_context_body.add_child(row)
+
+
+func show_enemy(sim: SimWorld, e: SimEnemy) -> void:
+	_open_panel()
+	var d := e.def
+	_panel_header(tr(d.name_key), "%s %d / %d   %s %d%%   %s %d%%   %s %.1f" % [tr("hud.health"), ceili(e.health), int(e.max_health),
+		tr("hud.armor"), int(float(d.armor) * 100), tr("hud.resist"), int(float(d.magic_resist) * 100), tr("hud.speed"), float(d.speed)])
+
+
+func update_enemy(e: SimEnemy) -> void:
+	var sub: Label = _context_body.find_child("Subtitle", true, false)
+	if sub and e:
+		var d := e.def
+		sub.text = "%s %d / %d   %s %d%%   %s %d%%   %s %.1f" % [tr("hud.health"), ceili(e.health), int(e.max_health),
+			tr("hud.armor"), int(float(d.armor) * 100), tr("hud.resist"), int(float(d.magic_resist) * 100), tr("hud.speed"), float(d.speed)]
+
+
+# ---------------------------------------------------------------- overlays
+
+func _overlay_card(title: String, title_color: Color) -> VBoxContainer:
+	for c in _overlay.get_children():
+		c.queue_free()
+	_overlay.visible = true
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.add_child(center)
+	var card := UiKit.panel(26)
+	center.add_child(card)
+	var v := UiKit.vbox(14)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	card.add_child(v)
+	var t := UiKit.label(title, 40, title_color)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	return v
+
+
+func _overlay_button(v: VBoxContainer, text: String, sig: Signal, accent := false) -> void:
+	var b := UiKit.button(text, Vector2(260, 56), accent)
+	b.pressed.connect(func(): sig.emit())
+	v.add_child(b)
+
+
+func show_pause() -> void:
+	var v := _overlay_card(tr("hud.paused"), UiKit.INK)
+	_overlay_button(v, tr("hud.resume"), resume_pressed, true)
+	_overlay_button(v, tr("hud.restart"), restart_pressed)
+	_overlay_button(v, tr("hud.quit"), quit_pressed)
+
+
+func hide_overlay() -> void:
+	_overlay.visible = false
+
+
+func show_result(victory: bool, stars: int) -> void:
+	close_panel()
+	var v := _overlay_card(tr("hud.victory") if victory else tr("hud.defeat"), UiKit.GOLD if victory else UiKit.RED)
+	if victory:
+		var row := UiKit.hbox(10)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		for i in 3:
+			row.add_child(IconRect.new("star", 54, UiKit.GOLD if i < stars else Color(0.3, 0.3, 0.3)))
+		v.add_child(row)
+		_overlay_button(v, tr("hud.continue"), quit_pressed, true)
+		_overlay_button(v, tr("hud.retry"), restart_pressed)
+	else:
+		_overlay_button(v, tr("hud.retry"), restart_pressed, true)
+		_overlay_button(v, tr("hud.quit"), quit_pressed)

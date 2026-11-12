@@ -1,0 +1,569 @@
+class_name BattleView
+extends Node3D
+## Presentation of a running SimWorld: unit/tower/projectile nodes and effects.
+## Reads sim state and drains sim.events every frame; never changes the sim.
+
+const FLY_ALTITUDE := 6.5
+## Units are drawn larger than life so they stay readable from the strategy camera.
+const UNIT_SCALE := 1.6
+const MAX_FX := 48
+
+var sim: SimWorld
+var field: TerrainField
+var selected_slot := -1
+
+var _enemies: Dictionary = {}     # uid -> {root, mesh, bar, yaw}
+var _towers: Dictionary = {}      # slot -> Node3D
+var _projectiles: Dictionary = {} # uid -> {node, start, total, arc, kind}
+var _pools: Dictionary = {}
+var _slot_nodes: Array[MeshInstance3D] = []
+var _range_ring: MeshInstance3D
+var _select_ring: MeshInstance3D
+var _air_hint: MeshInstance3D
+var _barrier: MeshInstance3D
+var _bar_mesh: QuadMesh
+var _ring_mesh: ArrayMesh
+var _fx_count := 0
+var _overlay_slow := MeshKit.plain(Color(0.45, 0.75, 1.0, 0.45), 0.4)
+var _overlay_poison := MeshKit.plain(Color(0.4, 0.9, 0.2, 0.35), 0.6)
+var _overlay_frozen := MeshKit.plain(Color(0.8, 0.95, 1.0, 0.75), 0.15)
+
+
+func setup(sim_world: SimWorld, terrain_field: TerrainField) -> void:
+	sim = sim_world
+	field = terrain_field
+	_bar_mesh = QuadMesh.new()
+	_bar_mesh.size = Vector2(1.5, 0.2)
+	var bar_mat := ShaderMaterial.new()
+	bar_mat.shader = load("res://src/battle/healthbar.gdshader")
+	bar_mat.render_priority = 5
+	_bar_mesh.material = bar_mat
+	_ring_mesh = _annulus(0.93, 1.0)
+	_build_slots()
+	_range_ring = _flat_ring(Color(1.0, 0.92, 0.6, 0.8))
+	_select_ring = _flat_ring(Color(1.0, 0.85, 0.35, 0.95))
+	_build_air_hint()
+	_build_spawn_markers()
+	_build_barrier()
+
+
+# ------------------------------------------------------------------ world space helpers
+
+func ground(p: Vector2, lift := 0.0) -> Vector3:
+	return Vector3(p.x, field.walk_height(p.x, p.y) + lift, p.y)
+
+
+func enemy_world_pos(e: SimEnemy) -> Vector3:
+	return ground(e.pos, FLY_ALTITUDE if e.flying else 0.0)
+
+
+func slot_world_pos(i: int) -> Vector3:
+	return Vector3(field.slots[i].x, field.slot_height(i), field.slots[i].y)
+
+
+# ------------------------------------------------------------------ static markers
+
+static func _annulus(inner: float, outer: float, segs := 72) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in segs:
+		var a0 := i * TAU / segs
+		var a1 := (i + 1) * TAU / segs
+		var p := [Vector3(cos(a0) * inner, 0, sin(a0) * inner), Vector3(cos(a0) * outer, 0, sin(a0) * outer),
+			Vector3(cos(a1) * outer, 0, sin(a1) * outer), Vector3(cos(a1) * inner, 0, sin(a1) * inner)]
+		for k in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(p[k])
+	return st.commit()
+
+
+func _flat_material(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = color
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.no_depth_test = true
+	m.disable_fog = true
+	return m
+
+
+func _flat_ring(color: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _ring_mesh
+	mi.material_override = _flat_material(color)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	add_child(mi)
+	return mi
+
+
+func _build_slots() -> void:
+	var stone := MeshKit.pbr("wall", 0.5, Color(0.62, 0.61, 0.6))
+	var a := MeshKit.Assembly.new()
+	a.add(MeshKit.cyl(2.25, 2.4, 0.5, 16), MeshKit.at(Vector3(0, 0.05, 0)), stone)
+	for i in 8:
+		var ang := i * TAU / 8.0
+		a.add(MeshKit.box(Vector3(0.5, 0.35, 0.35)), MeshKit.at(Vector3(cos(ang) * 2.05, 0.42, sin(ang) * 2.05), Vector3(0, -rad_to_deg(ang), 0)), stone)
+	var mesh := a.bake()
+	for i in field.slots.size():
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.position = slot_world_pos(i)
+		add_child(mi)
+		_slot_nodes.append(mi)
+
+
+func _build_air_hint() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for id in sim.routes:
+		var r: SimRoute = sim.routes[id]
+		if not r.is_air:
+			continue
+		any = true
+		var d := 0.0
+		while d < r.length:
+			var c := ground(r.position_at(d), 1.2)
+			var dir := r.direction_at(d)
+			var f := Vector3(dir.x, 0, dir.y) * 1.3
+			var s := Vector3(-dir.y, 0, dir.x) * 0.5
+			for v in [c - f - s, c - f + s, c + f, c - f - s]:
+				st.add_vertex(v)
+			st.add_vertex(c + f)
+			st.add_vertex(c - f - s)
+			d += 5.0
+	if not any:
+		return
+	_air_hint = MeshInstance3D.new()
+	_air_hint.mesh = st.commit()
+	_air_hint.material_override = _flat_material(Color(0.75, 0.9, 1.0, 0.4))
+	_air_hint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_air_hint)
+
+
+func _build_spawn_markers() -> void:
+	var wood := MeshKit.plain(Color(0.3, 0.22, 0.14), 0.9)
+	var flag := MeshKit.plain(Color(0.7, 0.1, 0.08), 0.9)
+	var a := MeshKit.Assembly.new()
+	a.add(MeshKit.cyl(0.09, 0.09, 4.2, 5), MeshKit.at(Vector3(0, 2.1, 0)), wood)
+	a.add(MeshKit.box(Vector3(1.5, 0.9, 0.05)), MeshKit.at(Vector3(0.8, 3.6, 0)), flag)
+	var mesh := a.bake()
+	var seen := {}
+	for id in sim.routes:
+		var r: SimRoute = sim.routes[id]
+		var key := "%d,%d" % [int(r.points[0].x), int(r.points[0].y)]
+		if r.is_air or seen.has(key):
+			continue
+		seen[key] = true
+		var dir := r.direction_at(4.0)
+		var p := r.position_at(4.0) + Vector2(-dir.y, dir.x) * 3.4
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.position = ground(p)
+		add_child(mi)
+
+
+func _build_barrier() -> void:
+	var r: SimRoute = field.ground_routes[0]
+	_barrier = MeshInstance3D.new()
+	_barrier.mesh = MeshKit.sphere(7.0, 20)
+	var m := MeshKit.plain(Color(0.5, 0.85, 1.0, 0.28), 0.1, 0.0, 0.8)
+	_barrier.material_override = m
+	_barrier.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_barrier.position = ground(r.position_at(r.length - 1.0))
+	_barrier.visible = false
+	add_child(_barrier)
+
+
+func show_range(center: Vector3, radius: float) -> void:
+	_range_ring.visible = radius > 0.0
+	_range_ring.position = center + Vector3(0, 0.6, 0)
+	_range_ring.scale = Vector3(radius, 1, radius)
+
+
+func select_slot(slot: int) -> void:
+	selected_slot = slot
+	_select_ring.visible = slot >= 0
+	if slot >= 0:
+		_select_ring.position = slot_world_pos(slot) + Vector3(0, 0.7, 0)
+		_select_ring.scale = Vector3(2.9, 1, 2.9)
+
+
+# ------------------------------------------------------------------ frame sync
+
+func sync(delta: float) -> void:
+	_sync_enemies(delta)
+	_sync_projectiles()
+	_barrier.visible = sim.barrier_time > 0.0
+	if _air_hint:
+		_air_hint.visible = sim.state == SimWorld.STATE_BUILD and _next_wave_has_air()
+
+
+func _next_wave_has_air() -> bool:
+	if sim.wave_index + 1 >= sim.wave_count():
+		return false
+	for g in sim.level.waves[sim.wave_index + 1].groups:
+		if sim.routes[g.route].is_air:
+			return true
+	return false
+
+
+func _sync_enemies(delta: float) -> void:
+	var k := 1.0 - exp(-18.0 * delta)
+	var t := Time.get_ticks_msec() * 0.001
+	for e in sim.enemies:
+		var n: Dictionary = _enemies.get(e.uid, {})
+		if n.is_empty():
+			continue
+		var root: Node3D = n.root
+		var target := enemy_world_pos(e)
+		root.position = root.position.lerp(target, k)
+		var dir := e.route.direction_at(e.dist)
+		n.yaw = lerp_angle(n.yaw, atan2(dir.x, dir.y), k * 0.6)
+		root.rotation.y = n.yaw
+		var mesh: MeshInstance3D = n.mesh
+		var moving := e.freeze_time <= 0.0
+		var stride := float(e.def.speed) * 2.4
+		if e.flying:
+			mesh.position.y = sin(t * 3.0 + e.uid) * 0.35
+			mesh.rotation.z = sin(t * 2.0 + e.uid) * 0.12
+		elif moving:
+			mesh.position.y = absf(sin(t * stride + e.uid)) * 0.12 * n.h
+			mesh.rotation.z = sin(t * stride + e.uid) * 0.06
+		mesh.material_overlay = _overlay_frozen if e.freeze_time > 0.0 else (_overlay_slow if e.slow_time > 0.0 else (_overlay_poison if e.poison_time > 0.0 else null))
+		var bar: MeshInstance3D = n.bar
+		var hurt: bool = e.health < e.max_health or e.shield < e.max_shield or e.def.get("boss", false)
+		bar.visible = hurt
+		if hurt:
+			bar.set_instance_shader_parameter("fill", e.health / e.max_health)
+			bar.set_instance_shader_parameter("shield", e.shield / e.max_shield if e.max_shield > 0.0 else 0.0)
+
+
+func _sync_projectiles() -> void:
+	var live := {}
+	for p in sim.projectiles:
+		live[p.uid] = true
+		var rec: Dictionary = _projectiles.get(p.uid, {})
+		if rec.is_empty():
+			continue
+		var node: Node3D = rec.node
+		var target: SimEnemy = sim.enemy_by_uid(p.target_uid)
+		if target != null:
+			rec.end_y = enemy_world_pos(target).y + UnitModels.height(target.type_id) * 0.55
+		var remaining := p.pos.distance_to(p.target_pos)
+		var f := clampf(1.0 - remaining / maxf(rec.total, 0.01), 0.0, 1.0)
+		var pos := Vector3(p.pos.x, lerpf(rec.start.y, rec.end_y, f) + sin(f * PI) * rec.arc, p.pos.y)
+		if pos.distance_squared_to(node.position) > 0.0001:
+			node.look_at_from_position(pos, pos + (pos - node.position), Vector3.UP)
+		node.position = pos
+	for uid in _projectiles.keys():
+		if not live.has(uid):
+			_release(_projectiles[uid].kind, _projectiles[uid].node)
+			_projectiles.erase(uid)
+
+
+# ------------------------------------------------------------------ events
+
+func _on_event(ev: Dictionary) -> void:
+	match ev.t:
+		"spawn": _spawn_enemy(sim.enemy_by_uid(ev.uid))
+		"death":
+			_remove_enemy(ev.uid, true)
+			float_text(ground(ev.pos, 2.4), "+%d" % ev.reward, Color(1.0, 0.85, 0.3))
+		"leak":
+			_remove_enemy(ev.uid, false)
+			var r: SimRoute = field.ground_routes[0]
+			var gate := ground(r.position_at(r.length), 2.0)
+			if ev.lost > 0:
+				ring(gate, 6.0, Color(1.0, 0.2, 0.15), 0.6)
+				float_text(gate + Vector3(0, 3, 0), "-%d" % ev.lost, Color(1.0, 0.3, 0.25), 1.6)
+			else:
+				ring(gate, 7.0, Color(0.5, 0.85, 1.0), 0.5)
+		"tower_built", "tower_upgraded":
+			_rebuild_tower(ev.slot)
+			puff(slot_world_pos(ev.slot) + Vector3(0, 1.0, 0), Color(0.75, 0.7, 0.62), 18, 4.0, 0.45)
+		"tower_sold":
+			if _towers.has(ev.slot):
+				_towers[ev.slot].queue_free()
+				_towers.erase(ev.slot)
+			puff(slot_world_pos(ev.slot) + Vector3(0, 1.0, 0), Color(0.75, 0.7, 0.62), 14, 3.0, 0.4)
+		"shot": _on_shot(ev)
+		"hit": _on_hit(ev)
+		"heal", "rally":
+			var src := sim.enemy_by_uid(ev.uid)
+			if src:
+				ring(enemy_world_pos(src) + Vector3(0, 0.4, 0), ev.radius, Color(0.4, 1.0, 0.45) if ev.t == "heal" else Color(1.0, 0.3, 0.2), 0.7)
+		"suppress":
+			if _towers.has(ev.slot):
+				puff(_towers[ev.slot].position + Vector3(0, 4.0, 0), Color(0.9, 0.8, 0.3), 8, 2.5, 0.25)
+		"ability": _on_ability(ev)
+		"strike":
+			var c := ground(ev.pos, 0.4)
+			ring(c, ev.radius, Color(1.0, 0.55, 0.15), 0.55)
+			puff(c + Vector3(0, 0.6, 0), Color(1.0, 0.5, 0.12), 46, 11.0, 0.9)
+			puff(c + Vector3(0, 0.6, 0), Color(0.25, 0.22, 0.2), 30, 6.0, 1.2)
+			_flash(c + Vector3(0, 3, 0), Color(1.0, 0.6, 0.25), 26.0)
+
+
+func _spawn_enemy(e: SimEnemy) -> void:
+	if e == null:
+		return
+	var root := Node3D.new()
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = UnitModels.mesh(e.type_id)
+	mesh.scale = Vector3.ONE * UNIT_SCALE
+	root.add_child(mesh)
+	var bar := MeshInstance3D.new()
+	bar.mesh = _bar_mesh
+	bar.position.y = UnitModels.height(e.type_id) * UNIT_SCALE + 0.8
+	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bar.visible = false
+	bar.set_instance_shader_parameter("boss", 1.0 if e.def.get("boss", false) else 0.0)
+	root.add_child(bar)
+	root.position = enemy_world_pos(e)
+	add_child(root)
+	_enemies[e.uid] = {"root": root, "mesh": mesh, "bar": bar, "yaw": 0.0, "h": UnitModels.height(e.type_id) * UNIT_SCALE}
+
+
+func _remove_enemy(uid: int, killed: bool) -> void:
+	if not _enemies.has(uid):
+		return
+	var n: Dictionary = _enemies[uid]
+	_enemies.erase(uid)
+	var root: Node3D = n.root
+	n.bar.visible = false
+	if killed:
+		puff(root.position + Vector3(0, n.h * 0.5, 0), Color(0.35, 0.3, 0.26), 10, 3.0, 0.35 * n.h * 0.6)
+		var tw := create_tween()
+		tw.tween_property(root, "scale", Vector3(1.1, 0.05, 1.1), 0.28).set_ease(Tween.EASE_IN)
+		tw.tween_callback(root.queue_free)
+	else:
+		root.queue_free()
+
+
+func _rebuild_tower(slot: int) -> void:
+	if _towers.has(slot):
+		_towers[slot].queue_free()
+	var t: SimTower = sim.towers[slot]
+	var node := TowerModels.build(t.type_id, t.level)
+	node.position = slot_world_pos(slot) + Vector3(0, 0.25, 0)
+	node.rotation.y = fposmod(slot * 1.7, TAU) if t.type_id in ["archer", "venom"] else 0.0
+	add_child(node)
+	_towers[slot] = node
+	node.scale = Vector3(1, 0.3, 1)
+	create_tween().tween_property(node, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _muzzle(slot: int) -> Vector3:
+	var t: SimTower = sim.towers.get(slot)
+	if t == null:
+		return slot_world_pos(slot) + Vector3(0, 4, 0)
+	return slot_world_pos(slot) + Vector3(0, TowerModels.muzzle_height(t.type_id, t.level), 0)
+
+
+func _on_shot(ev: Dictionary) -> void:
+	var from := _muzzle(ev.slot)
+	var target: SimEnemy = sim.enemy_by_uid(ev.target)
+	var to := enemy_world_pos(target) + Vector3(0, UnitModels.height(target.type_id) * 0.55, 0) if target else from
+	if _towers.has(ev.slot):
+		var head: Node3D = _towers[ev.slot].get_node_or_null("Head")
+		if head:
+			head.rotation.y = atan2(to.x - from.x, to.z - from.z) - _towers[ev.slot].rotation.y
+	if not ev.has("proj"):  # hitscan beam
+		_beam(from, to, Color(0.8, 0.5, 1.0))
+		return
+	var node := _acquire(ev.kind)
+	node.position = from
+	var arc := 0.0
+	if ev.kind in ["shell", "vial"]:
+		arc = 3.5
+	elif ev.kind == "frost":
+		arc = 1.2
+	_projectiles[ev.proj] = {"node": node, "start": from, "end_y": to.y, "kind": ev.kind, "arc": arc,
+		"total": Vector2(from.x, from.z).distance_to(Vector2(to.x, to.z))}
+	if ev.kind == "shell":
+		puff(from, Color(0.8, 0.78, 0.74), 8, 3.5, 0.4)
+
+
+func _on_hit(ev: Dictionary) -> void:
+	var c := ground(ev.pos, (FLY_ALTITUDE if ev.air else 0.0) + 0.5)
+	match ev.kind:
+		"shell":
+			ring(c, ev.splash, Color(1.0, 0.7, 0.3), 0.35)
+			puff(c, Color(0.45, 0.38, 0.3), 16, 6.0, 0.6)
+			puff(c, Color(1.0, 0.6, 0.2), 8, 4.0, 0.4)
+		"frost":
+			ring(c, ev.splash, Color(0.6, 0.88, 1.0), 0.4)
+			puff(c, Color(0.8, 0.95, 1.0), 10, 3.0, 0.3)
+		"vial":
+			ring(c, ev.splash, Color(0.5, 0.95, 0.3), 0.45)
+			puff(c, Color(0.45, 0.85, 0.25), 12, 2.5, 0.4)
+		"beam":
+			puff(c + Vector3(0, 0.5, 0), Color(0.8, 0.5, 1.0), 6, 3.0, 0.25)
+		_:
+			puff(c + Vector3(0, 0.4, 0), Color(0.7, 0.62, 0.5), 4, 2.0, 0.18)
+
+
+func _on_ability(ev: Dictionary) -> void:
+	match ev.id:
+		"meteor":
+			var to := ground(ev.pos, 0.5)
+			var rock := MeshInstance3D.new()
+			rock.mesh = MeshKit.blob(1.3, 0.3, 71.0, 8)
+			rock.material_override = MeshKit.plain(Color(1.0, 0.45, 0.1), 0.5, 0.0, 3.0)
+			rock.position = to + Vector3(-14, 42, -10)
+			add_child(rock)
+			var tw := create_tween()
+			tw.tween_property(rock, "position", to, float(sim.ability_defs.meteor.delay)).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+			tw.tween_callback(rock.queue_free)
+			ring(to, float(sim.ability_defs.meteor.radius), Color(1.0, 0.4, 0.1), float(sim.ability_defs.meteor.delay), false)
+		"frost_nova":
+			var c := ground(ev.pos, 0.5)
+			ring(c, float(sim.ability_defs.frost_nova.radius), Color(0.65, 0.9, 1.0), 0.7)
+			puff(c + Vector3(0, 1, 0), Color(0.85, 0.96, 1.0), 40, 9.0, 0.5)
+		"barrier":
+			ring(_barrier.position, 7.5, Color(0.5, 0.85, 1.0), 0.8)
+
+
+# ------------------------------------------------------------------ pooled projectiles
+
+func _acquire(kind: String) -> Node3D:
+	var pool: Array = _pools.get(kind, [])
+	if not pool.is_empty():
+		var n: Node3D = pool.pop_back()
+		n.visible = true
+		return n
+	var mi := MeshInstance3D.new()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	match kind:
+		"arrow":
+			mi.mesh = MeshKit.box(Vector3(0.07, 0.07, 1.1))
+			mi.material_override = MeshKit.plain(Color(0.85, 0.8, 0.65), 0.8)
+		"bolt":
+			mi.mesh = MeshKit.box(Vector3(0.14, 0.14, 2.4))
+			mi.material_override = MeshKit.plain(Color(0.4, 0.3, 0.2), 0.7)
+		"shell":
+			mi.mesh = MeshKit.sphere(0.34, 8)
+			mi.material_override = MeshKit.plain(Color(0.1, 0.1, 0.11), 0.4, 0.8)
+		"frost":
+			mi.mesh = MeshKit.sphere(0.32, 8)
+			mi.material_override = MeshKit.plain(Color(0.6, 0.88, 1.0), 0.2, 0.0, 2.0)
+		_:
+			mi.mesh = MeshKit.sphere(0.28, 8)
+			mi.material_override = MeshKit.plain(Color(0.45, 0.9, 0.25), 0.3, 0.0, 1.5)
+	add_child(mi)
+	return mi
+
+
+func _release(kind: String, node: Node3D) -> void:
+	node.visible = false
+	if not _pools.has(kind):
+		_pools[kind] = []
+	_pools[kind].append(node)
+
+
+# ------------------------------------------------------------------ effects
+
+func ring(center: Vector3, radius: float, color: Color, time: float, expand := true) -> void:
+	if _fx_count >= MAX_FX:
+		return
+	_fx_count += 1
+	var mi := MeshInstance3D.new()
+	mi.mesh = _ring_mesh
+	mi.material_override = _flat_material(Color(color.r, color.g, color.b, 0.85))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = center
+	mi.scale = Vector3.ONE * radius * (0.15 if expand else 1.0)
+	add_child(mi)
+	var tw := create_tween().set_parallel()
+	if expand:
+		tw.tween_property(mi, "scale", Vector3.ONE * radius, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(mi, "transparency", 1.0, time).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(func(): mi.queue_free(); _fx_count -= 1)
+
+
+func puff(center: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
+	if _fx_count >= MAX_FX:
+		return
+	_fx_count += 1
+	var p := CPUParticles3D.new()
+	var mesh := MeshKit.sphere(0.5, 4)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	p.mesh = mesh
+	p.material_override = mat
+	p.amount = amount
+	p.lifetime = 0.6
+	p.one_shot = true
+	p.explosiveness = 0.92
+	p.direction = Vector3.UP
+	p.spread = 75.0
+	p.initial_velocity_min = speed * 0.4
+	p.initial_velocity_max = speed
+	p.gravity = Vector3(0, -6.0, 0)
+	p.damping_min = 2.0
+	p.damping_max = 4.0
+	p.scale_amount_min = size * 0.6
+	p.scale_amount_max = size * 1.2
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0.9))
+	fade.set_color(1, Color(1, 1, 1, 0.0))
+	p.color_ramp = fade
+	p.position = center
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(0.9, false).timeout.connect(func(): p.queue_free(); _fx_count -= 1)
+
+
+func float_text(at: Vector3, text: String, color: Color, size := 1.0) -> void:
+	if _fx_count >= MAX_FX:
+		return
+	_fx_count += 1
+	var l := Label3D.new()
+	l.text = text
+	l.modulate = color
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0011 * size
+	l.font_size = 40
+	l.outline_size = 10
+	l.outline_modulate = Color(0, 0, 0, 0.8)
+	l.position = at
+	add_child(l)
+	var tw := create_tween().set_parallel()
+	tw.tween_property(l, "position", at + Vector3(0, 2.5, 0), 0.8).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.8).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(func(): l.queue_free(); _fx_count -= 1)
+
+
+func _beam(from: Vector3, to: Vector3, color: Color) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = MeshKit.box(Vector3(0.16, 0.16, 1.0))
+	mi.material_override = MeshKit.plain(color, 0.2, 0.0, 3.0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.look_at_from_position((from + to) * 0.5, to, Vector3.UP)
+	mi.scale = Vector3(1, 1, from.distance_to(to))
+	var tw := create_tween()
+	tw.tween_property(mi, "scale:x", 0.05, 0.16)
+	tw.parallel().tween_property(mi, "scale:y", 0.05, 0.16)
+	tw.tween_callback(mi.queue_free)
+
+
+func _flash(at: Vector3, color: Color, light_range: float) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = 6.0
+	light.omni_range = light_range
+	light.position = at
+	add_child(light)
+	var tw := create_tween()
+	tw.tween_property(light, "light_energy", 0.0, 0.45)
+	tw.tween_callback(light.queue_free)

@@ -9,15 +9,29 @@ var length := 0.0
 var _cum: PackedFloat32Array
 
 
-func _init(route_id: String, pts: Array, air := false) -> void:
+func _init(route_id: String, pts: Array, air := false, smooth := false) -> void:
 	id = route_id
 	is_air = air
+	var raw := PackedVector2Array()
 	for p in pts:
-		points.append(Vector2(p[0], p[1]))
+		raw.append(Vector2(p[0], p[1]))
+	points = _round_corners(raw, 2) if smooth else raw
 	_cum.append(0.0)
 	for i in range(1, points.size()):
 		length += points[i - 1].distance_to(points[i])
 		_cum.append(length)
+
+
+## Chaikin corner cutting: keeps the end points, rounds every bend.
+static func _round_corners(pts: PackedVector2Array, passes: int) -> PackedVector2Array:
+	for n in passes:
+		var out := PackedVector2Array([pts[0]])
+		for i in range(pts.size() - 1):
+			out.append(pts[i].lerp(pts[i + 1], 0.25))
+			out.append(pts[i].lerp(pts[i + 1], 0.75))
+		out.append(pts[pts.size() - 1])
+		pts = out
+	return pts
 
 
 func position_at(dist: float) -> Vector2:

@@ -1,0 +1,277 @@
+class_name Battle
+extends Node3D
+## Battle controller: owns the simulation clock and wires sim <-> view <-> HUD
+## <-> input. All gameplay rules live in SimWorld; all rendering in BattleView.
+
+signal finished  # player wants to leave (after result or from pause)
+
+const DT := 1.0 / 30.0
+var max_steps_per_frame := 8
+
+var level_id: String
+var sim: SimWorld
+var field: TerrainField
+var view: BattleView
+var cam: StrategyCamera
+var hud: Hud
+var sfx: Sfx
+var input: BattleInput
+var speed := 1
+var paused := false
+
+var _acc := 0.0
+var _slot := -1
+var _enemy_uid := -1
+var _targeting := ""
+var _ended := false
+
+
+func _init(level := "greenvale_01") -> void:
+	level_id = level
+
+
+func _ready() -> void:
+	var level: Dictionary = Game.db.levels[level_id]
+	sim = DataLoader.new_sim(Game.db, level_id, randi())
+	field = TerrainField.new(level)
+	add_child(WorldBuilder.new().build(level, field))
+	view = BattleView.new()
+	add_child(view)
+	view.setup(sim, field)
+	cam = StrategyCamera.new()
+	add_child(cam)
+	cam.configure(level.world.get("camera", {}))
+	sfx = Sfx.new()
+	add_child(sfx)
+	input = BattleInput.new()
+	add_child(input)
+	input.tap.connect(_on_tap)
+	input.pan.connect(cam.pan_pixels)
+	input.zoom.connect(cam.zoom_by)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	hud = Hud.new()
+	layer.add_child(hud)
+	hud.setup_abilities(level.get("abilities", []))
+	hud.set_wave_preview(sim)
+	hud.start_wave.connect(start_wave)
+	hud.build_chosen.connect(_on_build_chosen)
+	hud.build_confirmed.connect(build_selected)
+	hud.upgrade_pressed.connect(upgrade_selected)
+	hud.sell_pressed.connect(sell_selected)
+	hud.target_mode_pressed.connect(cycle_target_mode)
+	hud.ability_pressed.connect(_on_ability_pressed)
+	hud.targeting_cancelled.connect(func(): _set_targeting(""))
+	hud.panel_closed.connect(deselect)
+	hud.pause_pressed.connect(func(): set_paused(true))
+	hud.resume_pressed.connect(func(): set_paused(false))
+	hud.speed_pressed.connect(toggle_speed)
+	hud.restart_pressed.connect(func(): get_parent().call_deferred("start_battle", level_id))
+	hud.quit_pressed.connect(func(): finished.emit())
+	speed = int(Game.save.data.settings.get("speed", 1))
+
+
+func _process(delta: float) -> void:
+	if not paused and not _ended:
+		_acc += delta * speed
+		var steps := 0
+		while _acc >= DT and steps < max_steps_per_frame:
+			sim.step(DT)
+			_drain_events()
+			_acc -= DT
+			steps += 1
+		if steps == max_steps_per_frame:
+			_acc = 0.0  # never spiral if a frame was slow
+	_drain_events()
+	view.sync(delta)
+	hud.refresh(sim, speed)
+	if _enemy_uid >= 0:
+		var e := sim.enemy_by_uid(_enemy_uid)
+		if e == null:
+			deselect()
+		else:
+			hud.update_enemy(e)
+			view.show_range(view.enemy_world_pos(e), float(e.def.radius) + 0.6)
+
+
+func _notification(what: int) -> void:
+	# Auto-pause when the app goes to the background (phone call, home button).
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if is_inside_tree() and not _ended and sim and sim.state == SimWorld.STATE_WAVE and OS.has_feature("mobile"):
+			set_paused(true)
+
+
+func _drain_events() -> void:
+	for ev in sim.events:
+		view._on_event(ev)
+		_on_event(ev)
+	sim.events.clear()
+
+
+func _on_event(ev: Dictionary) -> void:
+	match ev.t:
+		"wave_start":
+			hud.toast(tr("hud.boss_wave") if ev.boss else tr("hud.wave_incoming") % (ev.index + 1), UiKit.RED if ev.boss else UiKit.GOLD)
+			sfx.play("boss" if ev.boss else "wave_start")
+		"wave_clear":
+			hud.toast(tr("hud.wave_cleared") % ev.bonus)
+			hud.set_wave_preview(sim)
+			sfx.play("wave_clear")
+		"shot": sfx.play("shot_" + ev.kind, -6.0)
+		"hit":
+			if ev.kind == "shell":
+				sfx.play("hit_shell", -3.0)
+		"death": sfx.play("death", -8.0, 0.15)
+		"leak": sfx.play("leak")
+		"tower_built": sfx.play("build")
+		"tower_upgraded": sfx.play("upgrade")
+		"tower_sold": sfx.play("sell")
+		"ability": sfx.play(ev.id)
+		"strike": sfx.play("meteor_impact")
+		"victory":
+			_ended = true
+			Game.save.record_result(level_id, ev.stars)
+			hud.show_result(true, ev.stars)
+			sfx.play("victory")
+		"defeat":
+			_ended = true
+			hud.show_result(false, 0)
+			sfx.play("defeat")
+
+
+# ---------------------------------------------------------------- player intents
+
+func start_wave() -> void:
+	sim.start_wave()
+
+
+func toggle_speed() -> void:
+	speed = 1 if speed > 1 else 2
+	Game.save.data.settings.speed = speed
+	Game.save.save_file()
+	sfx.play("ui_tap")
+
+
+func set_paused(value: bool) -> void:
+	if _ended:
+		return
+	paused = value
+	if paused:
+		hud.show_pause()
+	else:
+		hud.hide_overlay()
+
+
+func deselect() -> void:
+	_slot = -1
+	_enemy_uid = -1
+	view.select_slot(-1)
+	view.show_range(Vector3.ZERO, 0.0)
+	hud.close_panel()
+
+
+func select_slot(slot: int) -> void:
+	deselect()
+	_slot = slot
+	view.select_slot(slot)
+	sfx.play("ui_tap")
+	if sim.towers.has(slot):
+		view.show_range(view.slot_world_pos(slot), float(sim.towers[slot].stats().range))
+		hud.show_tower(sim, slot)
+	else:
+		hud.show_build_menu(sim)
+
+
+func _on_build_chosen(type_id: String) -> void:
+	if _slot >= 0:
+		view.show_range(view.slot_world_pos(_slot), float(sim.tower_defs[type_id].levels[0].range))
+		sfx.play("ui_tap")
+
+
+func build_selected(type_id: String) -> void:
+	if _slot >= 0 and sim.build_tower(_slot, type_id):
+		select_slot(_slot)
+	else:
+		sfx.play("error")
+
+
+func upgrade_selected() -> void:
+	if _slot >= 0 and sim.upgrade_tower(_slot):
+		select_slot(_slot)
+	else:
+		sfx.play("error")
+
+
+func sell_selected() -> void:
+	if _slot >= 0 and sim.sell_tower(_slot):
+		deselect()
+
+
+func cycle_target_mode() -> void:
+	if _slot < 0 or not sim.towers.has(_slot):
+		return
+	var modes := SimTower.TARGET_MODES
+	var t: SimTower = sim.towers[_slot]
+	sim.set_target_mode(_slot, modes[(modes.find(t.target_mode) + 1) % modes.size()])
+	hud.show_tower(sim, _slot)
+	sfx.play("ui_tap")
+
+
+func _on_ability_pressed(id: String) -> void:
+	if not sim.can_cast(id):
+		return
+	if id == "barrier":
+		sim.cast_ability(id, Vector2.ZERO)
+	else:
+		deselect()
+		_set_targeting(id)
+
+
+func _set_targeting(id: String) -> void:
+	_targeting = id
+	hud.set_targeting(id != "")
+	if id != "":
+		view.show_range(Vector3.ZERO, 0.0)
+
+
+# ---------------------------------------------------------------- picking
+
+func _on_tap(screen_pos: Vector2) -> void:
+	if paused or _ended:
+		return
+	if _targeting != "":
+		var ray := cam.screen_ray(screen_pos)
+		var hit: Variant = field.raycast(ray[0], ray[1])
+		if hit != null and sim.cast_ability(_targeting, Vector2(hit.x, hit.z)):
+			_set_targeting("")
+		return
+	# Pick in screen space so targets stay easy to hit at any zoom level.
+	var vp_scale := get_viewport().get_visible_rect().size.y / 720.0
+	var best_slot := -1
+	var best_d := 54.0 * vp_scale
+	for i in field.slots.size():
+		var wp := view.slot_world_pos(i) + Vector3(0, 1.5, 0)
+		if cam.camera.is_position_behind(wp):
+			continue
+		var d := cam.camera.unproject_position(wp).distance_to(screen_pos)
+		if d < best_d:
+			best_d = d
+			best_slot = i
+	var best_enemy := -1
+	var best_ed := 40.0 * vp_scale
+	for e in sim.enemies:
+		var wp := view.enemy_world_pos(e) + Vector3(0, UnitModels.height(e.type_id) * 0.5, 0)
+		var d := cam.camera.unproject_position(wp).distance_to(screen_pos)
+		if d < best_ed:
+			best_ed = d
+			best_enemy = e.uid
+	if best_enemy >= 0 and (best_slot < 0 or best_ed < best_d):
+		deselect()
+		_enemy_uid = best_enemy
+		hud.show_enemy(sim, sim.enemy_by_uid(best_enemy))
+	elif best_slot >= 0:
+		if best_slot == _slot:
+			return
+		select_slot(best_slot)
+	else:
+		deselect()

@@ -1,0 +1,37 @@
+shader_type spatial;
+render_mode cull_disabled, depth_prepass_alpha;
+// Tree crowns built from alpha-tested leaf cards. Normals point out of the
+// crown (set on the mesh) so a canopy shades as one soft volume. Vertex colour
+// R carries baked occlusion (dark inside / underneath).
+
+uniform sampler2D leaf_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float wind = 0.1;
+uniform float alpha_cut = 0.42;
+
+varying float tree_rand;
+
+void vertex() {
+	vec3 origin = MODEL_MATRIX[3].xyz;
+	tree_rand = fract(sin(dot(origin.xz, vec2(12.9898, 78.233))) * 43758.5453);
+	float sway = sin(TIME * 1.2 + origin.x * 0.4 + origin.z * 0.3 + VERTEX.y) * wind * clamp(VERTEX.y * 0.15, 0.0, 1.0);
+	VERTEX.x += sway;
+	VERTEX.z += sway * 0.6;
+}
+
+void fragment() {
+	vec4 leaf = texture(leaf_tex, UV);
+	vec3 col = leaf.rgb * tint;
+	col *= mix(0.8, 1.15, tree_rand);
+	col = mix(col, col * vec3(1.18, 1.02, 0.7), smoothstep(0.82, 1.0, tree_rand) * 0.6);
+	col *= mix(0.35, 1.0, COLOR.r);
+	ALBEDO = col;
+	ALPHA = leaf.a;
+	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
+	ROUGHNESS = 0.8;
+	SPECULAR = 0.12;
+	BACKLIGHT = vec3(0.12, 0.16, 0.05);
+}

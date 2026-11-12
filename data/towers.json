@@ -11,17 +11,17 @@
   "ballista": {
     "name_key": "tower.ballista.name", "role_key": "tower.ballista.role", "targets_air": true, "damage_type": "physical", "projectile": "bolt",
     "levels": [
-      {"cost": 120, "damage": 54, "range": 13.0, "cooldown": 3.0, "projectile_speed": 48, "armor_pierce": 0.6},
-      {"cost": 110, "damage": 96, "range": 14.0, "cooldown": 2.9, "projectile_speed": 50, "armor_pierce": 0.7},
-      {"cost": 180, "damage": 160, "range": 15.0, "cooldown": 2.7, "projectile_speed": 52, "armor_pierce": 0.8}
+      {"cost": 120, "damage": 48, "range": 13.0, "cooldown": 3.0, "projectile_speed": 48, "armor_pierce": 0.6},
+      {"cost": 110, "damage": 88, "range": 14.0, "cooldown": 2.9, "projectile_speed": 50, "armor_pierce": 0.7},
+      {"cost": 180, "damage": 150, "range": 15.0, "cooldown": 2.7, "projectile_speed": 52, "armor_pierce": 0.8}
     ]
   },
   "cannon": {
     "name_key": "tower.cannon.name", "role_key": "tower.cannon.role", "targets_air": false, "damage_type": "physical", "projectile": "shell",
     "levels": [
-      {"cost": 130, "damage": 34, "range": 10.0, "cooldown": 2.3, "projectile_speed": 20, "splash": 3.0},
-      {"cost": 120, "damage": 58, "range": 10.5, "cooldown": 2.2, "projectile_speed": 20, "splash": 3.3},
-      {"cost": 200, "damage": 95, "range": 11.5, "cooldown": 2.0, "projectile_speed": 21, "splash": 3.8}
+      {"cost": 130, "damage": 39, "range": 10.0, "cooldown": 2.3, "projectile_speed": 20, "splash": 3.0},
+      {"cost": 120, "damage": 66, "range": 10.5, "cooldown": 2.2, "projectile_speed": 20, "splash": 3.3},
+      {"cost": 200, "damage": 108, "range": 11.5, "cooldown": 2.0, "projectile_speed": 21, "splash": 3.8}
     ]
   },
   "frost": {
@@ -43,9 +43,9 @@
   "venom": {
     "name_key": "tower.venom.name", "role_key": "tower.venom.role", "targets_air": false, "damage_type": "poison", "projectile": "vial",
     "levels": [
-      {"cost": 110, "damage": 4, "range": 10.0, "cooldown": 1.6, "projectile_speed": 22, "splash": 2.0, "poison_dps": 12, "poison_duration": 5.0},
-      {"cost": 100, "damage": 6, "range": 10.5, "cooldown": 1.5, "projectile_speed": 22, "splash": 2.3, "poison_dps": 21, "poison_duration": 5.5},
-      {"cost": 170, "damage": 9, "range": 11.5, "cooldown": 1.4, "projectile_speed": 23, "splash": 2.6, "poison_dps": 34, "poison_duration": 6.0}
+      {"cost": 110, "damage": 4, "range": 10.0, "cooldown": 1.6, "projectile_speed": 22, "splash": 2.0, "poison_dps": 14, "poison_duration": 5.0},
+      {"cost": 100, "damage": 6, "range": 10.5, "cooldown": 1.5, "projectile_speed": 22, "splash": 2.3, "poison_dps": 24, "poison_duration": 5.5},
+      {"cost": 170, "damage": 9, "range": 11.5, "cooldown": 1.4, "projectile_speed": 23, "splash": 2.6, "poison_dps": 38, "poison_duration": 6.0}
     ]
   }
 }

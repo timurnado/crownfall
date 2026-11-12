@@ -2,7 +2,7 @@
   "id": "greenvale_01",
   "name_key": "level.greenvale_01.name",
   "region": "greenvale",
-  "start_gold": 300,
+  "start_gold": 320,
   "lives": 20,
   "towers": ["archer", "ballista", "cannon", "frost", "arcane", "venom"],
   "abilities": ["meteor", "frost_nova", "barrier"],
@@ -19,9 +19,9 @@
     "size": 132,
     "seed": 7,
     "biome": "greenvale",
-    "river": [[7,-66],[-2,-40],[4,-22],[-3,-4],[3,14],[-4,34],[3,66]],
-    "bridges": [{"route": "west", "segment": 4}],
-    "objective": {"pos": [44,47], "facing_deg": 195},
+    "river": [[12,-150],[7,-66],[-2,-40],[4,-22],[-3,-4],[3,14],[-4,34],[3,66],[8,150]],
+    "bridges": [{"route": "west"}],
+    "objective": {"pos": [45,53]},
     "camera": {"focus": [-4,-2], "bounds": [-50,-46,52,46]}
   },
   "waves": [

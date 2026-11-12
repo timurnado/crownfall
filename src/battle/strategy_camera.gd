@@ -1,0 +1,98 @@
+class_name StrategyCamera
+extends Node3D
+## High-angle strategy camera rig. Knows nothing about gameplay: it is driven
+## through pan/zoom calls (from any input source) and clamps itself to bounds.
+## Every tunable is exported so angle, lens and limits can be adjusted per
+## level or per device without touching other systems.
+
+@export var pitch_deg := 54.0          ## 90 = straight down
+@export var yaw_deg := 0.0
+@export var fov_deg := 30.0            ## narrow lens: little distortion, real depth
+@export var orthographic := false      ## kept switchable for comparison
+@export var min_distance := 60.0
+@export var max_distance := 165.0
+@export var distance := 115.0
+@export var bounds := Rect2(-50, -46, 102, 92)   ## focus point limits on the ground (x, z)
+@export var smoothing := 12.0
+@export var focus_height := 1.0
+
+var focus := Vector2.ZERO
+var camera := Camera3D.new()
+var _target_focus := Vector2.ZERO
+var _target_distance := 115.0
+
+
+func _ready() -> void:
+	add_child(camera)
+	camera.current = true
+	camera.near = 2.0
+	camera.far = 900.0
+	_target_distance = distance
+	_apply()
+
+
+func configure(cfg: Dictionary) -> void:
+	if cfg.has("bounds"):
+		var b: Array = cfg.bounds
+		bounds = Rect2(b[0], b[1], b[2] - b[0], b[3] - b[1])
+	if cfg.has("focus"):
+		jump_to(Vector2(cfg.focus[0], cfg.focus[1]))
+	for key in ["pitch_deg", "yaw_deg", "fov_deg", "min_distance", "max_distance", "distance"]:
+		if cfg.has(key):
+			set(key, float(cfg[key]))
+	_target_distance = distance
+	_apply()
+
+
+func jump_to(p: Vector2) -> void:
+	focus = _clamp_focus(p)
+	_target_focus = focus
+
+
+## Drag the ground under the finger: screen delta in pixels.
+func pan_pixels(delta: Vector2) -> void:
+	var vp_h := float(get_viewport().get_visible_rect().size.y)
+	var world_per_px := 2.0 * distance * tan(deg_to_rad(fov_deg) * 0.5) / vp_h
+	var yaw := deg_to_rad(yaw_deg)
+	var right := Vector2(cos(yaw), -sin(yaw))
+	var fwd := Vector2(sin(yaw), cos(yaw))
+	var move := -right * delta.x * world_per_px - fwd * delta.y * world_per_px / sin(deg_to_rad(pitch_deg))
+	_target_focus = _clamp_focus(_target_focus + move)
+
+
+func zoom_by(factor: float) -> void:
+	_target_distance = clampf(_target_distance * factor, min_distance, max_distance)
+
+
+func zoom_fraction() -> float:
+	return inverse_lerp(min_distance, max_distance, _target_distance)
+
+
+func _clamp_focus(p: Vector2) -> Vector2:
+	return Vector2(clampf(p.x, bounds.position.x, bounds.end.x), clampf(p.y, bounds.position.y, bounds.end.y))
+
+
+func _process(delta: float) -> void:
+	var k := 1.0 - exp(-smoothing * delta)
+	focus = focus.lerp(_target_focus, k)
+	distance = lerpf(distance, _target_distance, k)
+	_apply()
+
+
+func _apply() -> void:
+	var pitch := deg_to_rad(pitch_deg)
+	var yaw := deg_to_rad(yaw_deg)
+	var target := Vector3(focus.x, focus_height, focus.y)
+	var back := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+	camera.global_position = target + back * distance
+	camera.look_at(target, Vector3.UP)
+	if orthographic:
+		camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+		camera.size = distance * 0.55
+	else:
+		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+		camera.fov = fov_deg
+
+
+func screen_ray(screen_pos: Vector2) -> Array:
+	return [camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos)]

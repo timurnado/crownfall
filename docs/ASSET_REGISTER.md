@@ -1,0 +1,21 @@
+# Asset provenance and licence register
+
+| File(s) | Source | Licence | Notes |
+|---|---|---|---|
+| `assets/textures/polyhaven/grass_albedo.jpg`, `grass_normal.jpg` | Poly Haven `leafy_grass` (polyhaven.com/a/leafy_grass) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/forest_albedo.jpg`, `forest_normal.jpg` | Poly Haven `forrest_ground_01` (polyhaven.com/a/forrest_ground_01) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/rock_albedo.jpg`, `rock_normal.jpg` | Poly Haven `rock_face_03` (polyhaven.com/a/rock_face_03) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/road_albedo.jpg`, `road_normal.jpg` | Poly Haven `cobblestone_floor_04` (polyhaven.com/a/cobblestone_floor_04) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/dirt_albedo.jpg`, `dirt_normal.jpg` | Poly Haven `brown_mud_leaves_01` (polyhaven.com/a/brown_mud_leaves_01) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/pebbles_albedo.jpg`, `pebbles_normal.jpg` | Poly Haven `gray_rocks` (polyhaven.com/a/gray_rocks) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/wall_albedo.jpg`, `wall_normal.jpg` | Poly Haven `medieval_blocks_05` (polyhaven.com/a/medieval_blocks_05) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/wood_albedo.jpg`, `wood_normal.jpg` | Poly Haven `weathered_brown_planks` (polyhaven.com/a/weathered_brown_planks) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/roof_albedo.jpg`, `roof_normal.jpg` | Poly Haven `roof_slates_02` (polyhaven.com/a/roof_slates_02) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/bark_albedo.jpg`, `bark_normal.jpg` | Poly Haven `bark_brown_02` (polyhaven.com/a/bark_brown_02) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/leafcard_broadleaf.png` | Poly Haven model `tree_small_02` (leaves diffuse + alpha maps) | CC0 1.0 | cropped, alpha merged, 512 px |
+| `assets/textures/polyhaven/leafcard_fir.png` | Poly Haven model `fir_tree_01` (twig diffuse + alpha) | CC0 1.0 | cropped, alpha merged, 512 px |
+| `assets/textures/macro_noise.png`, `water_ripple.png` | generated in this repo (numpy value noise) | original work | tileable helper maps |
+| All meshes (terrain, trees, rocks, castle, bridge, houses, towers, enemies), icons, shaders | built in code in this repo | original work | blockouts; to be replaced via the asset pipeline |
+| Font | Godot built-in default font (Open Sans) | SIL OFL 1.1 | ships with the engine |
+
+Downloaded 2026-11-12. No paid, trademarked or third-party character assets are used.

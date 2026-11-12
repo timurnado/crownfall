@@ -1,0 +1,39 @@
+# Roadmap, status and risks
+
+## Status (2026-11-12)
+
+| Phase | State |
+|---|---|
+| 0 Research + design | Done: `TECH.md`, `GAME_DESIGN.md`, `ASSET_PIPELINE.md`, this file |
+| 1 Foundation | Done: project, data layer, sim, save, input, camera, tests, tooling. Not done: device export presets + Codemagic workflow |
+| 2 Vertical slice (Greenvale 1) | Playable end to end on desktop/software renderer: 6 towers, 8 enemies + boss, 10 waves, abilities, upgrades, sell, targeting modes, HUD, menu, save. Art is blockout, audio is silent (no sound files yet), never run on a phone |
+| 3–5 | Not started |
+
+## Next milestones
+
+1. **Device build**: export presets, Codemagic workflows (iOS TestFlight, Android/Huawei APK), first run on real phones. Measure fps, memory, load time; tune camera and touch feel on device.
+2. **Audio pass**: generate SFX/ambience (ElevenLabs, needs API key + paid plan for commercial use), mix.
+3. **Art pass 1**: OpenArt concept sheets for towers and enemies → pick the image-to-3D route (needs approval) → replace blockouts for Archer tower and Goblin Runner first to prove the pipeline, then the rest. Tree models with LODs.
+4. **Feel pass**: human playtests of Greenvale 1, rebalance, tutorial hints for the first two waves.
+5. Phase 3 content: Greenvale levels 2–6, tower unlock order, permanent progression.
+
+## Risk register
+
+| # | Risk | Impact | Mitigation |
+|---|---|---|---|
+| 1 | "Realistic 3D" quality bar vs. what generated/blockout assets deliver | High | Environment first (done to a reasonable level); characters via concept → 3D → Blender cleanup; budget for a human 3D artist pass on hero assets if AI output is not good enough |
+| 2 | Never tested on a phone: performance of alpha-tested foliage and 2048 shadows on mid-range Mali/Adreno | High | Device build is the next milestone; budgets in `TECH.md`; quality tiers (shadow size, tree count) are one-line changes in `WorldBuilder.BIOMES` |
+| 3 | No maintained Godot 4 plugin for Huawei HMS IAP/Ads | Medium | Write a small Android plugin (AAR) ourselves; HMS Maven repo is already reachable in the build environment; ship AppGallery first without ads/IAP if needed |
+| 4 | iOS build needs macOS + signing | Medium | Codemagic macOS machine (already used by the owner), Godot exports the Xcode project headless |
+| 5 | Balance verified only by a simple bot | Medium | Bot proves winnable without abilities and lost without defence; Ballista-only and Arcane-only still scrape a 1-star win, needs human playtest and tuning |
+| 6 | Units are small at the widest zoom on a phone screen | Medium | Units drawn at 1.6× true scale, health bars, default zoom closer than max; re-evaluate on device (map size is data) |
+| 7 | Engine built-in triplanar material rendered unlit with shadows in this setup | Low | Replaced by our own `triplanar.gdshader`; avoid `uv1_triplanar` |
+| 8 | AI-asset licensing (OpenArt, ElevenLabs, image-to-3D tools) | Medium | Only paid-plan outputs with commercial rights; every file logged in `ASSET_REGISTER.md` |
+| 9 | Repo currently lives in a subfolder of another app's repository | Low | Move `crownfall/` to its own repository when one is created |
+
+## Decisions that need the owner
+
+- Approve a paid image-to-3D tool (or a freelance 3D artist) for characters and towers.
+- ElevenLabs API key for sound generation.
+- A dedicated GitHub repository for the game.
+- Bundle ids / app names for App Store and AppGallery before the first device build.

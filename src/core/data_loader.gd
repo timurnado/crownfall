@@ -63,7 +63,7 @@ static func validate(db: Dictionary) -> PackedStringArray:
 			continue
 		var routes := {}
 		for rid in lv.routes:
-			routes[rid] = SimRoute.new(rid, lv.routes[rid].points, lv.routes[rid].get("air", false))
+			routes[rid] = SimRoute.new(rid, lv.routes[rid].points, lv.routes[rid].get("air", false), true)
 		for tid in lv.towers:
 			if not db.towers.has(tid):
 				errs.append("level %s: unknown tower %s" % [id, tid])
@@ -76,7 +76,7 @@ static func validate(db: Dictionary) -> PackedStringArray:
 				elif db.enemies.has(g.enemy) and routes[g.route].is_air != bool(db.enemies[g.enemy].get("flying", false)):
 					errs.append("level %s wave %d: %s on mismatched route %s" % [id, i + 1, g.enemy, g.route])
 		# Build slots must never sit on a ground route, the river, or each other.
-		var river: SimRoute = SimRoute.new("river", lv.world.river) if lv.world.has("river") else null
+		var river: SimRoute = SimRoute.new("river", lv.world.river, false, true) if lv.world.has("river") else null
 		for a in lv.build_slots.size():
 			var p := Vector2(lv.build_slots[a][0], lv.build_slots[a][1])
 			for rid in routes:

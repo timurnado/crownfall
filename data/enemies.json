@@ -1,9 +1,9 @@
 {
   "_doc": "armor / magic_resist are 0..1 fractions. shield absorbs physical and poison hits before health; magic bypasses it. leak = lives lost when it reaches the objective.",
   "goblin_runner": {"name_key": "enemy.goblin_runner", "health": 34,  "speed": 4.6, "armor": 0.0,  "magic_resist": 0.0, "reward": 5,  "leak": 1, "radius": 0.45},
-  "orc_guard":     {"name_key": "enemy.orc_guard",     "health": 120, "speed": 2.4, "armor": 0.35, "magic_resist": 0.0, "reward": 13, "leak": 1, "radius": 0.6, "shield": 100},
+  "orc_guard":     {"name_key": "enemy.orc_guard",     "health": 120, "speed": 2.4, "armor": 0.35, "magic_resist": 0.0, "reward": 13, "leak": 1, "radius": 0.6, "shield": 70},
   "stone_troll":   {"name_key": "enemy.stone_troll",   "health": 520, "speed": 1.5, "armor": 0.2,  "magic_resist": 0.2, "reward": 30, "leak": 2, "radius": 0.95, "regen": 10},
-  "harpy":         {"name_key": "enemy.harpy",         "health": 60,  "speed": 3.4, "armor": 0.0,  "magic_resist": 0.0, "reward": 10, "leak": 1, "radius": 0.5, "flying": true},
+  "harpy":         {"name_key": "enemy.harpy",         "health": 52,  "speed": 3.0, "armor": 0.0,  "magic_resist": 0.0, "reward": 10, "leak": 1, "radius": 0.5, "flying": true},
   "dark_shaman":   {"name_key": "enemy.dark_shaman",   "health": 110, "speed": 2.2, "armor": 0.0,  "magic_resist": 0.4, "reward": 18, "leak": 1, "radius": 0.5, "heal": {"amount": 22, "radius": 5.5, "interval": 2.0}},
   "siege_brute":   {"name_key": "enemy.siege_brute",   "health": 380, "speed": 1.8, "armor": 0.7,  "magic_resist": 0.0, "reward": 26, "leak": 3, "radius": 0.85},
   "goblin_archer": {"name_key": "enemy.goblin_archer", "health": 55,  "speed": 2.8, "armor": 0.0,  "magic_resist": 0.0, "reward": 9,  "leak": 1, "radius": 0.45, "suppress": {"range": 9.0, "interval": 3.0, "factor": 0.35, "duration": 2.5}},
