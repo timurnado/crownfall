@@ -16,7 +16,7 @@
 | `assets/textures/polyhaven/leafcard_fir.png` | Poly Haven model `fir_tree_01` (twig diffuse + alpha) | CC0 1.0 | cropped, alpha merged, 512 px |
 | `assets/textures/macro_noise.png`, `water_ripple.png` | generated in this repo (numpy value noise) | original work | tileable helper maps |
 | All meshes (terrain, trees, rocks, castle, bridge, houses, towers, enemies), icons, shaders | built in code in this repo | original work | blockouts; to be replaced via the asset pipeline |
-| `assets/audio/sfx/*.ogg` (23 files), `assets/audio/ambience/greenvale.ogg` | generated with the ElevenLabs Sound Effects API on 2026-11-12 from our own text prompts (see `tools/gen_sfx.py`) | ElevenLabs terms: commercial use requires that the generating account is on a paid plan. **Plan tier not verified from here (API key lacks `user_read`); owner to confirm before release** | loudness-normalised, mono OGG Vorbis |
+| `assets/audio/sfx/*.ogg` (23 files), `assets/audio/ambience/greenvale.ogg` | generated with the ElevenLabs Sound Effects API on 2026-11-12 from our own text prompts (see `tools/gen_sfx.py`) | ElevenLabs paid plan (Creator, confirmed by the owner 2026-11-12): commercial use allowed | loudness-normalised, mono OGG Vorbis |
 | Font | Godot built-in default font (Open Sans) | SIL OFL 1.1 | ships with the engine |
 
 Downloaded 2026-11-12. No paid, trademarked or third-party character assets are used.

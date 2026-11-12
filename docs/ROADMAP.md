@@ -12,7 +12,7 @@
 ## Next milestones
 
 1. **Device build**: export presets, Codemagic workflows (iOS TestFlight, Android/Huawei APK), first run on real phones. Measure fps, memory, load time; tune camera and touch feel on device.
-2. **Audio pass**: listen to and replace weak takes of the generated SFX, add music, mix on device. Confirm the ElevenLabs account is on a paid plan (commercial rights).
+2. **Audio pass**: listen to and replace weak takes of the generated SFX, add music, mix on device.
 3. **Art pass 1**: OpenArt concept sheets for towers and enemies → pick the image-to-3D route (needs approval) → replace blockouts for Archer tower and Goblin Runner first to prove the pipeline, then the rest. Tree models with LODs.
 4. **Feel pass**: human playtests of Greenvale 1, rebalance, tutorial hints for the first two waves.
 5. Phase 3 content: Greenvale levels 2–6, tower unlock order, permanent progression.
@@ -29,11 +29,8 @@
 | 6 | Units are small at the widest zoom on a phone screen | Medium | Units drawn at 1.6× true scale, health bars, default zoom closer than max; re-evaluate on device (map size is data) |
 | 7 | Engine built-in triplanar material rendered unlit with shadows in this setup | Low | Replaced by our own `triplanar.gdshader`; avoid `uv1_triplanar` |
 | 8 | AI-asset licensing (OpenArt, ElevenLabs, image-to-3D tools) | Medium | Only paid-plan outputs with commercial rights; every file logged in `ASSET_REGISTER.md` |
-| 9 | Repo currently lives in a subfolder of another app's repository | Low | Move `crownfall/` to its own repository when one is created |
 
 ## Decisions that need the owner
 
 - Approve a paid image-to-3D tool (or a freelance 3D artist) for characters and towers.
-- Confirm the ElevenLabs plan tier (commercial licence) for the generated sounds.
-- A dedicated GitHub repository for the game.
 - Bundle ids / app names for App Store and AppGallery before the first device build.
