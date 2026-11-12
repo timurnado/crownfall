@@ -43,6 +43,7 @@ func _ready() -> void:
 	cam.configure(level.world.get("camera", {}))
 	sfx = Sfx.new()
 	add_child(sfx)
+	sfx.play_ambience(level.world.get("biome", "greenvale"))
 	input = BattleInput.new()
 	add_child(input)
 	input.tap.connect(_on_tap)

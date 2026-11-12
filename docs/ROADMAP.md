@@ -6,13 +6,13 @@
 |---|---|
 | 0 Research + design | Done: `TECH.md`, `GAME_DESIGN.md`, `ASSET_PIPELINE.md`, this file |
 | 1 Foundation | Done: project, data layer, sim, save, input, camera, tests, tooling. Not done: device export presets + Codemagic workflow |
-| 2 Vertical slice (Greenvale 1) | Playable end to end on desktop/software renderer: 6 towers, 8 enemies + boss, 10 waves, abilities, upgrades, sell, targeting modes, HUD, menu, save. Art is blockout, audio is silent (no sound files yet), never run on a phone |
+| 2 Vertical slice (Greenvale 1) | Playable end to end on desktop/software renderer: 6 towers, 8 enemies + boss, 10 waves, abilities, upgrades, sell, targeting modes, HUD, menu, save. Art is blockout; 23 generated sound effects + ambience are wired in but have not been listened to or mixed by a human; never run on a phone |
 | 3–5 | Not started |
 
 ## Next milestones
 
 1. **Device build**: export presets, Codemagic workflows (iOS TestFlight, Android/Huawei APK), first run on real phones. Measure fps, memory, load time; tune camera and touch feel on device.
-2. **Audio pass**: generate SFX/ambience (ElevenLabs, needs API key + paid plan for commercial use), mix.
+2. **Audio pass**: listen to and replace weak takes of the generated SFX, add music, mix on device. Confirm the ElevenLabs account is on a paid plan (commercial rights).
 3. **Art pass 1**: OpenArt concept sheets for towers and enemies → pick the image-to-3D route (needs approval) → replace blockouts for Archer tower and Goblin Runner first to prove the pipeline, then the rest. Tree models with LODs.
 4. **Feel pass**: human playtests of Greenvale 1, rebalance, tutorial hints for the first two waves.
 5. Phase 3 content: Greenvale levels 2–6, tower unlock order, permanent progression.
@@ -34,6 +34,6 @@
 ## Decisions that need the owner
 
 - Approve a paid image-to-3D tool (or a freelance 3D artist) for characters and towers.
-- ElevenLabs API key for sound generation.
+- Confirm the ElevenLabs plan tier (commercial licence) for the generated sounds.
 - A dedicated GitHub repository for the game.
 - Bundle ids / app names for App Store and AppGallery before the first device build.

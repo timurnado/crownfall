@@ -39,3 +39,11 @@ func test_locale_keys_complete() -> void:
 	for coll in [db().towers, db().enemies, db().abilities]:
 		for id in coll:
 			check(en.has(coll[id].name_key), "en missing %s" % coll[id].name_key)
+
+
+func test_every_sound_event_has_a_file() -> void:
+	# Names the game plays (see Battle._on_event); a missing file would be silent, not a crash.
+	for n in ["build", "upgrade", "sell", "shot_arrow", "shot_bolt", "shot_shell", "shot_frost", "shot_beam", "shot_vial",
+			"hit_shell", "death", "leak", "wave_start", "wave_clear", "boss", "victory", "defeat", "meteor",
+			"meteor_impact", "frost_nova", "barrier", "ui_tap", "error"]:
+		check(FileAccess.file_exists("res://assets/audio/sfx/%s.ogg" % n), "missing sound %s" % n)

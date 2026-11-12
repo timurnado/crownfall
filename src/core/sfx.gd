@@ -19,6 +19,21 @@ func _ready() -> void:
 		_players.append(p)
 
 
+## Starts a looping ambience bed (res://assets/audio/ambience/<name>.ogg), if present.
+func play_ambience(ambience: String, volume_db := -8.0) -> void:
+	var path := "res://assets/audio/ambience/%s.ogg" % ambience
+	if not ResourceLoader.exists(path):
+		return
+	var stream: AudioStream = load(path)
+	if stream is AudioStreamOggVorbis:
+		stream.loop = true
+	var p := AudioStreamPlayer.new()
+	p.stream = stream
+	p.volume_db = volume_db + linear_to_db(maxf(float(Game.save.data.settings.music), 0.0001))
+	add_child(p)
+	p.play()
+
+
 func play(sound: String, volume_db := 0.0, pitch_jitter := 0.06) -> void:
 	var now := Time.get_ticks_msec()
 	if now - int(_last.get(sound, -1000)) < MIN_GAP_MS:
