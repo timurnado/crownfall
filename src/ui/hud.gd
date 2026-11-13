@@ -36,6 +36,7 @@ var _build_btns: Dictionary = {}
 var _pending_build := ""
 var _upgrade_btn: Button
 var _toast_tween: Tween
+var _wave_box: VBoxContainer
 var _tip: PanelContainer
 var _tip_label: Label
 
@@ -81,6 +82,7 @@ func _ready() -> void:
 
 	# bottom-right: next wave
 	var wave_box := UiKit.vbox(6)
+	_wave_box = wave_box
 	wave_box.alignment = BoxContainer.ALIGNMENT_END
 	_preview = UiKit.label("", 15, UiKit.DIM)
 	_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -128,9 +130,10 @@ func _ready() -> void:
 	_tip = PanelContainer.new()
 	_tip.add_theme_stylebox_override("panel", UiKit.box(Color(0.08, 0.07, 0.04, 0.9), 12, Color(1, 0.82, 0.4, 0.7), 12))
 	var tip_row := UiKit.hbox(14)
-	_tip_label = UiKit.label("", 18)
+	var small := UiKit.compact()
+	_tip_label = UiKit.label("", 16 if small else 18)
 	_tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip_label.custom_minimum_size.x = 420
+	_tip_label.custom_minimum_size.x = 330 if small else 420
 	_tip_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	tip_row.add_child(_tip_label)
 	var ok := UiKit.button(tr("hint.got_it"), Vector2(110, 44))
@@ -141,7 +144,7 @@ func _ready() -> void:
 	root.add_child(_tip)
 	_tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_tip.offset_top = 64
+	_tip.offset_top = 56 if small else 64
 
 	# full-screen overlay (pause / result)
 	_overlay = ColorRect.new()
@@ -260,10 +263,21 @@ func _open_panel() -> void:
 	_upgrade_btn = null
 	_context.visible = true
 	_context.reset_size()
+	_set_bottom_bar(false)
+
+
+## The context panel sits where the ability bar and wave button live on narrow
+## screens, so they step aside while it is open.
+func _set_bottom_bar(show: bool) -> void:
+	_ability_btns["_box"].visible = show
+	_wave_box.modulate.a = 1.0 if show else 0.0
+	_wave_box.mouse_filter = Control.MOUSE_FILTER_PASS if show else Control.MOUSE_FILTER_IGNORE
+	_start_btn.disabled = not show
 
 
 func close_panel() -> void:
 	_context.visible = false
+	_set_bottom_bar(true)
 	_pending_build = ""
 
 
@@ -277,7 +291,7 @@ func _panel_header(title: String, subtitle := "") -> void:
 		sub.name = "Subtitle"
 		titles.add_child(sub)
 	head.add_child(titles)
-	var x := UiKit.icon_button("close", 40)
+	var x := UiKit.icon_button("close", 48)
 	x.pressed.connect(func(): panel_closed.emit())
 	head.add_child(x)
 	_context_body.add_child(head)

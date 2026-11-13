@@ -118,7 +118,8 @@ func _click(b: Button) -> void:
 	if b == null:
 		report.append("FAIL  button not found")
 		return
-	var pos := b.get_global_rect().get_center()
+	# Control coordinates are canvas units; input events use window pixels.
+	var pos := get_viewport().get_final_transform() * (b.get_global_transform_with_canvas() * (b.size * 0.5))
 	for pressed in [true, false]:
 		var ev := InputEventMouseButton.new()
 		ev.button_index = MOUSE_BUTTON_LEFT

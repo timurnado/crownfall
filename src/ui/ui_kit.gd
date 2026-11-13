@@ -94,26 +94,52 @@ static func vbox(sep := 6) -> VBoxContainer:
 	return v
 
 
+## True on short screens (phones after UI scaling): layouts tighten up.
+static func compact() -> bool:
+	var root := (Engine.get_main_loop() as SceneTree).root
+	return root.get_visible_rect().size.y < 560.0
+
+
+## Wraps content in a scroll area that works with touch drags.
+static func scroller(content: Control, horizontal := false) -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if horizontal else ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if horizontal else ScrollContainer.SCROLL_MODE_AUTO
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.scroll_deadzone = 8
+	sc.add_child(content)
+	return sc
+
+
+## Simulated safe-area insets in canvas units (left, top, right, bottom) for
+## testing phone layouts on desktop. Set from the command line by Game.
+static var debug_insets := Vector4.ZERO
+
+
+## Insets for notches, Dynamic Island and the home indicator, in canvas units.
+static func safe_insets() -> Vector4:
+	if debug_insets != Vector4.ZERO:
+		return debug_insets
+	if not OS.has_feature("mobile"):
+		return Vector4.ZERO
+	var screen := Vector2(DisplayServer.screen_get_size())
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	if safe.size.x <= 0.0 or screen.x <= 0.0:
+		return Vector4.ZERO
+	var root := (Engine.get_main_loop() as SceneTree).root
+	var k := root.get_visible_rect().size.x / screen.x
+	return Vector4(safe.position.x * k, safe.position.y * k, maxf(0.0, screen.x - safe.end.x) * k, maxf(0.0, screen.y - safe.end.y) * k)
+
+
 ## Margins that respect notches / rounded corners on phones.
-static func safe_margins(node: Control, base := 14.0) -> MarginContainer:
+static func safe_margins(_node: Control, base := 14.0) -> MarginContainer:
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var screen := Vector2(DisplayServer.screen_get_size())
-	var safe := Rect2(DisplayServer.get_display_safe_area())
-	var vp := node.get_viewport().get_visible_rect().size if node.is_inside_tree() else Vector2(1280, 720)
-	var k := vp.x / maxf(screen.x, 1.0)
-	var l := base
-	var t := base
-	var r := base
-	var b := base
-	if OS.has_feature("mobile") and safe.size.x > 0.0:
-		l += safe.position.x * k
-		t += safe.position.y * k
-		r += maxf(0.0, screen.x - safe.end.x) * k
-		b += maxf(0.0, screen.y - safe.end.y) * k
-	m.add_theme_constant_override("margin_left", int(l))
-	m.add_theme_constant_override("margin_top", int(t))
-	m.add_theme_constant_override("margin_right", int(r))
-	m.add_theme_constant_override("margin_bottom", int(b))
+	var ins := safe_insets()
+	m.add_theme_constant_override("margin_left", int(base + ins.x))
+	m.add_theme_constant_override("margin_top", int(base + ins.y))
+	m.add_theme_constant_override("margin_right", int(base + ins.z))
+	m.add_theme_constant_override("margin_bottom", int(base + ins.w))
 	return m

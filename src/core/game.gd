@@ -14,6 +14,7 @@ var _ui_sfx: AudioStreamPlayer
 
 
 func _ready() -> void:
+	_apply_display()
 	music = Music.new()
 	add_child(music)
 	db = DataLoader.load_all()
@@ -46,6 +47,29 @@ func set_quality(q: String) -> void:
 	WorldBuilder.quality = q
 	get_viewport().msaa_3d = Viewport.MSAA_2X if q == "high" else Viewport.MSAA_DISABLED
 	RenderingServer.directional_shadow_atlas_set_size(1024 if q == "low" else 2048, true)
+
+
+## Phones get a larger UI so buttons are ~44 pt and text stays readable;
+## tablets and desktops keep the 1280x720 design size. Mobile runs capped at 60 fps.
+## Desktop testing: `-- ui_scale=1.7 safe=64,0,64,20` simulates an iPhone.
+func _apply_display() -> void:
+	var scale := 1.0
+	if OS.has_feature("mobile"):
+		Engine.max_fps = 60
+		var px := Vector2(DisplayServer.screen_get_size())
+		var dpi := float(maxi(DisplayServer.screen_get_dpi(), 1))
+		var short_inches := minf(px.x, px.y) / dpi
+		scale = clampf(4.4 / short_inches, 1.0, 1.7)
+	for a in OS.get_cmdline_user_args():
+		var kv := a.split("=")
+		if kv.size() != 2:
+			continue
+		if kv[0] == "ui_scale":
+			scale = float(kv[1])
+		elif kv[0] == "safe":
+			var v := kv[1].split(",")
+			UiKit.debug_insets = Vector4(float(v[0]), float(v[1]), float(v[2]), float(v[3]))
+	get_tree().root.content_scale_factor = scale
 
 
 ## Short UI click, playable from any screen.

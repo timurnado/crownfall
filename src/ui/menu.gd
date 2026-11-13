@@ -50,7 +50,7 @@ func _rebuild() -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(_root)
 	_root.add_child(_vignette())
-	var margins := UiKit.safe_margins(_root, 36.0)
+	var margins := UiKit.safe_margins(_root, 16.0 if UiKit.compact() else 36.0)
 	_root.add_child(margins)
 	match _page:
 		"levels": _levels(margins)
@@ -99,8 +99,9 @@ static func _ornament(width: float) -> Control:
 
 
 func _menu_button(text: String, accent := false) -> Button:
-	var b := UiKit.button(text, Vector2(300, 60), accent)
-	b.add_theme_font_size_override("font_size", 22)
+	var small := UiKit.compact()
+	var b := UiKit.button(text, Vector2(280 if small else 300, 48 if small else 60), accent)
+	b.add_theme_font_size_override("font_size", 20 if small else 22)
 	b.pressed.connect(func(): Game.sfx_tap())
 	return b
 
@@ -114,27 +115,29 @@ func _go(page: String) -> void:
 # ------------------------------------------------------------------ pages
 
 func _title(parent: Control) -> void:
-	var col := UiKit.vbox(10)
+	var small := UiKit.compact()
+	var col := UiKit.vbox(6 if small else 10)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(col)
-	var title := UiKit.label(tr("app.title"), 84, UiKit.GOLD)
-	title.add_theme_font_override("font", _spaced(84, 6))
+	var tsize := 60 if small else 84
+	var title := UiKit.label(tr("app.title"), tsize, UiKit.GOLD)
+	title.add_theme_font_override("font", _spaced(tsize, 5 if small else 6))
 	title.add_theme_constant_override("outline_size", 12)
 	title.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.02, 0.9))
 	col.add_child(title)
-	col.add_child(_ornament(430))
-	var sub := UiKit.label(tr("app.subtitle").to_upper(), 24)
+	col.add_child(_ornament(310 if small else 430))
+	var sub := UiKit.label(tr("app.subtitle").to_upper(), 18 if small else 24)
 	sub.add_theme_font_override("font", _spaced(24, 5))
 	col.add_child(sub)
-	var tag := UiKit.label(tr("app.tagline"), 18, UiKit.DIM)
-	col.add_child(tag)
+	if not small:
+		col.add_child(UiKit.label(tr("app.tagline"), 18, UiKit.DIM))
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 34
+	gap.custom_minimum_size.y = 12 if small else 34
 	col.add_child(gap)
 	var play := _menu_button(tr("menu.play"), true)
-	play.add_theme_font_size_override("font_size", 26)
-	play.custom_minimum_size.y = 70
+	play.add_theme_font_size_override("font_size", 24 if small else 26)
+	play.custom_minimum_size.y = 56 if small else 70
 	play.pressed.connect(func(): _go("levels"))
 	col.add_child(play)
 	var settings := _menu_button(tr("menu.settings"))
@@ -152,7 +155,7 @@ func _title(parent: Control) -> void:
 
 func _page_header(parent: VBoxContainer, title_key: String) -> void:
 	var head := UiKit.hbox(16)
-	var back := UiKit.button(tr("menu.back"), Vector2(120, 52))
+	var back := UiKit.button(tr("menu.back"), Vector2(120, 48))
 	back.pressed.connect(func(): Game.sfx_tap(); _go("title"))
 	head.add_child(back)
 	var t := UiKit.label(tr(title_key).to_upper(), 30, UiKit.GOLD)
@@ -168,16 +171,16 @@ func _levels(parent: Control) -> void:
 	var row := UiKit.hbox(16)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(row)
+	v.add_child(UiKit.scroller(row, true))
 	for region in Game.db.campaign.regions:
 		var locked: bool = region.get("locked", false) or region.levels.is_empty()
 		var card := UiKit.panel(18)
-		card.custom_minimum_size = Vector2(260, 0)
+		card.custom_minimum_size = Vector2(200 if locked else 260, 0)
 		card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var c := UiKit.vbox(10)
 		card.add_child(c)
 		c.add_child(UiKit.label(tr(region.name_key).to_upper(), 22, UiKit.DIM if locked else UiKit.GOLD))
-		c.add_child(_ornament(220))
+		c.add_child(_ornament(160 if locked else 220))
 		if locked:
 			var lock := UiKit.hbox(8)
 			lock.add_child(IconRect.new("lock", 22, UiKit.DIM))
@@ -213,11 +216,11 @@ func _settings(parent: Control) -> void:
 	var card := UiKit.panel(24)
 	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	card.custom_minimum_size = Vector2(560, 0)
-	v.add_child(card)
+	v.add_child(UiKit.scroller(card))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 28)
-	grid.add_theme_constant_override("v_separation", 22)
+	grid.add_theme_constant_override("v_separation", 12 if UiKit.compact() else 22)
 	card.add_child(grid)
 	var s: Dictionary = Game.save.data.settings
 	grid.add_child(UiKit.label(tr("settings.sfx"), 20))
@@ -294,7 +297,7 @@ func _credits(parent: Control) -> void:
 	var card := UiKit.panel(26)
 	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	card.custom_minimum_size = Vector2(520, 0)
-	v.add_child(card)
+	v.add_child(UiKit.scroller(card))
 	var col := UiKit.vbox(2)
 	card.add_child(col)
 	var heading := true
