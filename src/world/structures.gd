@@ -20,7 +20,7 @@ static func mats() -> Dictionary:
 			"beam": MeshKit.pbr("wood", 0.8, Color(0.33, 0.24, 0.17)),
 			"slate": MeshKit.pbr_uv("roof", 1.4, Color(0.74, 0.74, 0.78)),
 			"tiles": MeshKit.pbr_uv("tiles", 1.8, Color(0.92, 0.85, 0.8)),
-			"thatch": MeshKit.pbr_uv("thatch", 1.6, Color(2.25, 1.8, 1.05)),
+			"thatch": MeshKit.pbr_uv("thatch", 1.6, Color(1.05, 0.98, 0.72)),
 			"iron": MeshKit.plain(Color(0.13, 0.13, 0.14), 0.5, 0.85),
 			"glass": MeshKit.plain(Color(0.07, 0.07, 0.08), 0.7),
 			"red": MeshKit.plain(Color(0.55, 0.09, 0.08), 0.9),

@@ -14,9 +14,14 @@ var selected_slot := -1
 
 var _enemies: Dictionary = {}     # uid -> {root, mesh, bar, yaw}
 var _towers: Dictionary = {}      # slot -> Node3D
+## Every settled tower body baked into one mesh: a draw call per material for
+## all towers together instead of per tower (towers rarely change).
+var _tower_bodies: MeshInstance3D
+var _merge_queued := false
+var _merge_generation := 0
+var last_merge_ms := 0.0  ## for tools/perf.gd
 var _projectiles: Dictionary = {} # uid -> {node, start, total, arc, kind}
 var _pools: Dictionary = {}
-var _slot_nodes: Array[MeshInstance3D] = []
 var _range_ring: MeshInstance3D
 var _select_ring: MeshInstance3D
 var _air_hint: MeshInstance3D
@@ -106,13 +111,17 @@ func _build_slots() -> void:
 	for i in 8:
 		var ang := i * TAU / 8.0
 		a.add(MeshKit.box(Vector3(0.5, 0.35, 0.35)), MeshKit.at(Vector3(cos(ang) * 2.05, 0.42, sin(ang) * 2.05), Vector3(0, -rad_to_deg(ang), 0)), stone)
-	var mesh := a.bake()
+	# Every plot is the same model: one MultiMesh, one draw call.
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = a.bake()
+	mm.instance_count = field.slots.size()
 	for i in field.slots.size():
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.position = slot_world_pos(i)
-		add_child(mi)
-		_slot_nodes.append(mi)
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, slot_world_pos(i)))
+	var plots := MultiMeshInstance3D.new()
+	plots.name = "Plots"
+	plots.multimesh = mm
+	add_child(plots)
 
 
 func _build_air_hint() -> void:
@@ -374,8 +383,59 @@ func _rebuild_tower(slot: int) -> void:
 	node.rotation.y = fposmod(slot * 1.7, TAU) if t.type_id in ["archer", "venom"] else 0.0
 	add_child(node)
 	_towers[slot] = node
+	node.set_meta("popping", true)
+	_merge_tower_bodies()  # drops the old body of this slot, if any
 	node.scale = Vector3(1, 0.3, 1)
-	create_tween().tween_property(node, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var tw := create_tween()
+	tw.tween_property(node, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func():
+		node.set_meta("popping", false)
+		_merge_tower_bodies())
+
+
+## Rebuilds at most once per frame, however many towers changed. The bake runs
+## on a worker thread (tens of ms on a phone); until it lands, new towers show
+## their own body, so nothing pops or hitches.
+func _merge_tower_bodies() -> void:
+	if not _merge_queued:
+		_merge_queued = true
+		_start_tower_merge.call_deferred()
+
+
+func _start_tower_merge() -> void:
+	_merge_queued = false
+	if _tower_bodies == null:
+		_tower_bodies = MeshInstance3D.new()
+		_tower_bodies.name = "TowerBodies"
+		add_child(_tower_bodies)
+	_merge_generation += 1
+	var parts := []
+	var bodies: Array[MeshInstance3D] = []
+	for slot in _towers:
+		var node: Node3D = _towers[slot]
+		var body := node.get_node_or_null("Body") as MeshInstance3D
+		if body == null or node.get_meta("popping", false) or node.is_queued_for_deletion():
+			continue
+		parts.append([body.mesh, node.transform * body.transform])
+		bodies.append(body)
+	var gen := _merge_generation
+	WorkerThreadPool.add_task(func():
+		var t0 := Time.get_ticks_usec()
+		var merge := MeshKit.Merge.new()
+		for part in parts:
+			merge.add(part[0], part[1])
+		var mesh := merge.bake()
+		_finish_tower_merge.call_deferred(gen, mesh, bodies, (Time.get_ticks_usec() - t0) / 1000.0))
+
+
+func _finish_tower_merge(gen: int, mesh: ArrayMesh, bodies: Array[MeshInstance3D], ms: float) -> void:
+	if gen != _merge_generation or not is_inside_tree():
+		return  # a newer merge is on its way
+	_tower_bodies.mesh = mesh
+	for body in bodies:
+		if is_instance_valid(body):
+			body.visible = false
+	last_merge_ms = ms
 
 
 func _muzzle(slot: int) -> Vector3:

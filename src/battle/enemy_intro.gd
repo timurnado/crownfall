@@ -121,9 +121,8 @@ func _portrait(id: String) -> SubViewportContainer:
 	var cam := Camera3D.new()
 	cam.fov = 30.0
 	var dist := maxf(h, 1.4) * 2.9
-	cam.position = Vector3(0, h * 0.62, dist)
+	cam.look_at_from_position(Vector3(0, h * 0.62, dist), Vector3(0, h * 0.5, 0))
 	vp.add_child(cam)
-	cam.look_at(Vector3(0, h * 0.5, 0))
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-35, 35, 0)
 	sun.light_energy = 1.6

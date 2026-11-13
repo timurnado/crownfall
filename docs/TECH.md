@@ -48,12 +48,44 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 
 | Item | Budget | Vertical slice today |
 |---|---|---|
-| Triangles in view | ≤ 700k | 430k–630k (terrain 62k, foliage dominates) |
-| Draw calls | ≤ 150 | 35–40 static + 1 per unit/tower |
+| Triangles in view | ≤ 700k | medium 560k–610k, low 410k–460k, high 715k–780k (desktop only); foliage dominates |
+| Draw calls (incl. shadow pass) | ≤ 150 | medium 100–157, low 99–136, high 113–176; empty map ~75–110 |
 | Active enemies | 150 | sim cost is linear, ~2.7k range checks per tick at 18 towers |
 | Textures | ≤ 120 MB VRAM | 20 × 1k maps + 3 leaf atlases, ASTC on device |
 | Particles/FX | ≤ 48 concurrent | hard cap in `BattleView` |
 | Shadows | 1 directional, 2 splits, 2048 | as budgeted |
+
+### Measured on a real GPU (2026-11-13)
+
+`tools/perf.tscn` builds a tower on every slot of a level, puts a wave on the road and records frame time,
+render CPU/GPU time, draw calls and triangles at three zooms per quality preset (vsync off). It prints a
+`FAIL` line for anything over the phone budget. Options: `level=`, `qualities=`, `towers=0`, `enemies=0`, `shadows=0`.
+
+Greenvale 1, 18 towers, 1920×1080, RTX 4060 (Vulkan, Mobile renderer):
+
+| Preset | Frame (far / default / near) | GPU | Draw calls | Triangles |
+|---|---|---|---|---|
+| low | 4.7 / 4.1 / 3.4 ms | 3.0–4.4 ms | 136 / 120 / 99 | 414k / 455k / 459k |
+| medium | 5.2 / 4.5 / 3.5 ms | 3.2–4.9 ms | 157 / 137 / 102 | 609k / 612k / 573k |
+| high | 5.8 / 5.1 / 3.7 ms | 3.4–5.5 ms | 176 / 150 / 113 | 780k / 746k / 715k |
+
+Render CPU time is 0.25–0.3 ms. A desktop GPU has huge headroom; the numbers that matter for phones are draw
+calls and triangles. About 40 % of draw calls are the shadow pass (every shadow caster is drawn again).
+What brought draw calls down from 192–290 before this pass:
+- trees: one MultiMesh per species for the whole battlefield plus 8 around it (`_multimesh_ring`) instead of a
+  90 m grid (134 surfaces → ~45); the camera always sees most of the battlefield, so the grid culled little;
+- village houses baked into one mesh per material (`MeshKit.Merge`), 34 surfaces → 7;
+- build plots as one MultiMesh; birds cast no shadows;
+- settled tower bodies baked into one mesh (`BattleView._tower_bodies`) on a worker thread whenever a tower is
+  built, upgraded or sold (~25 ms on desktop, off the main thread); aiming heads stay separate nodes.
+Still over at the widest zoom on medium (157): each enemy is a node with its own mesh, overlay and health bar,
+which a crowded wave multiplies. Next: draw enemies through one MultiMesh per type.
+"high" exceeds the phone triangle budget on purpose: it is the desktop default; phones default to medium.
+
+Software Vulkan (Mesa lavapipe, used for screenshots on the Linux machine) renders sRGB textures and vertex
+colours noticeably darker than a real GPU. Colour tints tuned there (thatch ×2.25, enemy vertex colours ×1.9,
+leaf tint) over-brightened on real hardware; they were re-tuned on the RTX 4060 so the game matches the
+approved screenshots. Judge colour on a real GPU only.
 
 Already in place: MultiMesh for all vegetation and rocks (chunked into 90 m cells so off-screen trees are culled), one baked mesh per unit/tower/structure, pooled projectiles, FX cap, no screen-space effects, no per-frame allocations in the sim hot loop beyond event dictionaries.
 Quality presets (`WorldBuilder.QUALITY`, chosen in settings; default medium on phones, high on desktop): low = 55 % trees, 1024 shadow atlas, 120 m shadows, no glow, no MSAA; medium = 80 % trees, 2048, 160 m, glow; high = all trees, 2048, 190 m, glow, 2× MSAA. Glow is additive with an HDR threshold of 1.35 so only emissive parts (crystals, orb, venom, meteor) bloom.
@@ -69,6 +101,7 @@ To do with a real device profile (not blindly): foliage LOD/impostors at far zoo
 ## Testing and builds
 
 - `tools/check.sh`: import → compile all scripts → run `tests/` (rules, data validation, save round-trip and corruption recovery, level solvability with the balance bot).
+- `tools/perf.tscn`: frame time, draw calls and triangles per quality preset and zoom (see above).
 - `tools/demo.tscn`: drives the real game with synthetic input events and a scripted match, asserts on the results and saves screenshots. Works on a GPU-less machine through Mesa (lavapipe).
 - Device builds: Godot export templates + Codemagic (already used for the owner's other app, no GitHub Actions minutes). iOS: Godot exports an Xcode project, Codemagic's macOS machine signs and uploads to TestFlight. Android/Huawei: one Gradle build, two flavours (`play` with Google Billing/AdMob, `huawei` with HMS IAP/Ads Kit and no GMS dependency). Not set up yet: see ROADMAP.
 

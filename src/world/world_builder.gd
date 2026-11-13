@@ -8,7 +8,7 @@ const CELLS := 176
 const OUTER_CELLS := 64
 const BIOMES := {
 	"greenvale": {
-		"grass_tint": Color(0.74, 0.88, 0.55), "leaf_tint": Color(0.82, 1.0, 0.62), "pine_tint": Color(0.82, 1.02, 0.72),
+		"grass_tint": Color(0.74, 0.88, 0.55), "leaf_tint": Color(0.6, 0.7, 0.62), "pine_tint": Color(0.6, 0.72, 0.72),
 		"pine_ratio": 0.22, "trees": 620, "rocks": 90,
 		"sun_color": Color(1.0, 0.94, 0.82), "sun_energy": 1.7, "sun_rot": Vector3(-52, 38, 0),
 		"sky_top": Color(0.30, 0.47, 0.72), "sky_horizon": Color(0.72, 0.80, 0.86), "fog": Color(0.66, 0.76, 0.82), "fog_density": 0.00045,
@@ -247,7 +247,7 @@ func _vegetation(root: Node3D) -> void:
 		xforms[kind].append(xf)
 		placed += 1
 	for kind in kinds.size():
-		_multimesh_chunked(root, kinds[kind], xforms[kind], "Trees%d" % kind)
+		_multimesh_ring(root, kinds[kind], xforms[kind], "Trees%d" % kind)
 	# Low shrubs soften meadow edges and river banks.
 	var shrub := Trees.shrub(300, leaf_mat)
 	var shrubs := []
@@ -295,6 +295,23 @@ func _multimesh_chunked(root: Node3D, mesh: Mesh, xforms: Array, node_name: Stri
 	var cells := {}
 	for xf in xforms:
 		var key := Vector2i(floori(xf.origin.x / cell), floori(xf.origin.z / cell))
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(xf)
+	for key in cells:
+		root.add_child(_multimesh(mesh, cells[key], "%s_%d_%d" % [node_name, key.x, key.y]))
+
+
+## Trees: the camera always sees most of the battlefield, so a fine grid culls
+## little and costs a draw call (and a shadow draw) per species per cell. Instead
+## the battlefield is one cell and the scenery around it is split into 8, of
+## which the camera sees only the ones on its side.
+func _multimesh_ring(root: Node3D, mesh: Mesh, xforms: Array, node_name: String) -> void:
+	var cells := {}
+	for xf in xforms:
+		var o: Vector3 = xf.origin
+		var key := Vector2i(-1 if o.x < -field.half else (1 if o.x > field.half else 0),
+			-1 if o.z < -field.half else (1 if o.z > field.half else 0))
 		if not cells.has(key):
 			cells[key] = []
 		cells[key].append(xf)
@@ -358,6 +375,9 @@ func _bridge(def: Dictionary) -> Node3D:
 func _village(root: Node3D, ambient: Ambient) -> void:
 	var kinds: Array[Mesh] = [Structures.house(0), Structures.house(1), Structures.house(2)]
 	var placed: Array[Vector2] = []
+	# All houses share their materials, so they bake into one mesh: a draw call
+	# (and a shadow draw) per material instead of per material per house.
+	var village := MeshKit.Merge.new()
 	var tries := 0
 	while placed.size() < 7 and tries < 4000:
 		tries += 1
@@ -375,17 +395,18 @@ func _village(root: Node3D, ambient: Ambient) -> void:
 			continue
 		placed.append(p)
 		_houses.append(p)
-		var mi := MeshInstance3D.new()
-		mi.mesh = kinds[placed.size() % kinds.size()]
-		mi.position = Vector3(p.x, field.height(p.x, p.y) - 0.05, p.y)
+		var xf := Transform3D(Basis(Vector3.UP, 0.0), Vector3(p.x, field.height(p.x, p.y) - 0.05, p.y))
 		# Front door faces the road, with a little irregularity.
 		var e := 0.6
 		var grad := Vector2(field.road_distance(p + Vector2(e, 0)) - field.road_distance(p - Vector2(e, 0)),
 			field.road_distance(p + Vector2(0, e)) - field.road_distance(p - Vector2(0, e)))
-		mi.rotation.y = atan2(-grad.x, -grad.y) + rng.randf_range(-0.2, 0.2)
-		mi.name = "House%d" % placed.size()
-		root.add_child(mi)
+		xf.basis = Basis(Vector3.UP, atan2(-grad.x, -grad.y) + rng.randf_range(-0.2, 0.2))
+		village.add(kinds[placed.size() % kinds.size()], xf)
 		var variant := placed.size() % kinds.size()
 		var top: Variant = Structures.chimney_top(variant)
 		if top != null and (placed.size() % 2 == 1 or WorldBuilder.quality != "low"):
-			ambient.add_child(Ambient.smoke(mi.transform * (top + Vector3(0, 0.2, 0))))
+			ambient.add_child(Ambient.smoke(xf * (top + Vector3(0, 0.2, 0))))
+	var houses := MeshInstance3D.new()
+	houses.name = "Village"
+	houses.mesh = village.bake()
+	root.add_child(houses)

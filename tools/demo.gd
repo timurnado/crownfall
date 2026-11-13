@@ -48,14 +48,14 @@ func _ready() -> void:
 	_expect(battle._slot == -1, "tap on empty ground deselects")
 
 	# --- play the level with the mixed plan through Battle intents
-	battle.speed = 6
+	battle.speed = 12  # a fast GPU runs 60 fps, so a fixed frame budget must still finish the level
 	battle.max_steps_per_frame = 60
 	var plan := BalanceBot.PLAN_MIXED
 	var next := 1
 	var shots := {1: "06_wave1", 4: "07_wave4_air", 7: "08_wave7", 10: "09_boss"}
 	var meteor_shot := false
 	var guard := 0
-	while not battle._ended and guard < 6000:
+	while not battle._ended and guard < 30000:
 		guard += 1
 		while next < plan.size() and battle.sim.gold >= battle.sim.build_cost(plan[next][1]):
 			battle.select_slot(plan[next][0])

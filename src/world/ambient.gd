@@ -62,6 +62,7 @@ func add_birds(centre: Vector3, count: int, rng: RandomNumberGenerator) -> void:
 		var torso := MeshInstance3D.new()
 		torso.mesh = MeshKit.box(Vector3(0.18, 0.12, 0.55))
 		torso.material_override = body
+		torso.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # high up: a speck, not worth a shadow draw
 		bird.add_child(torso)
 		var wings := Node3D.new()
 		bird.add_child(wings)
@@ -69,6 +70,7 @@ func add_birds(centre: Vector3, count: int, rng: RandomNumberGenerator) -> void:
 			var w := MeshInstance3D.new()
 			w.mesh = MeshKit.box(Vector3(0.9, 0.04, 0.32))
 			w.material_override = body
+			w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			w.position = Vector3(side * 0.48, 0, 0.02)
 			var hinge := Node3D.new()
 			hinge.name = "L" if side < 0 else "R"

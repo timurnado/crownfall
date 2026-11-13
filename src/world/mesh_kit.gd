@@ -316,6 +316,32 @@ static func slab(width: float, length: float, thick: float) -> ArrayMesh:
 	return st.commit()
 
 
+## Bakes finished meshes (each surface with its own material) into one ArrayMesh
+## with a surface per material, for many copies of the same few static models.
+class Merge:
+	extends RefCounted
+	var _tools: Dictionary = {}
+	var _order: Array = []
+
+	func add(mesh: Mesh, xf: Transform3D) -> Merge:
+		for s in mesh.get_surface_count():
+			var material := mesh.surface_get_material(s)
+			if not _tools.has(material):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				_tools[material] = st
+				_order.append(material)
+			_tools[material].append_from(mesh, s, xf)
+		return self
+
+	func bake() -> ArrayMesh:
+		var out := ArrayMesh.new()
+		for material in _order:
+			_tools[material].commit(out)
+			out.surface_set_material(out.get_surface_count() - 1, material)
+		return out
+
+
 ## Collects primitives and bakes them into one ArrayMesh with a surface per material.
 class Assembly:
 	extends RefCounted

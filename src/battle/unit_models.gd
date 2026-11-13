@@ -17,13 +17,18 @@ static func height(type_id: String) -> float:
 
 
 const GLB_PATH := "res://assets/models/enemies/%s.glb"
-## Generated vertex colours come out darker than the concept art; lift them.
-const BODY_BRIGHTNESS := 1.9
-## Turn applied to generated models whose head does not point along +Z.
-## Per-model brightness where the default over-brightens (light grey stone).
-const BRIGHTNESS := {"stone_troll": 1.15}
-static var _mats: Dictionary = {}
+## Generated vertex colours come out darker than the concept art. CONCEPT_RATIO
+## is concept-art luminance / mean vertex-colour luminance per model (measured
+## once from the crops); LIGHT scales that for the game's sun and ambient, so
+## every model sits at its concept's brightness under game lighting. Tuned on a
+## real GPU (software Vulkan renders vertex colours and textures darker).
+const LIGHT := 0.62
+const CONCEPT_RATIO := {
+	"goblin_runner": 1.56, "goblin_archer": 1.65, "orc_guard": 1.79, "dark_shaman": 2.04, "harpy": 1.63,
+	"siege_brute": 2.3, "stone_troll": 1.23, "cursed_beast": 1.42, "warlord": 1.63,
+}
 const GLB_YAW := {"cursed_beast": 90.0}
+static var _mats: Dictionary = {}
 static var _glb_mat: StandardMaterial3D
 
 
@@ -49,7 +54,7 @@ static func _glb_mesh(type_id: String) -> Mesh:
 	scene.free()
 	if src == null:
 		return null
-	var b: float = BRIGHTNESS.get(type_id, BODY_BRIGHTNESS)
+	var b: float = float(CONCEPT_RATIO.get(type_id, 1.6)) * LIGHT
 	if not _mats.has(b):
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true
