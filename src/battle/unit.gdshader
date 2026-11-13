@@ -5,6 +5,7 @@ render_mode cull_back;
 // left and right legs in opposite phase (diagonal pairs for four-legged units),
 // arms counter-swing, the body bobs and rolls a little, wings flap.
 // Model space: feet at y = 0, height `h`, facing +Z.
+// Vertex alpha: 1 body, 0.5 held item (rigid with the arm, never a leg), 0 held and glowing.
 // INSTANCE_CUSTOM: r = gait phase (cycles), g = walk amount 0..1,
 //                  b = status (0 none, 1 slowed, 2 poisoned, 3 frozen), a = hit flash 0..1.
 
@@ -19,6 +20,7 @@ uniform float sway = 1.0;
 uniform float brightness = 1.0;
 
 varying vec4 status;
+varying float glow;
 
 vec3 srgb_to_linear(vec3 c) {
 	return mix(pow((c + vec3(0.055)) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
@@ -50,11 +52,12 @@ void vertex() {
 		if (quad > 0.5) {
 			leg *= 1.0 - smoothstep(0.42 * h, 0.52 * h, abs(v.z));  // the head hangs low but is not a leg
 		}
+		float held = step(COLOR.a, 0.75);
 		float arm = 0.0;
 		if (arm_x > 0.0) {
-			arm = smoothstep(arm_x * h, (arm_x + 0.05) * h, abs(v.x)) * step(0.12 * h, v.y);
-			leg *= 1.0 - arm;
+			arm = max(smoothstep(arm_x * h, (arm_x + 0.05) * h, abs(v.x)) * step(0.12 * h, v.y), held);
 		}
+		leg *= (1.0 - arm) * (1.0 - held);
 		float a_leg = -sin(ph) * stride * walk * side;
 		vec3 lv = rot_x(v, hip_y, 0.0, a_leg);
 		v = mix(v, lv, leg);
@@ -83,6 +86,7 @@ void vertex() {
 	}
 	VERTEX = v;
 	NORMAL = normalize(n);
+	glow = 1.0 - smoothstep(0.1, 0.4, COLOR.a);
 	COLOR.rgb = srgb_to_linear(COLOR.rgb);
 	status = cd;
 }
@@ -99,7 +103,7 @@ void fragment() {
 	}
 	col = mix(col, vec3(1.0, 0.92, 0.85), 0.55 * status.a);
 	ALBEDO = col;
-	EMISSION = vec3(1.0, 0.92, 0.85) * 0.6 * status.a + (s == 3 ? vec3(0.08, 0.12, 0.16) : vec3(0.0));
+	EMISSION = vec3(1.0, 0.92, 0.85) * 0.6 * status.a + (s == 3 ? vec3(0.08, 0.12, 0.16) : vec3(0.0)) + COLOR.rgb * glow * 1.6;
 	ROUGHNESS = s == 3 ? 0.25 : 0.85;
 	// A soft rim keeps small dark figures readable against road and grass from the strategy camera.
 	RIM = 0.45;

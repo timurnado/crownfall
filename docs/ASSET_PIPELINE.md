@@ -20,7 +20,10 @@ Gameplay never depends on a specific asset. Towers, units and structures are loo
    `src/battle/unit.gdshader`: legs swing about the hip (left/right in opposite phase, diagonal pairs for
    the cursed beast), arms counter-swing, the body bobs and rolls, harpy wings flap. Per-model hip height,
    arm reach and swing are in `UnitModels.GAIT`, measured from the meshes. The gait phase follows the
-   distance actually walked, so slows, freezes and game speed show in the legs. Later, for hero quality:
+   distance actually walked, so slows, freezes and game speed show in the legs.
+   Thin held items (spear, staff, bow, knife, axe) melt in image-to-3D, so they are cut away by
+   decimation and drawn in code instead (`UnitModels._add_weapons`), baked into the same mesh; vertex
+   alpha 0.5 marks them rigid with the arm, 0 also makes them glow (the shaman's orb). Later, for hero quality:
    humanoids on one shared skeleton (walk, attack/cast, hit, death); creatures get their own. Auto-rig (Mixamo for humanoids, licence allows games) then cleanup. Towers animate procedurally in engine (turret yaw, recoil).
 5. **LODs**: LOD0/LOD1/LOD2 at 100/50/20 %; Godot auto-LOD on import is acceptable for props.
 6. **Import**: glTF 2.0 (`.glb`) into `assets/models/<kind>/<id>.glb`, ASTC textures, no embedded lights/cameras. Colliders are not needed (picking is analytic).

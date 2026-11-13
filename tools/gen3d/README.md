@@ -110,3 +110,5 @@ python tools/gen3d/decimate_glb.py art/models_raw/enemies/warlord.glb assets/mod
 
 Brightness per model (`UnitModels.CONCEPT_RATIO`) is concept-art luminance / mean vertex-colour luminance;
 re-measure it if a model is regenerated. The walk is procedural (`unit.gdshader`, `UnitModels.GAIT`).
+Weapons TripoSR melts (spear, staff, bow, axe) are drawn in code (`UnitModels._add_weapons`); hand
+positions there are measured on the current meshes, so re-check them after regenerating a model.

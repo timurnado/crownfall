@@ -102,10 +102,86 @@ static func _glb_mesh(type_id: String) -> Mesh:
 	var xf := Transform3D(turn.scaled(Vector3.ONE * k), turn * Vector3(-aabb.get_center().x * k, 0, -aabb.get_center().z * k) * 1.0 + Vector3(0, -aabb.position.y * k, 0))
 	# No UVs in generated meshes, so no tangents: copy the surface directly.
 	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.append_from(src, 0, xf)
+	st.deindex()
+	_add_weapons(st, type_id)
 	var out := st.commit()
 	out.surface_set_material(0, _glb_mat)
 	return out
+
+
+## Thin parts TripoSR melts (spear, staff, bow, axe head), drawn in code and baked
+## into the unit mesh so they move with it. Vertex alpha tells unit.gdshader what
+## a part is: 1 body, 0.5 held (swings rigidly with the arm, never as a leg),
+## 0 held and glowing. Colours are sRGB like the generated vertex colours.
+## Positions are in the model's frame (feet at 0, facing +Z), hands measured on the meshes.
+const IRON := Color(0.33, 0.33, 0.36, 0.5)
+const WOOD := Color(0.22, 0.15, 0.09, 0.5)
+
+
+static func _add_weapons(st: SurfaceTool, type_id: String) -> void:
+	match type_id:
+		"orc_guard":
+			# Spear in the right hand, butt on the ground, leaf blade above the head.
+			var hand := Vector3(-0.47, 1.2, 0.12)
+			_shaft(st, Vector3(hand.x, 0.05, hand.z + 0.05), Vector3(hand.x, 2.35, hand.z - 0.04), 0.035, WOOD)
+			_part(st, MeshKit.cyl(0.07, 0.0, 0.42, 4), Transform3D(Basis.IDENTITY.scaled(Vector3(1, 1, 0.35)), Vector3(hand.x, 2.55, hand.z - 0.05)), IRON)
+		"dark_shaman":
+			# Gnarled staff in the right hand, skull and a green light on top.
+			var hand := Vector3(-0.36, 0.95, 0.1)
+			_shaft(st, Vector3(hand.x + 0.04, 0.03, hand.z + 0.04), Vector3(hand.x - 0.03, 2.25, hand.z), 0.04, WOOD)
+			_part(st, MeshKit.sphere(0.13, 8), MeshKit.at(Vector3(hand.x - 0.03, 2.38, hand.z)), Color(0.62, 0.58, 0.5, 0.5))
+			_part(st, MeshKit.sphere(0.1, 8), MeshKit.at(Vector3(hand.x - 0.03, 2.18, hand.z + 0.02)), Color(0.25, 0.8, 0.3, 0.0))
+		"goblin_archer":
+			# Short bow in the left hand, held low in front; string to the tips.
+			var c := Vector3(0.27, 0.66, 0.16)
+			var prev := Vector3.ZERO
+			for i in 9:
+				var u := -1.0 + i * 0.25
+				var p := c + Vector3(0.0, u * 0.48, (1.0 - u * u) * 0.16)
+				if i > 0:
+					_shaft(st, prev, p, 0.022, WOOD)
+				prev = p
+			_shaft(st, c + Vector3(0, -0.48, 0), c + Vector3(0, 0.48, 0), 0.006, Color(0.8, 0.75, 0.62, 0.5))
+		"goblin_runner":
+			# Knife blade out of the right fist.
+			var hand := Vector3(-0.43, 0.72, -0.12)
+			_part(st, MeshKit.box(Vector3(0.05, 0.34, 0.012)), Transform3D(Basis(Vector3.BACK, -0.5), hand + Vector3(-0.08, -0.14, 0.05)), IRON)
+		"warlord":
+			# Great axe across the body: haft through the right fist, double blade up at the left.
+			var head := Vector3(-0.8, 2.05, 0.38)
+			var butt := Vector3(0.95, 1.4, 0.3)
+			_shaft(st, head + Vector3(0, 0.1, 0), butt, 0.05, WOOD)
+			var dir := (butt - head).normalized()
+			var b := Basis(dir.cross(Vector3.BACK).normalized(), dir, Vector3.BACK).orthonormalized()
+			for s in [-1.0, 1.0]:
+				# Blade: a flat wedge, narrow at the haft, flaring to the cutting edge.
+				var out: Vector3 = b.x * s
+				var blade := Basis(b.y, out, b.z).orthonormalized().scaled(Vector3(1.0, 1.0, 0.12))
+				_part(st, MeshKit.cyl(0.1, 0.28, 0.36, 4), Transform3D(blade, head + out * 0.2 + b.y * 0.08), IRON)
+			_part(st, MeshKit.cyl(0.05, 0.0, 0.3, 4), Transform3D(b.rotated(b.z, PI), head - dir * 0.3), IRON)
+
+
+## A cylinder from a to b.
+static func _shaft(st: SurfaceTool, a: Vector3, b: Vector3, r: float, color: Color) -> void:
+	var d := b - a
+	var y := d.normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	_part(st, MeshKit.cyl(r, r, d.length(), 5), Transform3D(Basis(x, y, x.cross(y)), (a + b) * 0.5), color)
+
+
+static func _part(st: SurfaceTool, mesh: Mesh, xf: Transform3D, color: Color) -> void:
+	var arrays := mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var order: Array = Array(idx) if not idx.is_empty() else range(verts.size())
+	var nb := xf.basis.inverse().transposed()  # correct normals under non-uniform scale (flat blades)
+	for i in order:
+		st.set_color(color)
+		st.set_normal((nb * norms[i]).normalized())
+		st.add_vertex(xf * verts[i])
 
 
 static func _biped(a: MeshKit.Assembly, h: float, bulk: float, skin: Material, cloth: Material) -> void:
