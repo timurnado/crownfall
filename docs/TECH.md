@@ -52,7 +52,7 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 | Draw calls (incl. shadow pass) | ≤ 150 | medium 92–147, low 87–126; 150 enemies add only ~10–40 (one batch per type) |
 | Active enemies | 150 | sim cost is linear, ~2.7k range checks per tick at 18 towers |
 | Textures | ≤ 120 MB VRAM | 20 × 1k maps + 3 leaf atlases, ASTC on device |
-| Particles/FX | ≤ 48 concurrent | hard cap in `BattleView` |
+| Particles/FX | ≤ 48 concurrent | hard cap in `BattleView`; a cannon hit uses 4 (ring, flash, debris, smoke), frost/venom 3; shared particle materials |
 | Shadows | 1 directional, 2 splits, 2048 | as budgeted |
 
 ### Measured on a real GPU (2026-11-13)
@@ -108,6 +108,7 @@ To do with a real device profile (not blindly): foliage LOD/impostors at far zoo
 ## Testing and builds
 
 - `tools/check.sh`: import → compile all scripts → run `tests/` (rules, data validation, save round-trip and corruption recovery, level solvability with the balance bot).
+- `tools/preview_fx.tscn -- out=DIR`: fires cannon/frost/venom hits, a meteor and live arrows at one spot and saves timed frames; prints the boss camera-shake offset.
 - `tools/perf.tscn`: frame time, draw calls and triangles per quality preset and zoom (see above).
 - `tools/demo.tscn`: drives the real game with synthetic input events and a scripted match, asserts on the results and saves screenshots. Works on a GPU-less machine through Mesa (lavapipe).
 - Device builds: Godot export templates + Codemagic (already used for the owner's other app, no GitHub Actions minutes). iOS: Godot exports an Xcode project, Codemagic's macOS machine signs and uploads to TestFlight. Android/Huawei: one Gradle build, two flavours (`play` with Google Billing/AdMob, `huawei` with HMS IAP/Ads Kit and no GMS dependency). Not set up yet: see ROADMAP.

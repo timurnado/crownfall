@@ -21,6 +21,8 @@ var _glide := Vector2.ZERO  # screen pixels per second, decays
 var camera := Camera3D.new()
 var _target_focus := Vector2.ZERO
 var _target_distance := 115.0
+var _shake := 0.0        # metres of jitter now, decays
+var _shake_decay := 1.0
 
 
 func _ready() -> void:
@@ -101,6 +103,21 @@ func _process(delta: float) -> void:
 	focus = focus.lerp(_target_focus, k)
 	distance = lerpf(distance, _target_distance, k)
 	_apply()
+	if _shake > 0.0:
+		var s := Time.get_ticks_msec() * 0.001
+		camera.h_offset = sin(s * 47.0) * _shake * 0.8 + sin(s * 31.0) * _shake * 0.4
+		camera.v_offset = cos(s * 41.0) * _shake * 0.8
+		_shake = maxf(_shake - _shake_decay * delta, 0.0)
+		if _shake == 0.0:
+			camera.h_offset = 0.0
+			camera.v_offset = 0.0
+
+
+## A short jolt (boss arrival): `strength` metres at the start, gone after `time` s.
+## Scaled by distance so it reads the same at every zoom.
+func shake(strength: float, time: float) -> void:
+	_shake = strength * distance / 115.0
+	_shake_decay = _shake / maxf(time, 0.05)
 
 
 func _apply() -> void:

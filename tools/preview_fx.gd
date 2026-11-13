@@ -1,0 +1,82 @@
+extends Node
+## Dev tool: fires battle effects at a fixed spot and saves timed frames, so
+## effects can be judged by eye without playing.
+##   godot --path . res://tools/preview_fx.tscn -- out=/tmp/fx
+## Frames: hits (cannon, frost, venom) at 0.08 / 0.25 / 0.6 s, a meteor in flight,
+## arrows and bolts in flight, and the boss camera shake offset.
+
+var out := "/tmp/fx"
+var battle: Battle
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("out="):
+			out = a.substr(4)
+	DirAccess.make_dir_recursive_absolute(out)
+	battle = Battle.new("greenvale_01")
+	add_child(battle)
+	await _frames(6)
+	var r: SimRoute = battle.field.ground_routes[0]
+	var c := r.position_at(r.length * 0.3)
+	battle.cam.distance = 60.0
+	battle.cam._target_distance = 60.0
+	battle.cam.jump_to(c)
+	await _frames(10)
+	var side := Vector2(r.direction_at(r.length * 0.3).y, -r.direction_at(r.length * 0.3).x)
+	var kinds := ["shell", "frost", "vial"]
+	for i in 3:
+		battle.view._on_event({"t": "hit", "kind": kinds[i], "pos": r.position_at(r.length * 0.3 + (i - 1) * 12.0), "air": false, "splash": 3.0})
+	for at in [0.08, 0.25, 0.6]:
+		await _wait_until(at)
+		await _shot("hits_%03d" % int(at * 100))
+	battle.view._on_event({"t": "ability", "id": "meteor", "pos": c})
+	await get_tree().create_timer(0.55).timeout
+	await _shot("meteor_055")
+	await get_tree().create_timer(0.25).timeout
+	await _shot("meteor_080")
+	await get_tree().create_timer(0.8).timeout
+	# Towers next to the road, enemies walking: arrows and bolts in flight.
+	var sim := battle.sim
+	var slots := []
+	for i in battle.field.slots.size():
+		slots.append(i)
+	slots.sort_custom(func(a, b): return battle.field.slots[a].distance_to(c) < battle.field.slots[b].distance_to(c))
+	sim.gold = 5000
+	sim.build_tower(slots[0], "archer")
+	sim.build_tower(slots[1], "ballista")
+	sim.build_tower(slots[2], "archer")
+	for k in 8:
+		sim.spawn_enemy("orc_guard", r.id, r.length * 0.3 - 8.0 + k * 2.5)
+	battle.start_wave()
+	for i in 40:
+		await get_tree().process_frame
+		if battle.view._projectiles.size() >= 3:
+			break
+	await _shot("arrows")
+	# Boss arrival shake.
+	battle.cam.shake(0.9, 0.7)
+	await _frames(3)
+	print("shake offset after 3 frames: %.2f, %.2f" % [battle.cam.camera.h_offset, battle.cam.camera.v_offset])
+	await get_tree().create_timer(0.9).timeout
+	print("shake offset after 0.9 s: %.2f, %.2f" % [battle.cam.camera.h_offset, battle.cam.camera.v_offset])
+	get_tree().quit()
+
+
+var _t0 := -1.0
+
+func _wait_until(sec: float) -> void:
+	if _t0 < 0.0:
+		_t0 = Time.get_ticks_msec() / 1000.0
+	while Time.get_ticks_msec() / 1000.0 - _t0 < sec:
+		await get_tree().process_frame
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _shot(shot_name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, shot_name])

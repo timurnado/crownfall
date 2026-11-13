@@ -502,14 +502,17 @@ func _on_hit(ev: Dictionary) -> void:
 	match ev.kind:
 		"shell":
 			ring(c, ev.splash, Color(1.0, 0.7, 0.3), 0.35)
-			puff(c, Color(0.45, 0.38, 0.3), 16, 6.0, 0.6)
-			puff(c, Color(1.0, 0.6, 0.2), 8, 4.0, 0.4)
+			puff(c, Color(1.0, 0.62, 0.22), 12, 7.0, 0.9)
+			debris(c, Color(0.36, 0.29, 0.22), 14, 11.0, 0.45)
+			smoke(c + Vector3(0, 0.8, 0), Color(0.5, 0.48, 0.45), 6, 3.4, 1.8)
 		"frost":
 			ring(c, ev.splash, Color(0.6, 0.88, 1.0), 0.4)
-			puff(c, Color(0.8, 0.95, 1.0), 10, 3.0, 0.3)
+			shards(c, Color(0.75, 0.94, 1.0), 16, 9.0, 1.0)
+			puff(c, Color(0.85, 0.96, 1.0), 12, 3.5, 0.7)
 		"vial":
 			ring(c, ev.splash, Color(0.5, 0.95, 0.3), 0.45)
-			puff(c, Color(0.45, 0.85, 0.25), 12, 2.5, 0.4)
+			shards(c, Color(0.5, 1.0, 0.25), 12, 6.5, 0.7)
+			smoke(c + Vector3(0, 0.4, 0), Color(0.42, 0.78, 0.2), 5, 2.8, 1.5)
 		"beam":
 			puff(c + Vector3(0, 0.5, 0), Color(0.8, 0.5, 1.0), 6, 3.0, 0.25)
 		_:
@@ -525,9 +528,12 @@ func _on_ability(ev: Dictionary) -> void:
 			rock.material_override = MeshKit.plain(Color(1.0, 0.45, 0.1), 0.5, 0.0, 3.0)
 			rock.position = to + Vector3(-14, 42, -10)
 			add_child(rock)
-			var tw := create_tween()
-			tw.tween_property(rock, "position", to, float(sim.ability_defs.meteor.delay)).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-			tw.tween_callback(rock.queue_free)
+			rock.add_child(_meteor_tail())
+			var fall := float(sim.ability_defs.meteor.delay)
+			var tw := create_tween().set_parallel()
+			tw.tween_property(rock, "position", to, fall).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+			tw.tween_property(rock, "rotation", Vector3(5.0, 3.0, 2.0), fall)
+			tw.chain().tween_callback(rock.queue_free)
 			ring(to, float(sim.ability_defs.meteor.radius), Color(1.0, 0.4, 0.1), float(sim.ability_defs.meteor.delay), false)
 		"frost_nova":
 			var c := ground(ev.pos, 0.5)
@@ -551,9 +557,11 @@ func _acquire(kind: String) -> Node3D:
 		"arrow":
 			mi.mesh = MeshKit.box(Vector3(0.07, 0.07, 1.1))
 			mi.material_override = MeshKit.plain(Color(0.85, 0.8, 0.65), 0.8)
+			mi.add_child(_streak(0.4, 3.2, 0.09))
 		"bolt":
 			mi.mesh = MeshKit.box(Vector3(0.14, 0.14, 2.4))
 			mi.material_override = MeshKit.plain(Color(0.4, 0.3, 0.2), 0.7)
+			mi.add_child(_streak(1.0, 4.5, 0.16))
 		"shell":
 			mi.mesh = MeshKit.sphere(0.34, 8)
 			mi.material_override = MeshKit.plain(Color(0.1, 0.1, 0.11), 0.4, 0.8)
@@ -629,6 +637,172 @@ func puff(center: Vector3, color: Color, amount: int, speed: float, size: float)
 	add_child(p)
 	p.emitting = true
 	get_tree().create_timer(0.9, false).timeout.connect(func(): p.queue_free(); _fx_count -= 1)
+
+
+## A fading speed streak behind a projectile (+Z is behind after look_at).
+func _streak(from_z: float, length: float, width: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for axis in [Vector3.RIGHT, Vector3.UP]:  # two crossed ribbons: visible from any side
+		var a: Vector3 = axis * width
+		for v in [[-a, from_z, 0.6], [a, from_z, 0.6], [Vector3.ZERO, from_z + length, 0.0]]:
+			st.set_color(Color(1.0, 0.95, 0.8, v[2]))
+			st.add_vertex(v[0] + Vector3(0, 0, v[1]))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _fx_material("streak")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## Shared particle materials; the particle colour comes in as vertex colour.
+var _fx_mats: Dictionary = {}
+
+func _fx_material(kind: String) -> Material:
+	if _fx_mats.has(kind):
+		return _fx_mats[kind]
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	match kind:
+		"streak":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"debris":
+			m.roughness = 0.9
+		"shard":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		"smoke", "fire":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.albedo_texture = load("res://assets/textures/smoke_puff.png")
+			m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			if kind == "fire":
+				m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_fx_mats[kind] = m
+	return m
+
+
+func _particles(center: Vector3, amount: int, lifetime: float, kind: String, mesh: Mesh) -> CPUParticles3D:
+	_fx_count += 1
+	var p := CPUParticles3D.new()
+	p.mesh = mesh
+	p.material_override = _fx_material(kind)
+	p.amount = amount
+	p.lifetime = lifetime
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.position = center
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(lifetime + 0.3, false).timeout.connect(func(): p.queue_free(); _fx_count -= 1)
+	return p
+
+
+static func _curve(points: Array) -> Curve:
+	var c := Curve.new()
+	for pt in points:
+		c.add_point(Vector2(pt[0], pt[1]))
+	return c
+
+
+## Chunks of earth and stone thrown out and falling back (lit, tumbling).
+func debris(center: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
+	if _fx_count >= MAX_FX:
+		return
+	var p := _particles(center, amount, 0.9, "debris", MeshKit.box(Vector3.ONE))
+	p.color = color
+	p.direction = Vector3.UP
+	p.spread = 50.0
+	p.initial_velocity_min = speed * 0.5
+	p.initial_velocity_max = speed
+	p.gravity = Vector3(0, -24.0, 0)
+	p.angular_velocity_min = -400.0
+	p.angular_velocity_max = 400.0
+	p.particle_flag_rotate_y = true
+	p.scale_amount_min = size * 0.5
+	p.scale_amount_max = size * 1.3
+	p.scale_amount_curve = _curve([[0.0, 1.0], [0.8, 1.0], [1.0, 0.0]])
+
+
+## Slow, rising, spreading smoke that lingers after the blast.
+func smoke(center: Vector3, color: Color, amount: int, size: float, lifetime: float) -> void:
+	if _fx_count >= MAX_FX:
+		return
+	var p := _particles(center, amount, lifetime, "smoke", _quad())
+	p.explosiveness = 0.75
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.6
+	p.direction = Vector3.UP
+	p.spread = 40.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.6
+	p.gravity = Vector3(0, 0.9, 0)
+	p.damping_min = 0.5
+	p.damping_max = 1.0
+	p.angle_max = 360.0
+	p.scale_amount_min = size * 0.7
+	p.scale_amount_max = size * 1.1
+	p.scale_amount_curve = _curve([[0.0, 0.5], [1.0, 1.0]])
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(color, 0.0))
+	ramp.add_point(0.15, Color(color, 0.7))
+	ramp.set_color(ramp.get_point_count() - 1, Color(color, 0.0))
+	p.color_ramp = ramp
+
+
+## Bright splinters flying outward (ice, venom droplets), stretched along their flight.
+func shards(center: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
+	if _fx_count >= MAX_FX:
+		return
+	var p := _particles(center, amount, 0.55, "shard", MeshKit.box(Vector3(0.12, 0.6, 0.12)))
+	p.color = color
+	p.direction = Vector3.UP
+	p.spread = 80.0
+	p.initial_velocity_min = speed * 0.5
+	p.initial_velocity_max = speed
+	p.gravity = Vector3(0, -14.0, 0)
+	p.particle_flag_align_y = true
+	p.scale_amount_min = size * 0.6
+	p.scale_amount_max = size * 1.2
+	p.scale_amount_curve = _curve([[0.0, 1.0], [0.6, 0.9], [1.0, 0.0]])
+
+
+## Fire and smoke streaming off the falling meteor (a world-space trail).
+func _meteor_tail() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.mesh = _quad()
+	p.material_override = _fx_material("fire")
+	p.amount = 72
+	p.lifetime = 0.7
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.9
+	p.gravity = Vector3(0, 2.0, 0)
+	p.initial_velocity_max = 1.0
+	p.angle_max = 360.0
+	p.scale_amount_min = 1.3
+	p.scale_amount_max = 2.1
+	p.scale_amount_curve = _curve([[0.0, 0.5], [1.0, 1.0]])
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.85, 0.4, 0.95))
+	ramp.add_point(0.35, Color(1.0, 0.4, 0.08, 0.7))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.2, 0.17, 0.15, 0.0))
+	p.color_ramp = ramp
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.emitting = true
+	return p
+
+
+var _quad_mesh: QuadMesh
+
+func _quad() -> QuadMesh:
+	if _quad_mesh == null:
+		_quad_mesh = QuadMesh.new()
+		_quad_mesh.size = Vector2(2.0, 2.0)
+	return _quad_mesh
 
 
 func float_text(at: Vector3, text: String, color: Color, size := 1.0) -> void:

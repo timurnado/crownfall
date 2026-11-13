@@ -136,6 +136,10 @@ func _on_event(ev: Dictionary) -> void:
 		"hit":
 			if ev.kind == "shell":
 				sfx.play("hit_shell", -3.0)
+		"spawn":
+			var e: SimEnemy = sim.enemy_by_uid(ev.uid)
+			if e and e.def.get("boss", false):
+				cam.shake(0.9, 0.7)
 		"death": sfx.play("death", -8.0, 0.15)
 		"leak": sfx.play("leak")
 		"tower_built": sfx.play("build")
