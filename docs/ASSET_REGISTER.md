@@ -20,7 +20,7 @@
 | `assets/textures/polyhaven/leafcard_broadleaf.png` | Poly Haven model `tree_small_02` (leaves diffuse + alpha maps) | CC0 1.0 | cropped, alpha merged, 512 px |
 | `assets/textures/polyhaven/leafcard_fir_spray.png` | composited from `leafcard_fir.png` (five rotated twigs in a fan) | CC0 1.0 (derived) | 512 px, denser conifer branch card |
 | `assets/textures/polyhaven/leafcard_fir.png` | Poly Haven model `fir_tree_01` (twig diffuse + alpha) | CC0 1.0 | cropped, alpha merged, 512 px |
-| `assets/textures/macro_noise.png`, `water_ripple.png` | generated in this repo (numpy value noise) | original work | tileable helper maps |
+| `assets/textures/macro_noise.png`, `water_ripple.png`, `smoke_puff.png` | generated in this repo (numpy value noise) | original work | tileable helper maps |
 | All meshes (terrain, trees, rocks, castle, bridge, houses, towers, enemies), icons, shaders | built in code in this repo | original work | blockouts; to be replaced via the asset pipeline |
 | `assets/audio/sfx/*.ogg` (23 files), `assets/audio/ambience/greenvale.ogg` | generated with the ElevenLabs Sound Effects API on 2026-11-12 from our own text prompts (see `tools/gen_sfx.py`) | ElevenLabs paid plan (Creator, confirmed by the owner 2026-11-12): commercial use allowed | loudness-normalised, mono OGG Vorbis |
 | `art/concepts/towers_lineup.jpg`, `enemies_lineup.jpg`, `greenvale_keyart.jpg` | generated with OpenArt (Nano Banana 2) on 2026-11-12 from our own prompts, owner's Plus plan | OpenArt paid-plan output | concept reference only, not shipped in the game |

@@ -360,6 +360,14 @@ static func house_assembly(variant: int) -> MeshKit.Assembly:
 	return a
 
 
+## Top of the chimney in house-local space, or null for houses without one.
+static func chimney_top(variant: int) -> Variant:
+	match variant:
+		0: return Vector3(6.6 * 0.5 - 0.55, 2.7 + 3.3, 0)
+		1: return Vector3(-7.2 * 0.5 + 0.9, 4.9 + 3.6, -0.6)
+	return null
+
+
 static func house(variant: int) -> ArrayMesh:
 	return house_assembly(variant).bake()
 

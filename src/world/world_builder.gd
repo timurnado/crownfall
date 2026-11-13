@@ -47,7 +47,11 @@ func build(level_def: Dictionary, terrain_field: TerrainField) -> Node3D:
 	root.add_child(_castle())
 	for b in level.world.get("bridges", []):
 		root.add_child(_bridge(b))
-	_village(root)
+	var ambient := Ambient.new()
+	ambient.name = "Ambient"
+	root.add_child(ambient)
+	_village(root, ambient)
+	ambient.add_birds(Vector3(field.objective.x * 0.5, 0, field.objective.y * 0.5), 5, rng)
 	_vegetation(root)
 	_rocks(root)
 	return root
@@ -351,7 +355,7 @@ func _bridge(def: Dictionary) -> Node3D:
 	return mi
 
 
-func _village(root: Node3D) -> void:
+func _village(root: Node3D, ambient: Ambient) -> void:
 	var kinds: Array[Mesh] = [Structures.house(0), Structures.house(1), Structures.house(2)]
 	var placed: Array[Vector2] = []
 	var tries := 0
@@ -381,3 +385,7 @@ func _village(root: Node3D) -> void:
 		mi.rotation.y = atan2(-grad.x, -grad.y) + rng.randf_range(-0.2, 0.2)
 		mi.name = "House%d" % placed.size()
 		root.add_child(mi)
+		var variant := placed.size() % kinds.size()
+		var top: Variant = Structures.chimney_top(variant)
+		if top != null and (placed.size() % 2 == 1 or WorldBuilder.quality != "low"):
+			ambient.add_child(Ambient.smoke(mi.transform * (top + Vector3(0, 0.2, 0))))
