@@ -1,7 +1,7 @@
 extends Node
 ## Dev tool: frame time, draw calls and triangles in a real battle, per quality preset
 ## and camera zoom. Vsync is switched off so the numbers are what the GPU can do.
-##   godot --path . --resolution 1920x1080 res://tools/perf.tscn -- level=greenvale_01 qualities=low,medium,high
+##   godot --path . --resolution 1920x1080 res://tools/perf.tscn -- level=greenvale_01 qualities=low,medium,high [crowd=60]
 ## Prints one line per (quality, view) and a FAIL line when the phone budget
 ## from docs/TECH.md (700k triangles, 150 draw calls) is exceeded.
 
@@ -25,13 +25,13 @@ func _ready() -> void:
 	var keep_q: String = Game.save.data.settings.get("quality", "")
 	report.append("%s  %dx%d  %s" % [args.level, get_viewport().size.x, get_viewport().size.y, RenderingServer.get_video_adapter_name()])
 	for q in args.qualities.split(","):
-		await _measure(args.level, q, args.get("towers", "1") == "1", args.get("shadows", "1") == "1", args.get("enemies", "1") == "1")
+		await _measure(args.level, q, args.get("towers", "1") == "1", args.get("shadows", "1") == "1", args.get("enemies", "1") == "1", int(args.get("crowd", "0")))
 	Game.save.data.settings.quality = keep_q
 	print("\n".join(report))
 	get_tree().quit()
 
 
-func _measure(level_id: String, q: String, towers: bool, shadows: bool, enemies: bool) -> void:
+func _measure(level_id: String, q: String, towers: bool, shadows: bool, enemies: bool, crowd: int) -> void:
 	Game.set_quality(q)
 	var battle := Battle.new(level_id)
 	add_child(battle)
@@ -49,6 +49,15 @@ func _measure(level_id: String, q: String, towers: bool, shadows: bool, enemies:
 	while enemies and battle.sim.enemies.size() < 8 and guard < 2000:
 		guard += 1
 		await get_tree().process_frame
+	# crowd=N: N more enemies of every type spread along the ground routes (stress test).
+	var ground_routes := []
+	for id in battle.sim.routes:
+		if not battle.sim.routes[id].is_air:
+			ground_routes.append(id)
+	for i in crowd:
+		var type_id: String = battle.sim.enemy_defs.keys()[i % battle.sim.enemy_defs.size()]
+		var route: SimRoute = battle.sim.routes[ground_routes[i % ground_routes.size()]]
+		battle.sim.spawn_enemy(type_id, ground_routes[i % ground_routes.size()], route.length * (0.1 + 0.8 * float(i) / maxf(crowd, 1)))
 	var kinds := ["archer", "cannon", "ballista", "frost", "arcane", "venom"]
 	battle.sim.gold = 100000
 	var i := 0

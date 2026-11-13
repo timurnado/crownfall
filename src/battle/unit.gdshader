@@ -1,0 +1,108 @@
+shader_type spatial;
+render_mode cull_back;
+// Generated enemy models (one MultiMesh per type, see UnitBatch). The meshes are
+// static, so the walk is done here: vertices below the hip swing about the hip,
+// left and right legs in opposite phase (diagonal pairs for four-legged units),
+// arms counter-swing, the body bobs and rolls a little, wings flap.
+// Model space: feet at y = 0, height `h`, facing +Z.
+// INSTANCE_CUSTOM: r = gait phase (cycles), g = walk amount 0..1,
+//                  b = status (0 none, 1 slowed, 2 poisoned, 3 frozen), a = hit flash 0..1.
+
+uniform float h = 1.8;
+uniform float hip = 0.42;        // hip height / h
+uniform float arm_x = 0.0;       // |x| / h beyond which a vertex belongs to an arm (0: no arms)
+uniform float shoulder = 0.78;   // shoulder height / h
+uniform float stride = 0.42;     // leg swing, radians
+uniform float quad = 0.0;        // 1: four legs, diagonal pairs
+uniform float wings = 0.0;       // 1: flap the wings (flyers)
+uniform float sway = 1.0;
+uniform float brightness = 1.0;
+
+varying vec4 status;
+
+vec3 srgb_to_linear(vec3 c) {
+	return mix(pow((c + vec3(0.055)) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+}
+
+// Rotate p about the X axis through (pivot_y, pivot_z).
+vec3 rot_x(vec3 p, float pivot_y, float pivot_z, float a) {
+	float dy = p.y - pivot_y;
+	float dz = p.z - pivot_z;
+	float c = cos(a);
+	float s = sin(a);
+	return vec3(p.x, pivot_y + dy * c - dz * s, pivot_z + dy * s + dz * c);
+}
+
+void vertex() {
+	vec4 cd = INSTANCE_CUSTOM;
+	float ph = cd.r * TAU;
+	float walk = cd.g;
+	vec3 v = VERTEX;
+	vec3 n = NORMAL;
+	float hip_y = hip * h;
+	if (walk > 0.001) {
+		float side = clamp(v.x / (0.05 * h), -1.0, 1.0);
+		if (quad > 0.5) {
+			side *= clamp(v.z / (0.08 * h), -1.0, 1.0);
+		}
+		// Legs: full swing below the hip, fading out just above it.
+		float leg = 1.0 - smoothstep(hip_y * 0.8, hip_y * 1.08, v.y);
+		if (quad > 0.5) {
+			leg *= 1.0 - smoothstep(0.42 * h, 0.52 * h, abs(v.z));  // the head hangs low but is not a leg
+		}
+		float arm = 0.0;
+		if (arm_x > 0.0) {
+			arm = smoothstep(arm_x * h, (arm_x + 0.05) * h, abs(v.x)) * step(0.12 * h, v.y);
+			leg *= 1.0 - arm;
+		}
+		float a_leg = -sin(ph) * stride * walk * side;
+		vec3 lv = rot_x(v, hip_y, 0.0, a_leg);
+		v = mix(v, lv, leg);
+		n = mix(n, rot_x(n, 0.0, 0.0, a_leg), leg);
+		if (arm > 0.0) {
+			float a_arm = sin(ph) * stride * 0.7 * walk * sign(v.x);
+			v = mix(v, rot_x(v, shoulder * h, 0.0, a_arm), arm);
+		}
+		// Body: bob twice per stride, roll toward the planted foot.
+		float upper = smoothstep(hip_y * 0.7, hip_y * 1.2, v.y);
+		v.y += (0.5 - 0.5 * cos(2.0 * ph)) * 0.022 * h * walk;
+		v.x += sin(ph) * 0.035 * sway * walk * (v.y - hip_y) * upper;
+	}
+	if (wings > 0.5) {
+		// Everything above the shoulders and away from the spine flaps about the
+		// spine (Z axis) and a little about the shoulder line (X axis).
+		float flap = sin(ph);
+		float wing = smoothstep(0.5 * h, 0.66 * h, v.y) * smoothstep(0.04 * h, 0.14 * h, length(vec2(v.x, min(v.z, 0.0))));
+		float sx = v.x >= 0.0 ? 1.0 : -1.0;
+		float a = flap * 0.6 * wing * sx;
+		float px = v.x;
+		float py = v.y - 0.6 * h;
+		v.x = px * cos(a) - py * sin(a);
+		v.y = 0.6 * h + px * sin(a) + py * cos(a);
+		v = mix(v, rot_x(v, 0.6 * h, -0.02 * h, flap * 0.35), wing);
+	}
+	VERTEX = v;
+	NORMAL = normalize(n);
+	COLOR.rgb = srgb_to_linear(COLOR.rgb);
+	status = cd;
+}
+
+void fragment() {
+	vec3 col = COLOR.rgb * brightness;
+	int s = int(status.b + 0.5);
+	if (s == 1) {
+		col = mix(col, vec3(0.45, 0.75, 1.0), 0.35);
+	} else if (s == 2) {
+		col = mix(col, vec3(0.4, 0.9, 0.2), 0.3);
+	} else if (s == 3) {
+		col = mix(col, vec3(0.8, 0.95, 1.0), 0.65);
+	}
+	col = mix(col, vec3(1.0, 0.92, 0.85), 0.55 * status.a);
+	ALBEDO = col;
+	EMISSION = vec3(1.0, 0.92, 0.85) * 0.6 * status.a + (s == 3 ? vec3(0.08, 0.12, 0.16) : vec3(0.0));
+	ROUGHNESS = s == 3 ? 0.25 : 0.85;
+	// A soft rim keeps small dark figures readable against road and grass from the strategy camera.
+	RIM = 0.45;
+	RIM_TINT = 0.35;
+	SPECULAR = s == 3 ? 0.6 : 0.3;
+}

@@ -16,7 +16,12 @@ Gameplay never depends on a specific asset. Towers, units and structures are loo
 1. **Concept** (OpenArt): orthographic-ish front/side/back sheets per tower tier and per enemy, one style prompt shared by all (realistic medieval materials, muted palette, no cartoon proportions). Approved sheets go to `art/concepts/` with the prompt saved next to them.
 2. **Base mesh**: image-to-3D. First choice is the open-source TripoSR (MIT, runs on CPU), set up in `tools/gen3d/`; it runs on the owner's RTX 4060 (~15 s per object) and has produced first-pass meshes for all six towers in `assets/models/towers/` (see ROADMAP). Higher-quality open models (Hunyuan3D-2, TRELLIS) need a GPU with 12–16 GB VRAM; paid services (Tripo, Meshy, Rodin) need approval. Hard-surface towers can alternatively be modelled procedurally/in Blender from the sheet, which gives cleaner topology.
 3. **Cleanup** (Blender, scriptable headless via `bpy`): retopology/decimation to budget, UV unwrap, bake high→low normal + AO, 1k (units) / 2k atlas (tower set) textures, pivot at ground centre, +Z forward, metres.
-4. **Rig + animation**: humanoids on one shared skeleton (walk, attack/cast, hit, death); creatures get their own. Auto-rig (Mixamo for humanoids, licence allows games) then cleanup. Towers animate procedurally in engine (turret yaw, recoil).
+4. **Rig + animation**: today the generated enemies are static meshes animated procedurally in
+   `src/battle/unit.gdshader`: legs swing about the hip (left/right in opposite phase, diagonal pairs for
+   the cursed beast), arms counter-swing, the body bobs and rolls, harpy wings flap. Per-model hip height,
+   arm reach and swing are in `UnitModels.GAIT`, measured from the meshes. The gait phase follows the
+   distance actually walked, so slows, freezes and game speed show in the legs. Later, for hero quality:
+   humanoids on one shared skeleton (walk, attack/cast, hit, death); creatures get their own. Auto-rig (Mixamo for humanoids, licence allows games) then cleanup. Towers animate procedurally in engine (turret yaw, recoil).
 5. **LODs**: LOD0/LOD1/LOD2 at 100/50/20 %; Godot auto-LOD on import is acceptable for props.
 6. **Import**: glTF 2.0 (`.glb`) into `assets/models/<kind>/<id>.glb`, ASTC textures, no embedded lights/cameras. Colliders are not needed (picking is analytic).
 

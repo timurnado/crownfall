@@ -12,7 +12,10 @@ var sim: SimWorld
 var field: TerrainField
 var selected_slot := -1
 
-var _enemies: Dictionary = {}     # uid -> {root, mesh, bar, yaw}
+var _enemies: Dictionary = {}     # uid -> {type, pos, yaw, h, phase, walk, flash, hp}
+var _dying: Array = []            # toppling units, still drawn by their batch
+var _batches: Dictionary = {}     # enemy type -> UnitBatch
+var _bars: UnitBatch              # every health bar, one draw call
 var _towers: Dictionary = {}      # slot -> Node3D
 ## Every settled tower body baked into one mesh: a draw call per material for
 ## all towers together instead of per tower (towers rarely change).
@@ -26,24 +29,24 @@ var _range_ring: MeshInstance3D
 var _select_ring: MeshInstance3D
 var _air_hint: MeshInstance3D
 var _barrier: MeshInstance3D
-var _bar_mesh: QuadMesh
 var _ring_mesh: ArrayMesh
 var _fx_count := 0
-var _overlay_slow := MeshKit.plain(Color(0.45, 0.75, 1.0, 0.45), 0.4)
-var _overlay_poison := MeshKit.plain(Color(0.4, 0.9, 0.2, 0.35), 0.6)
-var _overlay_frozen := MeshKit.plain(Color(0.8, 0.95, 1.0, 0.75), 0.15)
-var _overlay_hit := MeshKit.plain(Color(1.0, 0.92, 0.85, 0.55), 0.3, 0.0, 1.2)
 
 
 func setup(sim_world: SimWorld, terrain_field: TerrainField) -> void:
 	sim = sim_world
 	field = terrain_field
-	_bar_mesh = QuadMesh.new()
-	_bar_mesh.size = Vector2(1.5, 0.2)
+	var bar_mesh := QuadMesh.new()
+	bar_mesh.size = Vector2(1.5, 0.2)
 	var bar_mat := ShaderMaterial.new()
 	bar_mat.shader = load("res://src/battle/healthbar.gdshader")
 	bar_mat.render_priority = 5
-	_bar_mesh.material = bar_mat
+	bar_mesh.material = bar_mat
+	_bars = UnitBatch.new("")
+	_bars.name = "HealthBars"
+	_bars.multimesh.mesh = bar_mesh
+	_bars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_bars)
 	_ring_mesh = _annulus(0.93, 1.0)
 	_build_slots()
 	_range_ring = _flat_ring(Color(1.0, 0.92, 0.6, 0.8))
@@ -227,36 +230,83 @@ func _sync_enemies(delta: float) -> void:
 		var n: Dictionary = _enemies.get(e.uid, {})
 		if n.is_empty():
 			continue
-		var root: Node3D = n.root
 		var target := enemy_world_pos(e)
-		root.position = root.position.lerp(target, k)
+		var before: Vector3 = n.pos
+		n.pos = before.lerp(target, k)
 		var dir := e.route.direction_at(e.dist)
 		n.yaw = lerp_angle(n.yaw, atan2(dir.x, dir.y), k * 0.6)
-		root.rotation.y = n.yaw
-		var mesh: MeshInstance3D = n.mesh
-		var moving := e.freeze_time <= 0.0
-		var stride := float(e.def.speed) * 2.4
+		var frozen := e.freeze_time > 0.0
+		var xf := Transform3D(Basis(Vector3.UP, n.yaw).scaled(Vector3.ONE * UNIT_SCALE), n.pos)
 		if e.flying:
-			mesh.position.y = sin(t * 3.0 + e.uid) * 0.35
-			mesh.rotation.z = sin(t * 2.0 + e.uid) * 0.12
-		elif moving:
-			mesh.position.y = absf(sin(t * stride + e.uid)) * 0.12 * n.h
-			mesh.rotation.z = sin(t * stride + e.uid) * 0.06
+			# Wings beat on their own clock; the body bobs and banks.
+			if not frozen:
+				n.phase = fposmod(n.phase + delta * 1.9, 1.0)
+			xf.origin.y += sin(t * 3.0 + e.uid) * 0.35
+			xf.basis = xf.basis * Basis(Vector3.BACK, sin(t * 2.0 + e.uid) * 0.12)
+			n.walk = 0.0
+		else:
+			# The gait follows the ground actually covered, so slows, freezes and
+			# game speed all show in the legs without extra cases.
+			var moved := Vector2(n.pos.x - before.x, n.pos.z - before.z).length()
+			n.phase = fposmod(n.phase + moved / (UnitModels.STRIDE_LENGTH * n.h_true * UNIT_SCALE), 1.0)
+			var want := 0.0 if frozen or delta <= 0.0 else clampf(moved / delta / maxf(float(e.def.speed) * 0.4, 0.1), 0.0, 1.0)
+			n.walk = lerpf(n.walk, want, 1.0 - exp(-10.0 * delta))
 		var hp := e.health + e.shield
-		if hp < float(n.get("hp", hp)) - 0.5:
+		if hp < float(n.hp) - 0.5:
 			n.flash = 0.09
 		n.hp = hp
-		n.flash = maxf(0.0, float(n.get("flash", 0.0)) - delta)
-		if n.flash > 0.0:
-			mesh.material_overlay = _overlay_hit
+		n.flash = maxf(0.0, float(n.flash) - delta)
+		var status := 3.0 if frozen else (1.0 if e.slow_time > 0.0 else (2.0 if e.poison_time > 0.0 else 0.0))
+		_batch(n.type).put(e.uid, xf, Color(n.phase, n.walk, status, 1.0 if n.flash > 0.0 else 0.0))
+		var boss: bool = e.def.get("boss", false)
+		if e.health < e.max_health or e.shield < e.max_shield or boss:
+			var fill := Color(e.health / e.max_health, e.shield / e.max_shield if e.max_shield > 0.0 else 0.0, 1.0 if boss else 0.0, 0.0)
+			_bars.put(e.uid, Transform3D(Basis.IDENTITY, n.pos + Vector3(0, n.h + 0.8, 0)), fill)
 		else:
-			mesh.material_overlay = _overlay_frozen if e.freeze_time > 0.0 else (_overlay_slow if e.slow_time > 0.0 else (_overlay_poison if e.poison_time > 0.0 else null))
-		var bar: MeshInstance3D = n.bar
-		var hurt: bool = e.health < e.max_health or e.shield < e.max_shield or e.def.get("boss", false)
-		bar.visible = hurt
-		if hurt:
-			bar.set_instance_shader_parameter("fill", e.health / e.max_health)
-			bar.set_instance_shader_parameter("shield", e.shield / e.max_shield if e.max_shield > 0.0 else 0.0)
+			_bars.drop(e.uid)
+	_sync_dying(delta)
+	for b in _batches.values():
+		b.flush()
+	_bars.flush()
+
+
+## Topple backwards (flyers drop to the ground first), lie still, sink away.
+func _sync_dying(delta: float) -> void:
+	for i in range(_dying.size() - 1, -1, -1):
+		var d: Dictionary = _dying[i]
+		d.t += delta
+		var fall := 0.45 if d.from_y > d.ground_y + 1.0 else 0.0
+		var t: float = d.t
+		var y: float = d.ground_y
+		var tilt := 0.0
+		if t < fall:
+			var f := t / fall
+			y = lerpf(d.from_y, d.ground_y, f * f)
+		else:
+			if not d.puffed:
+				d.puffed = true
+				puff(Vector3(d.pos.x, d.ground_y + 0.4, d.pos.z), Color(0.42, 0.37, 0.3), 10, 2.5, 0.25 * d.h)
+			var f := clampf((t - fall) / 0.32, 0.0, 1.0)
+			tilt = -PI * 0.47 * f * f
+			var sink := t - fall - 0.32 - 0.6
+			if sink > 0.0:
+				var s := clampf(sink / 0.8, 0.0, 1.0)
+				y -= d.h * 0.9 * s * s
+			if sink >= 0.8:
+				_batch(d.type).drop(d.key)
+				_dying.remove_at(i)
+				continue
+		var basis := Basis(Vector3.UP, d.yaw) * Basis(Vector3.RIGHT, tilt)
+		var xf := Transform3D(basis.scaled(Vector3.ONE * UNIT_SCALE), Vector3(d.pos.x, y, d.pos.z))
+		_batch(d.type).put(d.key, xf, Color(d.phase, 0.0, 0.0, 1.0 if t < fall + 0.02 else 0.0))
+
+
+func _batch(type_id: String) -> UnitBatch:
+	if not _batches.has(type_id):
+		var b := UnitBatch.new(type_id)
+		add_child(b)
+		_batches[type_id] = b
+	return _batches[type_id]
 
 
 func _sync_projectiles() -> void:
@@ -330,21 +380,9 @@ func _on_event(ev: Dictionary) -> void:
 func _spawn_enemy(e: SimEnemy) -> void:
 	if e == null:
 		return
-	var root := Node3D.new()
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = UnitModels.mesh(e.type_id)
-	mesh.scale = Vector3.ONE * UNIT_SCALE
-	root.add_child(mesh)
-	var bar := MeshInstance3D.new()
-	bar.mesh = _bar_mesh
-	bar.position.y = UnitModels.height(e.type_id) * UNIT_SCALE + 0.8
-	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bar.visible = false
-	bar.set_instance_shader_parameter("boss", 1.0 if e.def.get("boss", false) else 0.0)
-	root.add_child(bar)
-	root.position = enemy_world_pos(e)
-	add_child(root)
-	_enemies[e.uid] = {"root": root, "mesh": mesh, "bar": bar, "yaw": 0.0, "h": UnitModels.height(e.type_id) * UNIT_SCALE}
+	var h_true := UnitModels.height(e.type_id)
+	_enemies[e.uid] = {"type": e.type_id, "pos": enemy_world_pos(e), "yaw": 0.0, "h": h_true * UNIT_SCALE, "h_true": h_true,
+		"phase": randf(), "walk": 0.0, "flash": 0.0, "hp": e.health + e.shield}
 
 
 func _remove_enemy(uid: int, killed: bool) -> void:
@@ -352,26 +390,16 @@ func _remove_enemy(uid: int, killed: bool) -> void:
 		return
 	var n: Dictionary = _enemies[uid]
 	_enemies.erase(uid)
-	var root: Node3D = n.root
-	n.bar.visible = false
+	_bars.drop(uid)
+	var batch := _batch(n.type)
+	batch.drop(uid)
 	if killed:
-		# Topple backwards (flyers drop to the ground first), lie still, sink away.
-		var mesh: MeshInstance3D = n.mesh
-		mesh.material_overlay = _overlay_hit
-		var ground_y := field.walk_height(root.position.x, root.position.z)
-		var tw := create_tween()
-		if root.position.y > ground_y + 1.0:
-			tw.tween_property(root, "position:y", ground_y, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.tween_callback(func():
-			mesh.material_overlay = null
-			puff(root.position + Vector3(0, 0.4, 0), Color(0.42, 0.37, 0.3), 10, 2.5, 0.25 * n.h))
-		tw.tween_property(mesh, "rotation:x", -PI * 0.47, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		tw.parallel().tween_property(mesh, "position:y", 0.0, 0.32)
-		tw.tween_interval(0.6)
-		tw.tween_property(root, "position:y", ground_y - n.h * 0.9, 0.8).set_ease(Tween.EASE_IN)
-		tw.tween_callback(root.queue_free)
-	else:
-		root.queue_free()
+		var key := -uid - 1  # dying units keep a slot under their own key
+		_dying.append({"key": key, "type": n.type, "pos": n.pos, "yaw": n.yaw, "h": n.h, "phase": n.phase,
+			"from_y": n.pos.y, "ground_y": field.walk_height(n.pos.x, n.pos.z), "t": 0.0, "puffed": false})
+		_sync_dying(0.0)
+	batch.flush()
+	_bars.flush()
 
 
 func _rebuild_tower(slot: int) -> void:

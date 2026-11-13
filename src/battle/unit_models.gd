@@ -28,8 +28,41 @@ const CONCEPT_RATIO := {
 	"siege_brute": 2.3, "stone_troll": 1.23, "cursed_beast": 1.42, "warlord": 1.63,
 }
 const GLB_YAW := {"cursed_beast": 90.0}
+## Gait for unit.gdshader, from each model's proportions (width and leg gap by
+## height, measured on the meshes): hip height, where the arms start, swing.
+const GAIT := {
+	"goblin_runner": {"hip": 0.42, "arm_x": 0.2, "stride": 0.5},
+	"goblin_archer": {"hip": 0.42, "arm_x": 0.16, "stride": 0.45},
+	"orc_guard": {"hip": 0.42, "arm_x": 0.18, "stride": 0.38},
+	"dark_shaman": {"hip": 0.38, "stride": 0.16, "sway": 0.6},  # robe: hem shuffles
+	"harpy": {"hip": 0.35, "stride": 0.0, "wings": 1.0},
+	"siege_brute": {"hip": 0.4, "arm_x": 0.2, "stride": 0.32},
+	"stone_troll": {"hip": 0.33, "arm_x": 0.3, "stride": 0.3, "shoulder": 0.72},
+	"cursed_beast": {"hip": 0.45, "stride": 0.45, "quad": 1.0, "sway": 0.4},
+	"warlord": {"hip": 0.42, "arm_x": 0.18, "stride": 0.3},
+}
+## Metres a unit (at true scale) covers per gait cycle, as a fraction of its height.
+const STRIDE_LENGTH := 1.1
 static var _mats: Dictionary = {}
 static var _glb_mat: StandardMaterial3D
+
+
+static func has_generated(type_id: String) -> bool:
+	return ResourceLoader.exists(GLB_PATH % type_id)
+
+
+static func gait(type_id: String) -> Dictionary:
+	return GAIT.get(type_id, {})
+
+
+## Linear albedo multiplier for the unit shader (the same as the StandardMaterial
+## colour, which Godot converts from sRGB).
+static func brightness(type_id: String) -> float:
+	return Color(_body_brightness(type_id), 0, 0).srgb_to_linear().r
+
+
+static func _body_brightness(type_id: String) -> float:
+	return float(CONCEPT_RATIO.get(type_id, 1.6)) * LIGHT
 
 
 static func mesh(type_id: String) -> Mesh:
@@ -54,7 +87,7 @@ static func _glb_mesh(type_id: String) -> Mesh:
 	scene.free()
 	if src == null:
 		return null
-	var b: float = float(CONCEPT_RATIO.get(type_id, 1.6)) * LIGHT
+	var b := _body_brightness(type_id)
 	if not _mats.has(b):
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true

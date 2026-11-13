@@ -257,7 +257,7 @@ func _vegetation(root: Node3D) -> void:
 			continue
 		var s := rng.randf_range(0.5, 1.3)
 		shrubs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, field.height(p.x, p.y), p.y)))
-	_multimesh_chunked(root, shrub, shrubs, "Shrubs")
+	_multimesh_ring(root, shrub, shrubs, "Shrubs")
 
 
 func _leaf_material(tex: String, tint: Color, wind: float) -> ShaderMaterial:

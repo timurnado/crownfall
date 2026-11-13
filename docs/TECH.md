@@ -48,8 +48,8 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 
 | Item | Budget | Vertical slice today |
 |---|---|---|
-| Triangles in view | ≤ 700k | medium 560k–610k, low 410k–460k, high 715k–780k (desktop only); foliage dominates |
-| Draw calls (incl. shadow pass) | ≤ 150 | medium 100–157, low 99–136, high 113–176; empty map ~75–110 |
+| Triangles in view | ≤ 700k | medium 540k–580k, low 380k–430k, high ~700k–770k (desktop only); foliage dominates. 150 enemies add ~450k (see below) |
+| Draw calls (incl. shadow pass) | ≤ 150 | medium 90–145, low 88–125; 150 enemies add only ~10–40 (one batch per type) |
 | Active enemies | 150 | sim cost is linear, ~2.7k range checks per tick at 18 towers |
 | Textures | ≤ 120 MB VRAM | 20 × 1k maps + 3 leaf atlases, ASTC on device |
 | Particles/FX | ≤ 48 concurrent | hard cap in `BattleView` |
@@ -69,7 +69,7 @@ Greenvale 1, 18 towers, 1920×1080, RTX 4060 (Vulkan, Mobile renderer):
 | medium | 5.2 / 4.5 / 3.5 ms | 3.2–4.9 ms | 157 / 137 / 102 | 609k / 612k / 573k |
 | high | 5.8 / 5.1 / 3.7 ms | 3.4–5.5 ms | 176 / 150 / 113 | 780k / 746k / 715k |
 
-Render CPU time is 0.25–0.3 ms. A desktop GPU has huge headroom; the numbers that matter for phones are draw
+(Before the draw-call work below; for current numbers see the paragraph after the list.) Render CPU time is 0.25–0.3 ms. A desktop GPU has huge headroom; the numbers that matter for phones are draw
 calls and triangles. About 40 % of draw calls are the shadow pass (every shadow caster is drawn again).
 What brought draw calls down from 192–290 before this pass:
 - trees: one MultiMesh per species for the whole battlefield plus 8 around it (`_multimesh_ring`) instead of a
@@ -78,8 +78,15 @@ What brought draw calls down from 192–290 before this pass:
 - build plots as one MultiMesh; birds cast no shadows;
 - settled tower bodies baked into one mesh (`BattleView._tower_bodies`) on a worker thread whenever a tower is
   built, upgraded or sold (~25 ms on desktop, off the main thread); aiming heads stay separate nodes.
-Still over at the widest zoom on medium (157): each enemy is a node with its own mesh, overlay and health bar,
-which a crowded wave multiplies. Next: draw enemies through one MultiMesh per type.
+- enemies: one MultiMesh per type (`UnitBatch`) and one for all health bars, animated in `unit.gdshader`
+  from per-instance custom data, so a crowd costs a draw call per type instead of 2–4 per enemy; generated
+  enemy meshes cut from 6k to 1.5k triangles (boss 3k) with `tools/gen3d/decimate_glb.py`.
+
+After these, Greenvale 1 with 18 towers and a wave on medium: 145 / 120 / 90 draw calls, 580k / 540k / 537k
+triangles (far / default / near). Stress test `crowd=150` (150 extra enemies of every type on the roads):
+medium 123–183 draw calls but ~1.04M triangles, because every unit is drawn twice (shadow pass); on low units
+cast no shadows (630k–930k). A real wave peaks well below 150; if one gets there on a phone, the next steps
+are a cheaper shadow mesh for units or a unit-shadow toggle on medium.
 "high" exceeds the phone triangle budget on purpose: it is the desktop default; phones default to medium.
 
 Software Vulkan (Mesa lavapipe, used for screenshots on the Linux machine) renders sRGB textures and vertex

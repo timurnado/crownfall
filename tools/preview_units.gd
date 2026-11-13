@@ -1,6 +1,6 @@
 extends Node3D
 ## Dev tool: every enemy in a row facing the camera (+Z), under game lighting.
-## tools/shot.sh res://tools/preview_units.tscn -- out=/tmp/units.png [side=1]
+## tools/shot.sh res://tools/preview_units.tscn -- out=/tmp/units.png [side=1] [phase=0.25 walk=1 status=0 flash=0]
 
 func _ready() -> void:
 	var args := {}
@@ -22,12 +22,21 @@ func _ready() -> void:
 		UnitModels.yaw_override["cursed_beast"] = float(args.beast_yaw)
 	var ids := ["goblin_runner", "goblin_archer", "orc_guard", "dark_shaman", "harpy", "siege_brute", "stone_troll", "cursed_beast", "warlord"]
 	for i in ids.size():
+		var pos := Vector3((i - 4) * 3.4, 0, 0)
+		var yaw := PI * 0.5 if args.get("side", "0") == "1" else 0.0
+		if args.has("phase"):
+			# Animated material, frozen at one gait phase: phase=0.25 walk=1 status=0..3 flash=0..1
+			var batch := UnitBatch.new(ids[i])
+			add_child(batch)
+			var custom := Color(float(args.phase), float(args.get("walk", "1")), float(args.get("status", "0")), float(args.get("flash", "0")))
+			batch.put(0, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * BattleView.UNIT_SCALE), pos), custom)
+			batch.flush()
+			continue
 		var mi := MeshInstance3D.new()
 		mi.mesh = UnitModels.mesh(ids[i])
 		mi.scale = Vector3.ONE * BattleView.UNIT_SCALE
-		mi.position = Vector3((i - 4) * 3.4, 0, 0)
-		if args.get("side", "0") == "1":
-			mi.rotation.y = PI * 0.5
+		mi.position = pos
+		mi.rotation.y = yaw
 		add_child(mi)
 	var cam := Camera3D.new()
 	cam.fov = 30.0

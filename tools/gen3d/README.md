@@ -95,3 +95,18 @@ cp art/models_raw/enemies/stone_troll_solo.glb assets/models/enemies/stone_troll
 
 Clean result: both legs, both arms, fists. Its light grey stone comes out almost white in game
 under `UnitModels.BODY_BRIGHTNESS` (1.9), which suits the darker models.
+
+## Game copies of the enemies (decimated)
+
+`assets/models/enemies/*.glb` are the raw TripoSR files cut to 1500 triangles (warlord 3000), because up to
+150 enemies are on screen and each is drawn twice (shadow pass). Raw 6k files stay in `art/models_raw/enemies/`.
+
+```bash
+for i in goblin_runner goblin_archer orc_guard dark_shaman harpy siege_brute cursed_beast; do
+  python tools/gen3d/decimate_glb.py art/models_raw/enemies/$i.glb assets/models/enemies/$i.glb 1500; done
+python tools/gen3d/decimate_glb.py art/models_raw/enemies/stone_troll_solo.glb assets/models/enemies/stone_troll.glb 1500
+python tools/gen3d/decimate_glb.py art/models_raw/enemies/warlord.glb assets/models/enemies/warlord.glb 3000
+```
+
+Brightness per model (`UnitModels.CONCEPT_RATIO`) is concept-art luminance / mean vertex-colour luminance;
+re-measure it if a model is regenerated. The walk is procedural (`unit.gdshader`, `UnitModels.GAIT`).

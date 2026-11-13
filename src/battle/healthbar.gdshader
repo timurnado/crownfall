@@ -1,12 +1,16 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_test_disabled, fog_disabled;
-// Camera-facing health bar. One shared quad; per-enemy values via instance uniforms.
+// Camera-facing health bars: one MultiMesh for every enemy (BattleView).
+// INSTANCE_CUSTOM: r = health fill, g = shield fill, b = boss (1 = wide bar).
 
-instance uniform float fill = 1.0;
-instance uniform float shield = 0.0;
-instance uniform float boss = 0.0;
+varying float fill;
+varying float shield;
+varying float boss;
 
 void vertex() {
+	fill = INSTANCE_CUSTOM.r;
+	shield = INSTANCE_CUSTOM.g;
+	boss = INSTANCE_CUSTOM.b;
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	VERTEX.xy *= mix(1.0, 2.2, boss);
 }
