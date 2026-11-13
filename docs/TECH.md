@@ -56,6 +56,7 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 | Shadows | 1 directional, 2 splits, 2048 | as budgeted |
 
 Already in place: MultiMesh for all vegetation and rocks (chunked into 90 m cells so off-screen trees are culled), one baked mesh per unit/tower/structure, pooled projectiles, FX cap, no screen-space effects, no per-frame allocations in the sim hot loop beyond event dictionaries.
+Quality presets (`WorldBuilder.QUALITY`, chosen in settings; default medium on phones, high on desktop): low = 55 % trees, 1024 shadow atlas, 120 m shadows, no glow, no MSAA; medium = 80 % trees, 2048, 160 m, glow; high = all trees, 2048, 190 m, glow, 2× MSAA. Glow is additive with an HDR threshold of 1.35 so only emissive parts (crystals, orb, venom, meteor) bloom.
 To do with a real device profile (not blindly): foliage LOD/impostors at far zoom, alpha-tested leaf overdraw, shadow distance, optional 30 fps cap and quality tiers.
 
 ## Testing and builds

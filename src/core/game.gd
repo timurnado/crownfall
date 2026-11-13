@@ -4,6 +4,7 @@ extends Node
 signal locale_changed
 
 const LOCALES := ["en", "tr"]
+const QUALITIES := ["low", "medium", "high"]
 
 var db: Dictionary
 var save: SaveGame
@@ -27,6 +28,20 @@ func _ready() -> void:
 	if loc.is_empty():
 		loc = "tr" if OS.get_locale_language() == "tr" else "en"
 	set_locale(loc)
+	var q: String = save.data.settings.get("quality", "")
+	if q.is_empty():
+		q = "medium" if OS.has_feature("mobile") else "high"
+	set_quality(q)
+
+
+## Applies a graphics preset. World density changes on the next scene load.
+func set_quality(q: String) -> void:
+	if q not in QUALITIES:
+		q = "high"
+	save.data.settings.quality = q
+	WorldBuilder.quality = q
+	get_viewport().msaa_3d = Viewport.MSAA_2X if q == "high" else Viewport.MSAA_DISABLED
+	RenderingServer.directional_shadow_atlas_set_size(1024 if q == "low" else 2048, true)
 
 
 func set_locale(code: String) -> void:

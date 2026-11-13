@@ -31,6 +31,13 @@ func _ready() -> void:
 		cam.jump_to(Vector2(float(f[0]), float(f[1])))
 	if args.has("shadow"):
 		find_child("Sun", true, false).shadow_enabled = args.shadow == "1"
+	var we: WorldEnvironment = find_child("*", true, false) if false else null
+	for n in find_children("*", "WorldEnvironment", true, false):
+		we = n
+	if args.has("tonemap"):
+		we.environment.tonemap_mode = int(args.tonemap)
+	if args.has("glow"):
+		we.environment.glow_enabled = args.glow == "1"
 	var sun: DirectionalLight3D = find_child("Sun", true, false)
 	if args.has("bias"):
 		sun.shadow_bias = float(args.bias)

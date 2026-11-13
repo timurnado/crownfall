@@ -16,6 +16,15 @@ const BIOMES := {
 	},
 }
 
+## Graphics quality (set by Game from the settings): scales vegetation density,
+## shadow range and glow. "low" | "medium" | "high".
+static var quality := "high"
+const QUALITY := {
+	"low": {"trees": 0.55, "shrubs": 0.5, "shadow_distance": 120.0, "glow": false},
+	"medium": {"trees": 0.8, "shrubs": 0.75, "shadow_distance": 160.0, "glow": true},
+	"high": {"trees": 1.0, "shrubs": 1.0, "shadow_distance": 190.0, "glow": true},
+}
+
 var field: TerrainField
 var level: Dictionary
 var biome: Dictionary
@@ -68,6 +77,16 @@ func _environment() -> WorldEnvironment:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.06
 	env.adjustment_contrast = 1.05
+	# Soft bloom only on emissive things (crystals, orb, venom, meteor): high threshold.
+	env.glow_enabled = QUALITY[quality].glow
+	env.glow_intensity = 0.7
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.35
+	env.glow_hdr_scale = 1.5
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	for i in 7:
+		env.set_glow_level(i, 1.0 if i in [2, 3, 4] else 0.0)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	return we
@@ -81,7 +100,7 @@ func _sun() -> DirectionalLight3D:
 	sun.light_energy = biome.sun_energy
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 190.0
+	sun.directional_shadow_max_distance = QUALITY[quality].shadow_distance
 	return sun
 
 
@@ -201,7 +220,7 @@ func _vegetation(root: Node3D) -> void:
 	for v in 2:
 		kinds.append(Trees.conifer(200 + v * 13, pine_mat, bark))
 	var xforms: Array = [[], [], [], [], []]
-	var want: int = biome.trees
+	var want: int = int(float(biome.trees) * float(QUALITY[quality].trees))
 	var tries := 0
 	var placed := 0
 	var reach := field.size * 0.82
@@ -228,7 +247,7 @@ func _vegetation(root: Node3D) -> void:
 	# Low shrubs soften meadow edges and river banks.
 	var shrub := Trees.shrub(300, leaf_mat)
 	var shrubs := []
-	for i in 420:
+	for i in int(420 * float(QUALITY[quality].shrubs)):
 		var p := Vector2(rng.randf_range(-field.half, field.half), rng.randf_range(-field.half, field.half))
 		if not _clear_of_gameplay(p, 3.6, 4.6, 3.8, 15.0) or field.height(p.x, p.y) < 0.3:
 			continue

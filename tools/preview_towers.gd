@@ -14,7 +14,10 @@ func _ready() -> void:
 	TowerModels.use_glb = args.get("glb", "0") == "1"
 	var wb := WorldBuilder.new()
 	wb.biome = WorldBuilder.BIOMES.greenvale
-	add_child(wb._environment())
+	var we := wb._environment()
+	if args.has("glow"):
+		we.environment.glow_enabled = args.glow == "1"
+	add_child(we)
 	add_child(wb._sun())
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
