@@ -307,53 +307,7 @@ func _gate_frame() -> Transform3D:
 
 
 func _castle() -> Node3D:
-	var wall := MeshKit.pbr("wall", 0.3, Color(0.93, 0.9, 0.86))
-	var roof := MeshKit.pbr("roof", 0.45, Color(0.5, 0.5, 0.54))
-	var wood := MeshKit.pbr("wood", 0.5, Color(0.55, 0.45, 0.36))
-	var cloth := MeshKit.plain(Color(0.55, 0.1, 0.1), 0.85)
-	var a := MeshKit.Assembly.new()
-	# Local frame: +Z points out of the gate toward the road, the bailey extends to -Z.
-	var wall_h := 6.5
-	var half_w := 15.0
-	var depth := 24.0
-	for side in [-1.0, 1.0]:
-		a.add(MeshKit.box(Vector3(half_w - 2.6, wall_h, 1.8)), MeshKit.at(Vector3(side * (half_w + 2.6) * 0.5, wall_h * 0.5 - 1.0, -1.0)), wall)
-		a.add(MeshKit.box(Vector3(1.8, wall_h, depth)), MeshKit.at(Vector3(side * half_w, wall_h * 0.5 - 1.0, -1.0 - depth * 0.5)), wall)
-		a.add(MeshKit.cyl(2.7, 2.5, 10.5, 14), MeshKit.at(Vector3(side * 4.4, 4.2, -0.6)), wall)
-		a.add(MeshKit.cyl(3.0, 0.1, 4.2, 14), MeshKit.at(Vector3(side * 4.4, 11.5, -0.6)), roof)
-		for cz in [-1.0, -1.0 - depth]:
-			a.add(MeshKit.cyl(2.5, 2.3, 9.0, 12), MeshKit.at(Vector3(side * half_w, 3.5, cz)), wall)
-			a.add(MeshKit.cyl(2.8, 0.1, 3.6, 12), MeshKit.at(Vector3(side * half_w, 9.8, cz)), roof)
-		# crenellations
-		var x := 7.6
-		while x < half_w - 2.4:
-			a.add(MeshKit.box(Vector3(0.9, 0.9, 0.5)), MeshKit.at(Vector3(side * x, wall_h - 0.55, -0.35)), wall)
-			x += 1.7
-		var z := -3.5
-		while z > -depth + 1.0:
-			a.add(MeshKit.box(Vector3(0.5, 0.9, 0.9)), MeshKit.at(Vector3(side * (half_w + 0.65), wall_h - 0.55, z)), wall)
-			z -= 1.7
-	a.add(MeshKit.box(Vector3(half_w * 2.0, wall_h, 1.8)), MeshKit.at(Vector3(0, wall_h * 0.5 - 1.0, -1.0 - depth)), wall)
-	# gatehouse lintel + doors
-	a.add(MeshKit.box(Vector3(4.6, 3.2, 2.6)), MeshKit.at(Vector3(0, 6.2, -0.8)), wall)
-	a.add(MeshKit.box(Vector3(3.6, 4.6, 0.35)), MeshKit.at(Vector3(0, 2.3, -1.3)), wood)
-	# keep
-	a.add(MeshKit.box(Vector3(11.0, 13.0, 9.5)), MeshKit.at(Vector3(0, 5.5, -15.0)), wall)
-	a.add(MeshKit.prism(Vector3(12.0, 4.5, 10.5)), MeshKit.at(Vector3(0, 14.2, -15.0)), roof)
-	for cx in [-5.5, 5.5]:
-		for cz in [-10.4, -19.6]:
-			a.add(MeshKit.cyl(1.3, 1.3, 15.0, 10), MeshKit.at(Vector3(cx, 6.5, cz)), wall)
-			a.add(MeshKit.cyl(1.6, 0.05, 2.8, 10), MeshKit.at(Vector3(cx, 15.4, cz)), roof)
-	# inner buildings
-	a.add(MeshKit.box(Vector3(6.0, 3.6, 5.0)), MeshKit.at(Vector3(-9.5, 0.8, -7.0)), wall)
-	a.add(MeshKit.prism(Vector3(6.6, 2.6, 5.6)), MeshKit.at(Vector3(-9.5, 3.9, -7.0)), roof)
-	a.add(MeshKit.box(Vector3(5.0, 3.2, 6.0)), MeshKit.at(Vector3(9.5, 0.6, -8.0)), wall)
-	a.add(MeshKit.prism(Vector3(5.6, 2.4, 6.6)), MeshKit.at(Vector3(9.5, 3.4, -8.0), Vector3(0, 90, 0)), roof)
-	# banners
-	for side in [-1.0, 1.0]:
-		a.add(MeshKit.box(Vector3(1.1, 3.0, 0.08)), MeshKit.at(Vector3(side * 4.4, 6.0, 2.05)), cloth)
-	var mi := a.instance()
-	mi.name = "Castle"
+	var mi := Structures.castle()
 	mi.transform = _gate_frame()
 	return mi
 
@@ -376,40 +330,13 @@ func _bridge(def: Dictionary) -> Node3D:
 	var c := route.position_at(best_dist)
 	var dir := route.direction_at(best_dist)
 	var deck_y := field.walk_height(c.x, c.y)
-	var stone := MeshKit.pbr("wall", 0.32, Color(0.85, 0.83, 0.8))
-	var deck_mat := MeshKit.pbr("road", 0.24, Color(0.9, 0.87, 0.82))
-	var asm := MeshKit.Assembly.new()
-	var length := 19.0
-	var width := 5.4
-	asm.add(MeshKit.box(Vector3(width, 0.5, length)), MeshKit.at(Vector3(0, -0.22, 0)), deck_mat)
-	for side in [-1.0, 1.0]:
-		asm.add(MeshKit.box(Vector3(0.45, 1.0, length)), MeshKit.at(Vector3(side * (width * 0.5 - 0.1), 0.45, 0)), stone)
-		asm.add(MeshKit.box(Vector3(0.5, 1.6, length + 0.4)), MeshKit.at(Vector3(side * (width * 0.5 - 0.1), -1.2, 0)), stone)
-	for pz in [-5.2, 0.0, 5.2]:
-		asm.add(MeshKit.box(Vector3(width + 0.8, 5.5, 1.5)), MeshKit.at(Vector3(0, -3.0, pz)), stone)
-	for ez in [-length * 0.5, length * 0.5]:
-		asm.add(MeshKit.box(Vector3(width + 1.2, 4.0, 1.6)), MeshKit.at(Vector3(0, -2.2, ez)), stone)
-	var mi := asm.instance()
-	mi.name = "Bridge"
+	var mi := Structures.bridge(19.0, 5.4, TerrainField.WATER_Y - deck_y)
 	mi.transform = Transform3D(Basis.looking_at(Vector3(dir.x, 0, dir.y)), Vector3(c.x, deck_y, c.y))
 	return mi
 
 
 func _village(root: Node3D) -> void:
-	var plaster := MeshKit.pbr("wall", 0.4, Color(1.0, 0.95, 0.85))
-	var timber := MeshKit.pbr("wood", 0.5, Color(0.5, 0.4, 0.32))
-	var roof := MeshKit.pbr("roof", 0.5, Color(0.72, 0.56, 0.48))
-	var kinds: Array[Mesh] = []
-	for v in 2:
-		var w := 5.0 + v * 1.5
-		var a := MeshKit.Assembly.new()
-		a.add(MeshKit.box(Vector3(w, 3.0, 4.2)), MeshKit.at(Vector3(0, 1.3, 0)), plaster)
-		a.add(MeshKit.prism(Vector3(4.9, 2.6, w + 0.7)), MeshKit.at(Vector3(0, 4.1, 0), Vector3(0, 90, 0)), roof)
-		a.add(MeshKit.box(Vector3(0.7, 2.2, 0.7)), MeshKit.at(Vector3(w * 0.3, 4.6, 0.8)), plaster)
-		a.add(MeshKit.box(Vector3(1.0, 1.9, 0.12)), MeshKit.at(Vector3(-w * 0.15, 0.85, 2.12)), timber)
-		for bx in [-w * 0.5, w * 0.5]:
-			a.add(MeshKit.box(Vector3(0.22, 3.0, 4.3)), MeshKit.at(Vector3(bx, 1.3, 0)), timber)
-		kinds.append(a.bake())
+	var kinds: Array[Mesh] = [Structures.house(0), Structures.house(1), Structures.house(2)]
 	var placed: Array[Vector2] = []
 	var tries := 0
 	while placed.size() < 7 and tries < 4000:
@@ -429,8 +356,12 @@ func _village(root: Node3D) -> void:
 		placed.append(p)
 		_houses.append(p)
 		var mi := MeshInstance3D.new()
-		mi.mesh = kinds[placed.size() % 2]
-		mi.position = Vector3(p.x, field.height(p.x, p.y), p.y)
-		mi.rotation.y = rng.randf() * TAU
+		mi.mesh = kinds[placed.size() % kinds.size()]
+		mi.position = Vector3(p.x, field.height(p.x, p.y) - 0.05, p.y)
+		# Front door faces the road, with a little irregularity.
+		var e := 0.6
+		var grad := Vector2(field.road_distance(p + Vector2(e, 0)) - field.road_distance(p - Vector2(e, 0)),
+			field.road_distance(p + Vector2(0, e)) - field.road_distance(p - Vector2(0, e)))
+		mi.rotation.y = atan2(-grad.x, -grad.y) + rng.randf_range(-0.2, 0.2)
 		mi.name = "House%d" % placed.size()
 		root.add_child(mi)

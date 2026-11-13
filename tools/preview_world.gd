@@ -22,6 +22,8 @@ func _ready() -> void:
 		cam._target_distance = cam.distance
 	if args.has("pitch"):
 		cam.pitch_deg = float(args.pitch)
+	if args.has("yaw"):
+		cam.yaw_deg = float(args.yaw)
 	if args.has("fov"):
 		cam.fov_deg = float(args.fov)
 	if args.has("focus"):

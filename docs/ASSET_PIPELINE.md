@@ -9,7 +9,7 @@ Gameplay never depends on a specific asset. Towers, units and structures are loo
 - Terrain: procedural heightfield per level, 6-layer splat shader (grass, forest floor, rock by slope, cobble road, dirt shoulder, river pebbles) with macro variation. CC0 1k PBR textures.
 - Water: one plane, scrolling normal ripples, no screen reads (mobile-safe).
 - Vegetation: MultiMesh trees built from alpha-tested leaf cards using scanned leaf/twig atlases; crown-outward normals; wind in the vertex shader.
-- Structures: castle, bridge, cottages from primitives with triplanar stone/slate/wood.
+- Structures (`src/world/structures.gd`) and towers (`src/battle/tower_kit.gd`) are modelled in code after the concept art: lathe profiles, extruded outlines (arches), roof slabs with slope-following UVs (`MeshKit.pbr_uv`), triplanar stone/wood elsewhere. About 12k triangles for the castle, under 1.3k for the bridge and each house, 1–5k per tower.
 
 ## Characters, towers, props: 2D concept → 3D game asset
 

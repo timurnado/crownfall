@@ -12,6 +12,11 @@
 | `assets/textures/polyhaven/wood_albedo.jpg`, `wood_normal.jpg` | Poly Haven `weathered_brown_planks` (polyhaven.com/a/weathered_brown_planks) | CC0 1.0 | 1k JPG, unmodified |
 | `assets/textures/polyhaven/roof_albedo.jpg`, `roof_normal.jpg` | Poly Haven `roof_slates_02` (polyhaven.com/a/roof_slates_02) | CC0 1.0 | 1k JPG, unmodified |
 | `assets/textures/polyhaven/bark_albedo.jpg`, `bark_normal.jpg` | Poly Haven `bark_brown_02` (polyhaven.com/a/bark_brown_02) | CC0 1.0 | 1k JPG, unmodified |
+| `assets/textures/polyhaven/thatch_albedo.jpg`, `thatch_normal.jpg` | Poly Haven `thatch_roof_angled` (polyhaven.com/a/thatch_roof_angled) | CC0 1.0 | 1k JPG, unmodified (2026-11-13) |
+| `assets/textures/polyhaven/plaster_albedo.jpg`, `plaster_normal.jpg` | Poly Haven `white_plaster_02` (polyhaven.com/a/white_plaster_02) | CC0 1.0 | 1k JPG, unmodified (2026-11-13) |
+| `assets/textures/polyhaven/castle_albedo.jpg`, `castle_normal.jpg` | Poly Haven `castle_wall_slates` (polyhaven.com/a/castle_wall_slates) | CC0 1.0 | 1k JPG, unmodified (2026-11-13) |
+| `assets/textures/polyhaven/rubble_albedo.jpg`, `rubble_normal.jpg` | Poly Haven `rustic_stone_wall_02` (polyhaven.com/a/rustic_stone_wall_02) | CC0 1.0 | 1k JPG, unmodified (2026-11-13) |
+| `assets/textures/polyhaven/tiles_albedo.jpg`, `tiles_normal.jpg` | Poly Haven `clay_roof_tiles_02` (polyhaven.com/a/clay_roof_tiles_02) | CC0 1.0 | 1k JPG, unmodified (2026-11-13) |
 | `assets/textures/polyhaven/leafcard_broadleaf.png` | Poly Haven model `tree_small_02` (leaves diffuse + alpha maps) | CC0 1.0 | cropped, alpha merged, 512 px |
 | `assets/textures/polyhaven/leafcard_fir.png` | Poly Haven model `fir_tree_01` (twig diffuse + alpha) | CC0 1.0 | cropped, alpha merged, 512 px |
 | `assets/textures/macro_noise.png`, `water_ripple.png` | generated in this repo (numpy value noise) | original work | tileable helper maps |

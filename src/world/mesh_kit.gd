@@ -26,6 +26,25 @@ static func pbr(tex_name: String, scale := 0.35, tint := Color.WHITE, rough := 0
 	return m
 
 
+## UV-mapped PBR material for meshes with metre-based UVs (roof slabs, lathe
+## roofs): the texture follows the slope, which triplanar mapping cannot do.
+static func pbr_uv(tex_name: String, metres_per_tile := 2.0, tint := Color.WHITE, rough := 0.9) -> StandardMaterial3D:
+	var key := "uv|%s|%s|%s" % [tex_name, metres_per_tile, tint]
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load(TEX % [tex_name, "albedo"])
+	m.normal_enabled = true
+	m.normal_texture = load(TEX % [tex_name, "normal"])
+	m.albedo_color = tint
+	m.roughness = rough
+	m.uv1_scale = Vector3.ONE / metres_per_tile
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mats[key] = m
+	return m
+
+
 static func plain(color: Color, rough := 0.8, metallic := 0.0, emission := 0.0) -> StandardMaterial3D:
 	var key := "plain|%s|%s|%s|%s" % [color, rough, metallic, emission]
 	if _mats.has(key):
@@ -139,6 +158,9 @@ static func lathe(profile: PackedVector2Array, segs := 16, angle0_deg := 0.0, ca
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var flat := segs <= 8
 	var a0 := deg_to_rad(angle0_deg)
+	var along := PackedFloat32Array([0.0])
+	for j in range(1, profile.size()):
+		along.append(along[j - 1] + profile[j - 1].distance_to(profile[j]))
 	for i in segs:
 		var t0 := a0 + TAU * i / segs
 		var t1 := a0 + TAU * (i + 1) / segs
@@ -152,7 +174,9 @@ static func lathe(profile: PackedVector2Array, segs := 16, angle0_deg := 0.0, ca
 			var v := [d0 * p.x + Vector3.UP * p.y, d1 * p.x + Vector3.UP * p.y,
 				d1 * q.x + Vector3.UP * q.y, d0 * q.x + Vector3.UP * q.y]
 			var n := [d0, d1, d1, d0]
-			var uv := [Vector2(float(i) / segs, p.y), Vector2(float(i + 1) / segs, p.y), Vector2(float(i + 1) / segs, q.y), Vector2(float(i) / segs, q.y)]
+			var ua := TAU * i / segs
+			var ub := TAU * (i + 1) / segs
+			var uv := [Vector2(ua * p.x, -along[j]), Vector2(ub * p.x, -along[j]), Vector2(ub * q.x, -along[j + 1]), Vector2(ua * q.x, -along[j + 1])]
 			for k in [0, 1, 2, 0, 2, 3]:
 				var radial: Vector3 = dm if flat else n[k]
 				st.set_normal((radial * slope.x + Vector3.UP * slope.y).normalized())
@@ -209,6 +233,89 @@ static func tube(points: PackedVector3Array, radii: PackedFloat32Array, segs := 
 	return st.commit()
 
 
+## Adds triangle (a, b, c) facing `n` (Godot draws clockwise faces as front).
+static func tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3, ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO) -> void:
+	if (b - a).cross(c - a).dot(n) > 0.0:
+		var t := b
+		b = c
+		c = t
+		var tu := ub
+		ub = uc
+		uc = tu
+	for v in [[a, ua], [b, ub], [c, uc]]:
+		st.set_normal(n)
+		st.set_uv(v[1])
+		st.add_vertex(v[0])
+
+
+## Extrudes a simple polygon (x, y; may be concave, e.g. a wall with an arch
+## cut from below) along Z, centred on z = 0. UVs are in metres.
+static func extrude(poly: PackedVector2Array, depth: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var idx := Geometry2D.triangulate_polygon(poly)
+	var hz := depth * 0.5
+	for side in [1.0, -1.0]:
+		for i in range(0, idx.size(), 3):
+			var p := [poly[idx[i]], poly[idx[i + 1]], poly[idx[i + 2]]]
+			tri(st, Vector3(p[0].x, p[0].y, side * hz), Vector3(p[1].x, p[1].y, side * hz), Vector3(p[2].x, p[2].y, side * hz),
+				Vector3(0, 0, side), p[0], p[1], p[2])
+	var area := 0.0
+	for i in poly.size():
+		area += poly[i].cross(poly[(i + 1) % poly.size()])
+	var ccw := 1.0 if area > 0.0 else -1.0
+	var run := 0.0
+	for i in poly.size():
+		var p: Vector2 = poly[i]
+		var q: Vector2 = poly[(i + 1) % poly.size()]
+		var e := q - p
+		var n2 := Vector2(e.y, -e.x).normalized() * ccw
+		var n := Vector3(n2.x, n2.y, 0)
+		var l := e.length()
+		var a := Vector3(p.x, p.y, hz)
+		var b := Vector3(q.x, q.y, hz)
+		var c := Vector3(q.x, q.y, -hz)
+		var d := Vector3(p.x, p.y, -hz)
+		tri(st, a, b, c, n, Vector2(run, 0), Vector2(run + l, 0), Vector2(run + l, depth))
+		tri(st, a, c, d, n, Vector2(run, 0), Vector2(run + l, depth), Vector2(run, depth))
+		run += l
+	st.index()
+	return st.commit()
+
+
+## Points on an elliptical arch from angle 180 to 0 degrees (left to right).
+static func arch_points(cx: float, base_y: float, half_span: float, rise: float, steps := 12) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in steps + 1:
+		var a := PI * (1.0 - float(i) / steps)
+		pts.append(Vector2(cx + cos(a) * half_span, base_y + sin(a) * rise))
+	return pts
+
+
+## A roof slab hinged at its top edge: `width` along X, `length` down +Z, `thick` below.
+## UVs in metres with v running down the slope.
+static func slab(width: float, length: float, thick: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hw := width * 0.5
+	var c := [Vector3(-hw, 0, 0), Vector3(hw, 0, 0), Vector3(hw, 0, length), Vector3(-hw, 0, length)]
+	var uv := [Vector2(0, 0), Vector2(width, 0), Vector2(width, length), Vector2(0, length)]
+	var down := Vector3(0, -thick, 0)
+	tri(st, c[0], c[1], c[2], Vector3.UP, uv[0], uv[1], uv[2])
+	tri(st, c[0], c[2], c[3], Vector3.UP, uv[0], uv[2], uv[3])
+	tri(st, c[0] + down, c[2] + down, c[1] + down, Vector3.DOWN, uv[0], uv[2], uv[1])
+	tri(st, c[0] + down, c[3] + down, c[2] + down, Vector3.DOWN, uv[0], uv[3], uv[2])
+	var edges := [[c[3], c[2], Vector3.BACK], [c[0], c[3], Vector3.LEFT], [c[2], c[1], Vector3.RIGHT], [c[1], c[0], Vector3.FORWARD]]
+	for e in edges:
+		var a: Vector3 = e[0]
+		var b: Vector3 = e[1]
+		var l := a.distance_to(b)
+		tri(st, a, b, b + down, e[2], Vector2(0, 0), Vector2(l, 0), Vector2(l, thick))
+		tri(st, a, b + down, a + down, e[2], Vector2(0, 0), Vector2(l, thick), Vector2(0, thick))
+	st.index()
+	return st.commit()
+
+
 ## Collects primitives and bakes them into one ArrayMesh with a surface per material.
 class Assembly:
 	extends RefCounted
@@ -222,6 +329,18 @@ class Assembly:
 			_tools[material] = st
 			_order.append(material)
 		_tools[material].append_from(mesh, 0, xf)
+		return self
+
+	## Copies every part of another assembly in, transformed.
+	func append(other: Assembly, xf: Transform3D) -> Assembly:
+		for material in other._order:
+			if not _tools.has(material):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				_tools[material] = st
+				_order.append(material)
+			var part: SurfaceTool = other._tools[material]
+			_tools[material].append_from(part.commit(), 0, xf)
 		return self
 
 	func bake() -> ArrayMesh:
