@@ -2,7 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, depth_prepass_alpha;
 // Tree crowns built from alpha-tested leaf cards. Normals point out of the
 // crown (set on the mesh) so a canopy shades as one soft volume. Vertex colour
-// R carries baked occlusion (dark inside / underneath).
+// R carries baked occlusion (dark inside / underneath); GBA the card's own facing,
+// used to fade cards seen edge-on (they would otherwise read as sticks).
 
 uniform sampler2D leaf_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
@@ -10,6 +11,7 @@ uniform float wind = 0.1;
 uniform float alpha_cut = 0.25;  // below the atlas mean coverage, so far mips stay solid instead of vanishing
 
 varying float tree_rand;
+varying vec3 card_view_n;
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
@@ -17,6 +19,7 @@ void vertex() {
 	float sway = sin(TIME * 1.2 + origin.x * 0.4 + origin.z * 0.3 + VERTEX.y) * wind * clamp(VERTEX.y * 0.15, 0.0, 1.0);
 	VERTEX.x += sway;
 	VERTEX.z += sway * 0.6;
+	card_view_n = (MODELVIEW_MATRIX * vec4(COLOR.gba * 2.0 - 1.0, 0.0)).xyz;
 }
 
 void fragment() {
@@ -26,7 +29,8 @@ void fragment() {
 	col = mix(col, col * vec3(1.18, 1.02, 0.7), smoothstep(0.82, 1.0, tree_rand) * 0.6);
 	col *= mix(0.35, 1.0, COLOR.r);
 	ALBEDO = col;
-	ALPHA = leaf.a;
+	float facing = abs(dot(normalize(card_view_n), VIEW));
+	ALPHA = leaf.a * smoothstep(0.1, 0.38, facing);
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;

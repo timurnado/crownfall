@@ -55,7 +55,7 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 | Particles/FX | ≤ 48 concurrent | hard cap in `BattleView` |
 | Shadows | 1 directional, 2 splits, 2048 | as budgeted |
 
-Already in place: MultiMesh for all vegetation and rocks, one baked mesh per unit/tower/structure, pooled projectiles, FX cap, no screen-space effects, no per-frame allocations in the sim hot loop beyond event dictionaries.
+Already in place: MultiMesh for all vegetation and rocks (chunked into 90 m cells so off-screen trees are culled), one baked mesh per unit/tower/structure, pooled projectiles, FX cap, no screen-space effects, no per-frame allocations in the sim hot loop beyond event dictionaries.
 To do with a real device profile (not blindly): foliage LOD/impostors at far zoom, alpha-tested leaf overdraw, shadow distance, optional 30 fps cap and quality tiers.
 
 ## Testing and builds

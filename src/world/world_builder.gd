@@ -8,7 +8,7 @@ const CELLS := 176
 const OUTER_CELLS := 64
 const BIOMES := {
 	"greenvale": {
-		"grass_tint": Color(0.74, 0.88, 0.55), "leaf_tint": Color(0.62, 0.78, 0.5), "pine_tint": Color(0.5, 0.66, 0.5),
+		"grass_tint": Color(0.74, 0.88, 0.55), "leaf_tint": Color(0.82, 1.0, 0.62), "pine_tint": Color(0.82, 1.02, 0.72),
 		"pine_ratio": 0.22, "trees": 620, "rocks": 90,
 		"sun_color": Color(1.0, 0.94, 0.82), "sun_energy": 1.7, "sun_rot": Vector3(-52, 38, 0),
 		"sky_top": Color(0.30, 0.47, 0.72), "sky_horizon": Color(0.72, 0.80, 0.86), "fog": Color(0.66, 0.76, 0.82), "fog_density": 0.00045,
@@ -193,28 +193,13 @@ func _clear_of_gameplay(p: Vector2, road: float, river: float, slot: float, obje
 
 func _vegetation(root: Node3D) -> void:
 	var leaf_mat := _leaf_material("leafcard_broadleaf", biome.leaf_tint, 0.1)
-	var pine_mat := _leaf_material("leafcard_fir", biome.pine_tint, 0.05)
-	var core := MeshKit.plain(Color(0.07, 0.11, 0.06), 1.0)
+	var pine_mat := _leaf_material("leafcard_fir_spray", biome.pine_tint, 0.05)
 	var bark := MeshKit.pbr("bark", 0.5, Color(0.7, 0.62, 0.55))
 	var kinds: Array[Mesh] = []
-	for v in 3:  # broadleaf variants
-		var a := MeshKit.Assembly.new()
-		var trunk_h := 3.4 + v * 0.6
-		var crown := Vector3(3.0 + v * 0.3, 2.3, 3.0 + v * 0.3)
-		a.add(MeshKit.cyl(0.36, 0.2, trunk_h + 1.0, 6), MeshKit.at(Vector3(0, (trunk_h + 1.0) * 0.5, 0)), bark)
-		a.add(MeshKit.blob(1.0, 0.3, 3.1 + v, 7), MeshKit.at(Vector3(0, trunk_h + 1.6, 0), Vector3.ZERO, crown * 0.62), core)
-		a.add(MeshKit.leaf_cards(150, crown, 0.5, 100 + v), MeshKit.at(Vector3(0, trunk_h + 1.6, 0)), leaf_mat)
-		kinds.append(a.bake())
-	for v in 2:  # conifers
-		var a := MeshKit.Assembly.new()
-		var h := 10.0 + v * 1.5
-		a.add(MeshKit.cyl(0.28, 0.08, h, 6), MeshKit.at(Vector3(0, h * 0.5, 0)), bark)
-		a.add(MeshKit.cyl(1.7, 0.05, h * 0.8, 8), MeshKit.at(Vector3(0, h * 0.58, 0)), MeshKit.plain(Color(0.09, 0.15, 0.09), 1.0))
-		for tier in 6:
-			var t := tier / 5.0
-			var r := lerpf(2.5, 0.7, t)
-			a.add(MeshKit.leaf_cards(22, Vector3(r, 0.45, r), lerpf(0.7, 0.4, t), 200 + v * 10 + tier, 0.55), MeshKit.at(Vector3(0, lerpf(2.6, h - 0.6, t), 0)), pine_mat)
-		kinds.append(a.bake())
+	for v in 3:
+		kinds.append(Trees.broadleaf(100 + v * 17, leaf_mat, bark))
+	for v in 2:
+		kinds.append(Trees.conifer(200 + v * 13, pine_mat, bark))
 	var xforms: Array = [[], [], [], [], []]
 	var want: int = biome.trees
 	var tries := 0
@@ -239,10 +224,9 @@ func _vegetation(root: Node3D) -> void:
 		xforms[kind].append(xf)
 		placed += 1
 	for kind in kinds.size():
-		root.add_child(_multimesh(kinds[kind], xforms[kind], "Trees%d" % kind))
+		_multimesh_chunked(root, kinds[kind], xforms[kind], "Trees%d" % kind)
 	# Low shrubs soften meadow edges and river banks.
-	var shrub := MeshKit.Assembly.new().add(MeshKit.blob(0.55, 0.4, 21.0, 6, 0.6), MeshKit.at(Vector3(0, 0.3, 0)), core) \
-		.add(MeshKit.leaf_cards(9, Vector3(0.9, 0.55, 0.9), 0.6, 300), MeshKit.at(Vector3(0, 0.45, 0)), leaf_mat).bake()
+	var shrub := Trees.shrub(300, leaf_mat)
 	var shrubs := []
 	for i in 420:
 		var p := Vector2(rng.randf_range(-field.half, field.half), rng.randf_range(-field.half, field.half))
@@ -250,7 +234,7 @@ func _vegetation(root: Node3D) -> void:
 			continue
 		var s := rng.randf_range(0.5, 1.3)
 		shrubs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, field.height(p.x, p.y), p.y)))
-	root.add_child(_multimesh(shrub, shrubs, "Shrubs"))
+	_multimesh_chunked(root, shrub, shrubs, "Shrubs")
 
 
 func _leaf_material(tex: String, tint: Color, wind: float) -> ShaderMaterial:
@@ -280,6 +264,19 @@ func _rocks(root: Node3D) -> void:
 		xforms[i % 3].append(Transform3D(b, Vector3(p.x, field.height(p.x, p.y) - 0.1 * s, p.y)))
 	for v in 3:
 		root.add_child(_multimesh(kinds[v], xforms[v], "Rocks%d" % v))
+
+
+## Splits instances into a grid of MultiMeshes so off-screen parts are culled
+## (one MultiMesh has one bounding box and is drawn whole).
+func _multimesh_chunked(root: Node3D, mesh: Mesh, xforms: Array, node_name: String, cell := 90.0) -> void:
+	var cells := {}
+	for xf in xforms:
+		var key := Vector2i(floori(xf.origin.x / cell), floori(xf.origin.z / cell))
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(xf)
+	for key in cells:
+		root.add_child(_multimesh(mesh, cells[key], "%s_%d_%d" % [node_name, key.x, key.y]))
 
 
 func _multimesh(mesh: Mesh, xforms: Array, node_name: String) -> MultiMeshInstance3D:
