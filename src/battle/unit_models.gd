@@ -20,6 +20,9 @@ const GLB_PATH := "res://assets/models/enemies/%s.glb"
 ## Generated vertex colours come out darker than the concept art; lift them.
 const BODY_BRIGHTNESS := 1.9
 ## Turn applied to generated models whose head does not point along +Z.
+## Per-model brightness where the default over-brightens (light grey stone).
+const BRIGHTNESS := {"stone_troll": 1.15}
+static var _mats: Dictionary = {}
 const GLB_YAW := {"cursed_beast": 90.0}
 static var _glb_mat: StandardMaterial3D
 
@@ -46,12 +49,15 @@ static func _glb_mesh(type_id: String) -> Mesh:
 	scene.free()
 	if src == null:
 		return null
-	if _glb_mat == null:
-		_glb_mat = StandardMaterial3D.new()
-		_glb_mat.vertex_color_use_as_albedo = true
-		_glb_mat.vertex_color_is_srgb = true
-		_glb_mat.albedo_color = Color(BODY_BRIGHTNESS, BODY_BRIGHTNESS, BODY_BRIGHTNESS)
-		_glb_mat.roughness = 0.85
+	var b: float = BRIGHTNESS.get(type_id, BODY_BRIGHTNESS)
+	if not _mats.has(b):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.albedo_color = Color(b, b, b)
+		m.roughness = 0.85
+		_mats[b] = m
+	_glb_mat = _mats[b]
 	var aabb := src.get_aabb()
 	var k := height(type_id) / maxf(aabb.size.y, 0.01)
 	var turn := Basis(Vector3.UP, deg_to_rad(float(yaw_override.get(type_id, GLB_YAW.get(type_id, 0.0)))))
