@@ -6,6 +6,12 @@ extends Node
 signal tap(screen_pos: Vector2)
 signal pan(delta: Vector2)
 signal zoom(factor: float)
+signal fling(velocity: Vector2)  ## pixels per second at release, for inertia
+signal grab                       ## a finger went down: stop any glide
+signal double_tap(screen_pos: Vector2)
+
+var double_tap_ms := 320
+const DOUBLE_TAP_PX := 48.0
 
 const DRAG_THRESHOLD := 12.0
 var tap_max_ms := 450
@@ -15,6 +21,10 @@ var _start := Vector2.ZERO
 var _start_ms := 0
 var _dragging := false
 var _mouse_down := false
+var _velocity := Vector2.ZERO
+var _last_move_ms := 0
+var _last_tap_ms := -10000
+var _last_tap_pos := Vector2.ZERO
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -67,6 +77,8 @@ func _begin(pos: Vector2) -> void:
 	_start = pos
 	_start_ms = Time.get_ticks_msec()
 	_dragging = false
+	_velocity = Vector2.ZERO
+	grab.emit()
 
 
 func _move(pos: Vector2, relative: Vector2) -> void:
@@ -74,9 +86,22 @@ func _move(pos: Vector2, relative: Vector2) -> void:
 		_dragging = true
 	if _dragging:
 		pan.emit(relative)
+		var now := Time.get_ticks_msec()
+		var dt := maxf(float(now - _last_move_ms) / 1000.0, 1.0 / 120.0)
+		_last_move_ms = now
+		_velocity = _velocity.lerp(relative / dt, 0.4)
 
 
 func _end(pos: Vector2) -> void:
-	if not _dragging and Time.get_ticks_msec() - _start_ms <= tap_max_ms:
-		tap.emit(pos)
+	var now := Time.get_ticks_msec()
+	if not _dragging and now - _start_ms <= tap_max_ms:
+		if now - _last_tap_ms <= double_tap_ms and pos.distance_to(_last_tap_pos) <= DOUBLE_TAP_PX:
+			double_tap.emit(pos)
+			_last_tap_ms = -10000
+		else:
+			tap.emit(pos)
+			_last_tap_ms = now
+			_last_tap_pos = pos
+	elif _dragging and now - _last_move_ms < 80:
+		fling.emit(_velocity)
 	_dragging = false

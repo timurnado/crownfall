@@ -47,6 +47,7 @@ func _ready() -> void:
 	_expect(Game.music.current == "battle", "battle music playing")
 	if battle:
 		battle.input.tap_max_ms = 600000
+		battle.input.double_tap_ms = 600000
 		await _frames(6)
 		var intro: EnemyIntro = battle.get_node("EnemyIntro")
 		_expect(intro._shown == "goblin_runner", "first wave introduces the goblin runner")
@@ -97,6 +98,26 @@ func _ready() -> void:
 		await _shot("closeup_meteor_falling")
 		await _frames(6)
 		await _shot("closeup_meteor_after")
+		# double tap zooms in, a swipe keeps gliding after release
+		battle.cam.zoom_by(10.0)
+		await _frames(20)
+		var far := battle.cam._target_distance
+		var centre := get_viewport().get_final_transform() * (get_viewport().get_visible_rect().size * 0.5)
+		for k in 2:
+			for pressed in [true, false]:
+				var ev := InputEventMouseButton.new()
+				ev.button_index = MOUSE_BUTTON_LEFT
+				ev.pressed = pressed
+				ev.position = centre
+				ev.global_position = centre
+				Input.parse_input_event(ev)
+				await _frames(1)
+		await _frames(2)
+		_expect(battle.cam._target_distance < far * 0.6, "double tap zooms in")
+		battle.cam.fling(Vector2(1500, 0))
+		var f0 := battle.cam._target_focus
+		await _frames(10)
+		_expect(battle.cam._target_focus.distance_to(f0) > 1.0, "a fling keeps the camera gliding")
 		battle.set_paused(true)
 		await _frames(2)
 		var leave := _find_button(main, tr("hud.quit"))

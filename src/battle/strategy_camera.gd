@@ -17,6 +17,7 @@ extends Node3D
 @export var focus_height := 1.0
 
 var focus := Vector2.ZERO
+var _glide := Vector2.ZERO  # screen pixels per second, decays
 var camera := Camera3D.new()
 var _target_focus := Vector2.ZERO
 var _target_distance := 115.0
@@ -60,6 +61,24 @@ func pan_pixels(delta: Vector2) -> void:
 	_target_focus = _clamp_focus(_target_focus + move)
 
 
+## Keeps the map gliding after a swipe, slowing down smoothly.
+func fling(velocity_px: Vector2) -> void:
+	_glide = velocity_px.limit_length(3500.0)
+
+
+func stop_glide() -> void:
+	_glide = Vector2.ZERO
+
+
+## Zooms toward a ground point: in close if we are far out, back out otherwise.
+func zoom_toward(ground: Vector2) -> void:
+	if zoom_fraction() > 0.35:
+		_target_distance = lerpf(min_distance, max_distance, 0.12)
+		_target_focus = _clamp_focus(_target_focus.lerp(ground, 0.7))
+	else:
+		_target_distance = lerpf(min_distance, max_distance, 0.75)
+
+
 func zoom_by(factor: float) -> void:
 	_target_distance = clampf(_target_distance * factor, min_distance, max_distance)
 
@@ -73,6 +92,11 @@ func _clamp_focus(p: Vector2) -> Vector2:
 
 
 func _process(delta: float) -> void:
+	if _glide.length_squared() > 4.0:
+		pan_pixels(_glide * delta)
+		_glide *= exp(-4.5 * delta)
+	else:
+		_glide = Vector2.ZERO
 	var k := 1.0 - exp(-smoothing * delta)
 	focus = focus.lerp(_target_focus, k)
 	distance = lerpf(distance, _target_distance, k)

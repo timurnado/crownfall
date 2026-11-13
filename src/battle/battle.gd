@@ -49,6 +49,9 @@ func _ready() -> void:
 	input.tap.connect(_on_tap)
 	input.pan.connect(cam.pan_pixels)
 	input.zoom.connect(cam.zoom_by)
+	input.fling.connect(cam.fling)
+	input.grab.connect(cam.stop_glide)
+	input.double_tap.connect(_on_double_tap)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Hud.new()
@@ -249,6 +252,15 @@ func _set_targeting(id: String) -> void:
 
 
 # ---------------------------------------------------------------- picking
+
+func _on_double_tap(screen_pos: Vector2) -> void:
+	if paused or _ended or _targeting != "":
+		return
+	var ray := cam.screen_ray(screen_pos)
+	var hit: Variant = field.raycast(ray[0], ray[1])
+	if hit != null:
+		cam.zoom_toward(Vector2(hit.x, hit.z))
+
 
 func _on_tap(screen_pos: Vector2) -> void:
 	if paused or _ended:
