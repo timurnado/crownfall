@@ -27,3 +27,12 @@ func test_greenvale_01_needs_variety() -> void:
 		if BalanceBot.play(DataLoader.new_sim(db(), "greenvale_01"), plan, false).state == SimWorld.STATE_DEFEAT:
 			lost += 1
 	check(lost >= 3, "only %d of 6 single-type strategies lose" % lost)
+
+
+func test_every_level_winnable_and_losable() -> void:
+	for id in db().levels:
+		var sim := DataLoader.new_sim(db(), id)
+		var won := BalanceBot.play(sim, BalanceBot.auto_plan(sim), true)
+		eq(won.state, SimWorld.STATE_VICTORY, "%s: auto plan with abilities should win (%s)" % [id, won.wave_lives])
+		var lost := BalanceBot.play(DataLoader.new_sim(db(), id), [], false)
+		eq(lost.state, SimWorld.STATE_DEFEAT, "%s: no defence should lose" % id)

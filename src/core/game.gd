@@ -72,6 +72,27 @@ func _apply_display() -> void:
 	get_tree().root.content_scale_factor = scale
 
 
+## Campaign order, flattened across regions.
+func level_order() -> Array:
+	var out := []
+	for region in db.campaign.regions:
+		out.append_array(region.levels)
+	return out
+
+
+## The first level is always open; each later one opens when the previous is won.
+func is_unlocked(level_id: String) -> bool:
+	var order := level_order()
+	var i := order.find(level_id)
+	return i == 0 or (i > 0 and save.stars_for(order[i - 1]) > 0)
+
+
+func next_level(level_id: String) -> String:
+	var order := level_order()
+	var i := order.find(level_id)
+	return order[i + 1] if i >= 0 and i + 1 < order.size() else ""
+
+
 ## Short UI click, playable from any screen.
 func sfx_tap() -> void:
 	if _ui_sfx == null:

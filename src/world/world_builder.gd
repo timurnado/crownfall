@@ -359,8 +359,8 @@ func _village(root: Node3D) -> void:
 		tries += 1
 		var p := Vector2(rng.randf_range(-field.half + 8, field.half - 8), rng.randf_range(-field.half + 8, field.half - 8))
 		var rd := field.road_distance(p)
-		# Cluster the hamlet on the castle side of the river, set back from the road.
-		if rd < 7.5 or rd > 13.0 or p.x < 12.0 or not _clear_of_gameplay(p, 7.5, 9.0, 7.0, 0.0):
+		# Cluster the hamlet within reach of the castle, set back from the road.
+		if rd < 7.5 or rd > 13.0 or field.objective.distance_to(p) > 70.0 or not _clear_of_gameplay(p, 7.5, 9.0, 7.0, 0.0):
 			continue
 		if field.objective.distance_to(p) < 30.0 or field.normal(p.x, p.y).y < 0.97:
 			continue

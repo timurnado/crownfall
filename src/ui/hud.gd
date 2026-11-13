@@ -19,6 +19,7 @@ signal restart_pressed
 signal quit_pressed
 signal panel_closed
 signal hint_dismissed
+signal next_pressed
 
 var _lives: Label
 var _gold: Label
@@ -432,7 +433,7 @@ func hide_overlay() -> void:
 	_overlay.visible = false
 
 
-func show_result(victory: bool, stars: int, sim: SimWorld = null) -> void:
+func show_result(victory: bool, stars: int, sim: SimWorld = null, has_next := false) -> void:
 	close_panel()
 	hide_hint()
 	var v := _overlay_card(tr("hud.victory") if victory else tr("hud.defeat"), UiKit.GOLD if victory else UiKit.RED)
@@ -469,7 +470,10 @@ func show_result(victory: bool, stars: int, sim: SimWorld = null) -> void:
 		var cc := CenterContainer.new()
 		cc.add_child(grid)
 		v.add_child(cc)
-	if victory:
+	if victory and has_next:
+		_overlay_button(v, tr("hud.next_battle"), next_pressed, true)
+		_overlay_button(v, tr("hud.continue"), quit_pressed)
+	elif victory:
 		_overlay_button(v, tr("hud.continue"), quit_pressed, true)
 		_overlay_button(v, tr("hud.retry"), restart_pressed)
 	else:

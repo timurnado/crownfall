@@ -64,5 +64,9 @@
   "result.lives": "Lives kept",
   "result.time": "Time",
   "result.wave": "Reached wave",
-  "result.gold": "Gold earned"
+  "result.gold": "Gold earned",
+  "level.greenvale_02.name": "Millbrook Ford",
+  "level.greenvale_03.name": "Thornwood Pass",
+  "level.locked": "Win the previous battle to unlock",
+  "hud.next_battle": "Next battle"
 }

@@ -54,3 +54,32 @@ const PLAN_ARCHERS_ONLY := [
 	[16, "archer"], [11, "archer"], [12, "archer"], [17, "archer"], [10, "archer"], [9, "archer"], [15, "archer"],
 	[14, "archer"], [8, "archer"], [13, "archer"], [7, "archer"], [6, "archer"], [5, "archer"], [4, "archer"],
 ]
+
+
+## A generic plan for any level: the build slots that cover the most road
+## within tower range, filled with a fixed mix of tower types.
+const AUTO_MIX := ["archer", "cannon", "archer", "ballista", "frost", "arcane", "venom", "archer", "ballista",
+	"cannon", "arcane", "venom", "archer", "frost", "ballista", "cannon", "arcane", "archer"]
+
+static func auto_plan(sim: SimWorld, reach := 11.0) -> Array:
+	var pts: Array[Vector2] = []
+	for id in sim.routes:
+		var r: SimRoute = sim.routes[id]
+		if r.is_air:
+			continue
+		var d := 0.0
+		while d < r.length:
+			pts.append(r.position_at(d))
+			d += 1.0
+	var scored := []
+	for i in sim.slots.size():
+		var n := 0
+		for p in pts:
+			if p.distance_to(sim.slots[i]) <= reach:
+				n += 1
+		scored.append([n, i])
+	scored.sort_custom(func(a, b): return a[0] > b[0])
+	var plan := []
+	for k in scored.size():
+		plan.append([scored[k][1], AUTO_MIX[k % AUTO_MIX.size()]])
+	return plan

@@ -69,6 +69,7 @@ func _ready() -> void:
 	hud.speed_pressed.connect(toggle_speed)
 	hud.restart_pressed.connect(func(): get_parent().call_deferred("start_battle", level_id))
 	hud.quit_pressed.connect(func(): finished.emit())
+	hud.next_pressed.connect(func(): get_parent().call_deferred("start_battle", Game.next_level(level_id)))
 	var tutorial := Tutorial.new(self)
 	tutorial.name = "Tutorial"
 	add_child(tutorial)
@@ -139,7 +140,7 @@ func _on_event(ev: Dictionary) -> void:
 		"victory":
 			_ended = true
 			Game.save.record_result(level_id, ev.stars)
-			hud.show_result(true, ev.stars, sim)
+			hud.show_result(true, ev.stars, sim, Game.next_level(level_id) != "")
 			Game.music.stop()
 			sfx.play("victory")
 		"defeat":

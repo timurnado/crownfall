@@ -7,7 +7,8 @@
 | 0 Research + design | Done: `TECH.md`, `GAME_DESIGN.md`, `ASSET_PIPELINE.md`, this file |
 | 1 Foundation | Done: project, data layer, sim, save, input, camera, tests, tooling. Not done: device export presets + Codemagic workflow |
 | 2 Vertical slice (Greenvale 1) | Playable end to end on desktop/software renderer: 6 towers, 8 enemies + boss, 10 waves, abilities, upgrades, sell, targeting modes, HUD, save; main menu with campaign, settings (sound, music, language, graphics quality, reset) and credits; menu, battle and boss music; build menu with tower names and prices, hit flash and topple deaths, result screen with stats, confirm before leaving or restarting; first-play hints (tap a plot, build, start, upgrade, flyers, abilities, boss) that show once and close when done. Towers are hand-modelled in code after the concept sheet (`TowerKit`) with the world's PBR materials; castle, bridge and village houses are hand-modelled (`Structures`); trees are procedural with branches and leaf-card clusters (`Trees`); enemies are still blockout; 23 generated sound effects + ambience are wired in but have not been listened to or mixed by a human; never run on a phone |
-| 3–5 | Not started |
+| 3 Core game | Started: Greenvale levels 2 (Millbrook Ford, 12 waves) and 3 (Thornwood Pass, two roads, 14 waves); levels unlock in order; every level is proven winnable (auto-plan bot with abilities) and losable in the tests |
+| 4–5 | Not started |
 
 ## Next milestones
 
@@ -15,7 +16,7 @@
 2. **Audio pass**: listen to and replace weak takes of the generated SFX, add music, mix on device.
 3. **Art pass 1**: towers done. TripoSR bodies were tried first (`TowerModels.use_glb`) but read as soft, low-detail blobs, so the six towers are now modelled in code after the concept sheet (`src/battle/tower_kit.gd`): crisp silhouettes, real stone/slate/wood/copper, aiming heads, tier growth and banners. Next: enemies (crop `art/concepts/enemies_lineup.jpg`, generate on the GPU machine, then rig/animate: TripoSR meshes are static, so walk cycles need an auto-rig step or procedural bobbing as today). Structures done (`src/world/structures.gd`): castle with battered curtain walls, crenellations, conical slate roofs, gatehouse with arch, portcullis and machicolations, keep with bartizans; three-arch rubble bridge with dressed arch rings and cutwaters; three house types (thatched stone cottage, jettied timber-framed house with tile roof, thatched barn) facing the road. Trees done (`src/world/trees.gd`): branching trunks with leaf clusters at the tips, conifers with whorls of dense needle sprays, edge-on cards faded in the shader, instances chunked for culling. Possible later: LOD impostors for far zoom.
 4. **Feel pass**: human playtests of Greenvale 1, rebalance.
-5. Phase 3 content: Greenvale levels 2–6, tower unlock order, permanent progression.
+5. Phase 3 content: Greenvale levels 4–6, tower unlock order, permanent progression.
 
 ## Risk register
 

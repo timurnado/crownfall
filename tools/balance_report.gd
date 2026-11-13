@@ -12,8 +12,11 @@ func _init() -> void:
 		single[id + " only"] = plan
 	for level_id in db.levels:
 		print("== %s" % level_id)
-		var plans := {"mixed": BalanceBot.PLAN_MIXED, "mixed+abilities": BalanceBot.PLAN_MIXED, "none": []}
-		plans.merge(single)
+		var auto := BalanceBot.auto_plan(DataLoader.new_sim(db, level_id))
+		var plans := {"auto": auto, "auto+abilities": auto, "none": []}
+		if level_id == "greenvale_01":
+			plans.merge({"mixed": BalanceBot.PLAN_MIXED, "mixed+abilities": BalanceBot.PLAN_MIXED})
+			plans.merge(single)
 		for name in plans:
 			var r := BalanceBot.play(DataLoader.new_sim(db, level_id), plans[name], name.ends_with("abilities"))
 			print("  %-18s %-8s wave %2d  lives %2d  stars %d  %4.0fs  lives/wave %s" % [name, r.state, r.wave, r.lives, r.stars, r.time, r.wave_lives])

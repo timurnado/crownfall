@@ -64,6 +64,10 @@ Start gold per level (300 on Greenvale 1), kill rewards, wave-clear bonus 20 + 4
 
 10–20 per level, authored as groups (enemy, count, interval, delay, route). Each wave introduces or combines at most one new idea; the HUD shows the composition of the next wave, and the air route is drawn on the ground before a wave with flyers.
 
+Level design helper: build slots are picked where they cover the most road within tower range (see `tools/balance_report.gd` and `BalanceBot.auto_plan`).
+
+Greenvale 2 "Millbrook Ford": one long winding road crossing an east-west river, 16 slots, 12 waves. Greenvale 3 "Thornwood Pass": roads from west (over the river) and east merge before a castle in the north, 18 slots, 14 waves.
+
 Greenvale 1 "Riverwatch Crossing": two ground entrances (west road over the bridge, north road) that merge before the castle, one air route. 18 build slots, 10 waves, Warlord finale.
 
 ## Progression and retention (Phase 3–4)

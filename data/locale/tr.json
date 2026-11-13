@@ -64,5 +64,9 @@
   "result.lives": "Kalan can",
   "result.time": "Süre",
   "result.wave": "Ulaşılan dalga",
-  "result.gold": "Kazanılan altın"
+  "result.gold": "Kazanılan altın",
+  "level.greenvale_02.name": "Değirmendere Geçidi",
+  "level.greenvale_03.name": "Dikenorman Boğazı",
+  "level.locked": "Açmak için önceki savaşı kazan",
+  "hud.next_battle": "Sonraki savaş"
 }

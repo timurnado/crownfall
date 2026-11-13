@@ -190,10 +190,18 @@ func _levels(parent: Control) -> void:
 		for level_id in region.levels:
 			var lv: Dictionary = Game.db.levels[level_id]
 			var stars := Game.save.stars_for(level_id)
-			var b := _menu_button(tr(lv.name_key), true)
-			b.custom_minimum_size = Vector2(224, 60)
+			var open := Game.is_unlocked(level_id)
+			var b := _menu_button(tr(lv.name_key), open)
+			b.custom_minimum_size = Vector2(224, 52)
+			b.disabled = not open
 			b.pressed.connect(func(): level_chosen.emit(level_id))
 			c.add_child(b)
+			if not open:
+				var lock := UiKit.hbox(6)
+				lock.add_child(IconRect.new("lock", 18, UiKit.DIM))
+				lock.add_child(UiKit.label(tr("level.locked"), 13, UiKit.DIM))
+				c.add_child(lock)
+				continue
 			var srow := UiKit.hbox(4)
 			for i in 3:
 				srow.add_child(IconRect.new("star", 26, UiKit.GOLD if i < stars else Color(0.3, 0.3, 0.3)))
