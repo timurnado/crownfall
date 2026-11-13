@@ -1,11 +1,16 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
-// Cheap river water for mobile: scrolling procedural ripples, fresnel tint, no screen reads.
+// Cheap river water for mobile: ripples scroll along the river's own course
+// (flow map, two phases blended so they never stretch), foam lines the banks.
+// No screen reads.
 
 uniform vec3 shallow : source_color = vec3(0.16, 0.34, 0.33);
 uniform vec3 deep : source_color = vec3(0.05, 0.14, 0.17);
 uniform sampler2D ripple : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform vec2 flow = vec2(0.02, 0.07);
+uniform sampler2D flow_map : filter_linear, repeat_disable;  // GroundDetail.flow_map
+uniform float map_extent = 100.0;
+uniform vec2 flow = vec2(0.02, 0.07);  // outside the map
+uniform float speed = 0.12;
 
 varying vec3 wpos;
 
@@ -14,15 +19,34 @@ void vertex() {
 }
 
 void fragment() {
+	vec2 muv = wpos.xz / (2.0 * map_extent) + 0.5;
+	float inside = step(0.0, muv.x) * step(muv.x, 1.0) * step(0.0, muv.y) * step(muv.y, 1.0);
+	vec4 fm = texture(flow_map, muv);
+	vec2 f = mix(flow / speed, (fm.rg - 0.5) * 2.0, inside) * speed;
+	float foam_line = fm.b * inside;
+
 	vec2 uv = wpos.xz * 0.11;
-	vec3 n1 = texture(ripple, uv + TIME * flow).rgb;
-	vec3 n2 = texture(ripple, uv * 1.7 - TIME * flow * 0.6 + 0.4).rgb;
-	NORMAL_MAP = normalize(n1 + n2 - 1.0) * 0.5 + 0.5;
+	float t0 = fract(TIME * 0.25);
+	float t1 = fract(TIME * 0.25 + 0.5);
+	float w = abs(t0 - 0.5) * 2.0;  // weight of phase 1
+	vec3 a = texture(ripple, uv - f * t0 * 4.0).rgb + texture(ripple, uv * 1.7 - f * t0 * 2.4 + 0.4).rgb;
+	vec3 b = texture(ripple, uv - f * t1 * 4.0 + 0.27).rgb + texture(ripple, uv * 1.7 - f * t1 * 2.4 + 0.67).rgb;
+	vec3 n = mix(a, b, w);
+	NORMAL_MAP = normalize(n - 1.0) * 0.5 + 0.5;
 	NORMAL_MAP_DEPTH = 0.55;
+
+	// Foam: broken up by the ripple pattern, drifting with the current, pulsing gently.
+	float breakup = texture(ripple, uv * 2.3 - f * TIME * 1.5).r;
+	float foam = smoothstep(0.3, 0.95, foam_line * (0.35 + 0.9 * breakup) + 0.1 * sin(TIME * 1.3 + wpos.x * 0.3)) * 0.7;
+	// Streaks in fast water.
+	float streak = smoothstep(0.62, 0.8, breakup) * smoothstep(0.35, 0.9, length(f) / speed) * 0.25 * inside;
+	foam = max(foam, streak);
+
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	ALBEDO = mix(shallow, deep, 0.55) + fres * 0.08;
-	ALPHA = mix(0.78, 0.95, fres);
-	ROUGHNESS = 0.08;
+	vec3 col = mix(shallow, deep, 0.55) + fres * 0.08;
+	ALBEDO = mix(col, vec3(0.82, 0.86, 0.84), foam * 0.85);
+	ALPHA = mix(mix(0.78, 0.95, fres), 0.96, foam);
+	ROUGHNESS = mix(0.08, 0.7, foam);
 	METALLIC = 0.0;
-	SPECULAR = 0.6;
+	SPECULAR = mix(0.6, 0.2, foam);
 }

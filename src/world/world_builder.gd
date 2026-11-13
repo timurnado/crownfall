@@ -30,6 +30,7 @@ var level: Dictionary
 var biome: Dictionary
 var rng := RandomNumberGenerator.new()
 var _houses: Array[Vector2] = []
+var flow_map_ms := 0.0
 
 
 func build(level_def: Dictionary, terrain_field: TerrainField) -> Node3D:
@@ -54,6 +55,7 @@ func build(level_def: Dictionary, terrain_field: TerrainField) -> Node3D:
 	ambient.add_birds(Vector3(field.objective.x * 0.5, 0, field.objective.y * 0.5), 5, rng)
 	_vegetation(root)
 	_rocks(root)
+	_ground_detail(root)
 	return root
 
 
@@ -191,6 +193,11 @@ func _water() -> MeshInstance3D:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://src/world/water.gdshader")
 	m.set_shader_parameter("ripple", load("res://assets/textures/water_ripple.png"))
+	var extent := field.half + 30.0
+	var t0 := Time.get_ticks_usec()
+	m.set_shader_parameter("flow_map", GroundDetail.flow_map(field, extent))
+	m.set_shader_parameter("map_extent", extent)
+	flow_map_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	plane.material = m
 	var mi := MeshInstance3D.new()
 	mi.name = "Water"
@@ -285,8 +292,45 @@ func _rocks(root: Node3D) -> void:
 		var s := rng.randf_range(0.35, 1.3) * (1.25 if by_river else 1.0)
 		var b := Basis.from_euler(Vector3(rng.randf() * 0.5, rng.randf() * TAU, rng.randf() * 0.5)).scaled(Vector3(s, s * rng.randf_range(0.6, 1.0), s * rng.randf_range(0.8, 1.2)))
 		xforms[i % 3].append(Transform3D(b, Vector3(p.x, field.height(p.x, p.y) - 0.1 * s, p.y)))
+	# Outcrops: clusters of big, half-buried rocks where the ground is steep,
+	# tilted with the slope so they read as bedrock breaking through.
+	var reach := field.size * 0.8
+	var clusters := 0
+	for i in 2500:
+		if clusters >= int(biome.get("outcrops", 34)):
+			break
+		var c := Vector2(rng.randf_range(-reach, reach), rng.randf_range(-reach, reach))
+		var n := field.normal(c.x, c.y)
+		if n.y > 0.9 or not _clear_of_gameplay(c, 6.0, 6.0, 7.0, 20.0):
+			continue
+		clusters += 1
+		var downhill := Vector2(n.x, n.z).normalized()
+		for k in rng.randi_range(2, 4):
+			var p := c + Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5)) + downhill * k * 0.8
+			var s := rng.randf_range(1.3, 2.8) * (1.0 if k == 0 else 0.7)
+			var up := field.normal(p.x, p.y).lerp(Vector3.UP, 0.4).normalized()
+			var tilt := Basis(Vector3.UP.cross(up).normalized(), Vector3.UP.angle_to(up)) if up.y < 0.999 else Basis.IDENTITY
+			var b := (tilt * Basis(Vector3.UP, rng.randf() * TAU)).scaled(Vector3(s * rng.randf_range(1.0, 1.5), s * rng.randf_range(0.5, 0.8), s))
+			xforms[rng.randi() % 3].append(Transform3D(b, Vector3(p.x, field.height(p.x, p.y) - 0.3 * s, p.y)))
 	for v in 3:
 		root.add_child(_multimesh(kinds[v], xforms[v], "Rocks%d" % v))
+
+
+## Grass tufts and pebbles on the battlefield (none on low quality). Each is one
+## MultiMesh without shadows: one draw call apiece.
+func _ground_detail(root: Node3D) -> void:
+	var q: Dictionary = GroundDetail.QUALITY[quality]
+	if q.tufts > 0:
+		var tuft := GroundDetail.tuft_mesh()
+		tuft.surface_set_material(0, GroundDetail.tuft_material(biome))
+		var mmi := _multimesh(tuft, GroundDetail.tufts(field, rng, q.tufts, _houses), "GrassTufts")
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
+	if q.pebbles > 0:
+		var pebble := MeshKit.Assembly.new().add(MeshKit.blob(1.0, 0.35, 77.0, 4, 0.8), Transform3D.IDENTITY, MeshKit.pbr("wall", 0.55, Color(0.72, 0.7, 0.66))).bake()
+		var mmi := _multimesh(pebble, GroundDetail.pebbles(field, rng, q.pebbles, _houses), "Pebbles")
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
 
 
 ## Splits instances into a grid of MultiMeshes so off-screen parts are culled

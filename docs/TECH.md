@@ -48,8 +48,8 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 
 | Item | Budget | Vertical slice today |
 |---|---|---|
-| Triangles in view | ≤ 700k | medium 540k–580k, low 380k–430k, high ~700k–770k (desktop only); foliage dominates. 150 enemies add ~450k (see below) |
-| Draw calls (incl. shadow pass) | ≤ 150 | medium 90–145, low 88–125; 150 enemies add only ~10–40 (one batch per type) |
+| Triangles in view | ≤ 700k | medium 615k–655k, low 395k–450k, high ~830k–900k (desktop only); foliage dominates, ground detail adds ~75k on medium. 150 enemies add ~450k (see below) |
+| Draw calls (incl. shadow pass) | ≤ 150 | medium 92–147, low 87–126; 150 enemies add only ~10–40 (one batch per type) |
 | Active enemies | 150 | sim cost is linear, ~2.7k range checks per tick at 18 towers |
 | Textures | ≤ 120 MB VRAM | 20 × 1k maps + 3 leaf atlases, ASTC on device |
 | Particles/FX | ≤ 48 concurrent | hard cap in `BattleView` |
@@ -95,7 +95,7 @@ leaf tint) over-brightened on real hardware; they were re-tuned on the RTX 4060 
 approved screenshots. Judge colour on a real GPU only.
 
 Already in place: MultiMesh for all vegetation and rocks (chunked into 90 m cells so off-screen trees are culled), one baked mesh per unit/tower/structure, pooled projectiles, FX cap, no screen-space effects, no per-frame allocations in the sim hot loop beyond event dictionaries.
-Quality presets (`WorldBuilder.QUALITY`, chosen in settings; default medium on phones, high on desktop): low = 55 % trees, 1024 shadow atlas, 120 m shadows, no glow, no MSAA; medium = 80 % trees, 2048, 160 m, glow; high = all trees, 2048, 190 m, glow, 2× MSAA. Glow is additive with an HDR threshold of 1.35 so only emissive parts (crystals, orb, venom, meteor) bloom.
+Quality presets (`WorldBuilder.QUALITY`, chosen in settings; default medium on phones, high on desktop): low = 55 % trees, 1024 shadow atlas, 120 m shadows, no glow, no MSAA; medium = 80 % trees, 2048, 160 m, glow; high = all trees, 2048, 190 m, glow, 2× MSAA. Ground detail (`GroundDetail.QUALITY`): none on low, 3.5k grass tufts + 700 pebbles on medium, 7k + 1.4k on high; each set is one shadowless MultiMesh (9 / 32 triangles apiece). Rock outcrops on slopes join the existing rock MultiMeshes. The river's flow/foam map (256², baked from the river line and terrain depth in ~60 ms at load) drives water direction and bank foam on every preset. Glow is additive with an HDR threshold of 1.35 so only emissive parts (crystals, orb, venom, meteor) bloom.
 To do with a real device profile (not blindly): foliage LOD/impostors at far zoom, alpha-tested leaf overdraw, shadow distance, optional 30 fps cap and quality tiers.
 
 ## Phones

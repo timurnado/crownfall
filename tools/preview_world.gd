@@ -10,10 +10,12 @@ func _ready() -> void:
 			args[kv[0]] = kv[1]
 	var db := DataLoader.load_all()
 	var level: Dictionary = db.levels[args.get("level", "greenvale_01")]
-	var t0 := Time.get_ticks_msec()
+	var t_build := Time.get_ticks_msec()
 	var field := TerrainField.new(level)
-	add_child(WorldBuilder.new().build(level, field))
-	print("world built in %d ms" % (Time.get_ticks_msec() - t0))
+	WorldBuilder.quality = args.get("quality", "high")
+	var wb := WorldBuilder.new()
+	add_child(wb.build(level, field))
+	print("world built in %d ms (flow map %.0f ms)" % [Time.get_ticks_msec() - t_build, wb.flow_map_ms])
 	var cam := StrategyCamera.new()
 	add_child(cam)
 	cam.configure(level.world.camera)
