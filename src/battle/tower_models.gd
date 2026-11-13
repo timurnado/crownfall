@@ -1,9 +1,14 @@
 class_name TowerModels
 extends RefCounted
-## Blockout tower models, one per type and upgrade tier, built from primitives
-## with real stone/wood/slate materials. Scale is deliberately modest (a tower
-## is ~2.6 m wide, 5-8 m tall) so towers sit in the landscape instead of
-## dominating it. `Head` (optional child) is rotated toward the current target.
+## Tower visuals per type and upgrade tier.
+##
+## If `assets/models/towers/<id>.glb` exists it is the tower body (generated from
+## concept art, see tools/gen3d). Parts that must move or that generation cannot
+## make (ballista and cannon heads, the venom cauldron) and tier markings are
+## added in code. Without a GLB the primitive blockout below is used.
+## Scale stays modest (footprint <= ~3 m, 5-9 m tall) so towers sit in the
+## landscape instead of dominating it. `Head` (optional child) is rotated
+## toward the current target by BattleView.
 
 const ACCENT := {
 	"archer": Color(0.62, 0.16, 0.14), "ballista": Color(0.5, 0.36, 0.2), "cannon": Color(0.16, 0.16, 0.18),
@@ -11,7 +16,56 @@ const ACCENT := {
 }
 
 
+const GLB_PATH := "res://assets/models/towers/%s.glb"
+const MAX_FOOTPRINT := 3.1
+const TIER_SCALE := [1.0, 1.08, 1.16]
+## Where the code-drawn parts attach, as a fraction of the GLB body height,
+## and where shots leave from.
+const ATTACH := {"ballista": 1.0, "cannon": 0.74, "venom": 1.0}
+const MUZZLE := {"archer": 0.74, "frost": 0.95, "arcane": 0.78, "venom": 1.05}
+## Generated vertex colours come out darker than the concept; lift them.
+const BODY_BRIGHTNESS := 1.55
+
+static var _bodies: Dictionary = {}
+
+
+static func _glb_body(type_id: String) -> Dictionary:
+	if _bodies.has(type_id):
+		return _bodies[type_id]
+	var info := {}
+	var path := GLB_PATH % type_id
+	if ResourceLoader.exists(path):
+		var scene: Node = (load(path) as PackedScene).instantiate()
+		var found := scene.find_children("*", "MeshInstance3D", true, false)
+		if not found.is_empty():
+			var mesh: Mesh = (found[0] as MeshInstance3D).mesh
+			var mat := StandardMaterial3D.new()
+			mat.vertex_color_use_as_albedo = true
+			mat.vertex_color_is_srgb = true
+			mat.albedo_color = Color(BODY_BRIGHTNESS, BODY_BRIGHTNESS, BODY_BRIGHTNESS)
+			mat.roughness = 0.88
+			var aabb := mesh.get_aabb()
+			info = {"mesh": mesh, "mat": mat, "height": aabb.end.y,
+				"scale": minf(1.0, MAX_FOOTPRINT / maxf(aabb.size.x, aabb.size.z))}
+		scene.free()
+	_bodies[type_id] = info
+	return info
+
+
+static func has_glb(type_id: String) -> bool:
+	return not _glb_body(type_id).is_empty()
+
+
+static func _glb_scale(type_id: String, level: int) -> float:
+	return float(_glb_body(type_id).scale) * float(TIER_SCALE[clampi(level, 0, 2)])
+
+
 static func muzzle_height(type_id: String, level: int) -> float:
+	if has_glb(type_id):
+		var h: float = float(_glb_body(type_id).height) * _glb_scale(type_id, level)
+		if ATTACH.has(type_id) and type_id != "venom":
+			return h * float(ATTACH[type_id]) + 1.0
+		return h * float(MUZZLE.get(type_id, 0.8))
 	match type_id:
 		"archer": return 5.2 + level * 0.8
 		"ballista": return 3.4 + level * 0.5
@@ -22,6 +76,8 @@ static func muzzle_height(type_id: String, level: int) -> float:
 
 
 static func build(type_id: String, level: int) -> Node3D:
+	if has_glb(type_id):
+		return _build_glb(type_id, level)
 	var root := Node3D.new()
 	var wall := MeshKit.pbr("wall", 0.42, Color(0.95, 0.92, 0.88))
 	var wood := MeshKit.pbr("wood", 0.6, Color(0.62, 0.5, 0.4))
@@ -106,5 +162,62 @@ static func build(type_id: String, level: int) -> Node3D:
 		var hn := head.instance()
 		hn.name = "Head"
 		hn.position.y = head_y
+		root.add_child(hn)
+	return root
+
+
+static func _build_glb(type_id: String, level: int) -> Node3D:
+	var info := _glb_body(type_id)
+	var k := _glb_scale(type_id, level)
+	var root := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	body.mesh = info.mesh
+	body.material_override = info.mat
+	body.scale = Vector3.ONE * k
+	root.add_child(body)
+	var top: float = float(info.height) * k * float(ATTACH.get(type_id, 1.0))
+	var wood := MeshKit.pbr("wood", 0.6, Color(0.62, 0.5, 0.4))
+	var wall := MeshKit.pbr("wall", 0.42, Color(0.95, 0.92, 0.88))
+	var iron := MeshKit.plain(Color(0.14, 0.14, 0.16), 0.45, 0.8)
+	var accent: Color = ACCENT[type_id]
+	var extra := MeshKit.Assembly.new()
+	var head := MeshKit.Assembly.new()
+	match type_id:
+		"ballista":
+			extra.add(MeshKit.cyl(1.55 * k, 1.55 * k, 0.25, 14), MeshKit.at(Vector3(0, top, 0)), wood)
+			var s := 1.0 + level * 0.15
+			head.add(MeshKit.box(Vector3(0.7, 0.9, 0.7)), MeshKit.at(Vector3(0, 0.45, 0)), wood)
+			head.add(MeshKit.box(Vector3(0.32 * s, 0.3, 3.0 * s)), MeshKit.at(Vector3(0, 1.05, 0.2)), wood)
+			for side in [-1.0, 1.0]:
+				head.add(MeshKit.box(Vector3(1.5 * s, 0.14, 0.18)), MeshKit.at(Vector3(side * 0.7 * s, 1.1, 1.25 * s), Vector3(0, side * -22, 0)), wood)
+			head.add(MeshKit.box(Vector3(0.08, 0.08, 2.4 * s)), MeshKit.at(Vector3(0, 1.26, 0.5)), iron)
+			if level >= 2:
+				head.add(MeshKit.box(Vector3(1.2, 0.9, 0.1)), MeshKit.at(Vector3(0, 1.2, 1.9)), iron)
+		"cannon":
+			extra.add(MeshKit.cyl(1.35 * k, 1.35 * k, 0.2, 14), MeshKit.at(Vector3(0, top, 0)), wall)
+			var s := 1.0 + level * 0.18
+			head.add(MeshKit.box(Vector3(1.0 * s, 0.5, 1.6 * s)), MeshKit.at(Vector3(0, 0.3, 0)), wood)
+			head.add(MeshKit.cyl(0.34 * s, 0.26 * s, 2.3 * s, 10), MeshKit.at(Vector3(0, 0.8, 0.5 * s), Vector3(90, 0, 0)), iron)
+			for side in [-1.0, 1.0]:
+				head.add(MeshKit.cyl(0.42, 0.42, 0.14, 10), MeshKit.at(Vector3(side * 0.6 * s, 0.42, -0.2), Vector3(0, 0, 90)), wood)
+		"venom":
+			extra.add(MeshKit.cyl(1.0, 0.7, 0.9, 12), MeshKit.at(Vector3(0, top + 0.35, 0)), iron)
+			extra.add(MeshKit.cyl(0.86, 0.86, 0.06, 12), MeshKit.at(Vector3(0, top + 0.74, 0)), MeshKit.plain(Color(0.28, 0.62, 0.16), 0.15, 0.0, 0.45))
+	# Tier markings on the stone pad: banner poles in the tower's colour.
+	if level >= 1:
+		var cloth := MeshKit.plain(accent.darkened(0.15), 0.9)
+		var poles := [Vector2(-1.75, 1.0)] if level == 1 else [Vector2(-1.75, 1.0), Vector2(1.75, 1.0)]
+		for p in poles:
+			extra.add(MeshKit.cyl(0.06, 0.06, 3.2, 5), MeshKit.at(Vector3(p.x, 1.6, p.y)), wood)
+			extra.add(MeshKit.box(Vector3(0.05, 1.3, 0.7)), MeshKit.at(Vector3(p.x, 2.55, p.y + 0.37)), cloth)
+			if level >= 2:
+				extra.add(MeshKit.sphere(0.12, 6), MeshKit.at(Vector3(p.x, 3.25, p.y)), MeshKit.plain(Color(0.95, 0.75, 0.3), 0.3, 1.0))
+	if extra._order.size() > 0:
+		root.add_child(extra.instance())
+	if head._order.size() > 0:
+		var hn := head.instance()
+		hn.name = "Head"
+		hn.position.y = top + 0.1
 		root.add_child(hn)
 	return root

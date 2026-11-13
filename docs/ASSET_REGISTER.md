@@ -19,7 +19,7 @@
 | `assets/audio/sfx/*.ogg` (23 files), `assets/audio/ambience/greenvale.ogg` | generated with the ElevenLabs Sound Effects API on 2026-11-12 from our own text prompts (see `tools/gen_sfx.py`) | ElevenLabs paid plan (Creator, confirmed by the owner 2026-11-12): commercial use allowed | loudness-normalised, mono OGG Vorbis |
 | `art/concepts/towers_lineup.jpg`, `enemies_lineup.jpg`, `greenvale_keyart.jpg` | generated with OpenArt (Nano Banana 2) on 2026-11-12 from our own prompts, owner's Plus plan | OpenArt paid-plan output | concept reference only, not shipped in the game |
 | `art/concepts/towers/*.png` | cropped from `towers_lineup.jpg` by `tools/gen3d/crop_lineup.py` | as the lineup | input for image-to-3D, not shipped |
-| `assets/models/towers/*.glb` (6) | TripoSR (MIT code + weights) run locally on 2026-11-12 on the tower crops (`tools/gen3d/image_to_glb.py`) | derived from our OpenArt paid-plan concepts; TripoSR MIT | first-pass meshes, 6k tris, vertex colours; not wired into the game yet |
+| `assets/models/towers/*.glb` (6) | TripoSR (MIT code + weights) run locally on 2026-11-12 on the tower crops (`tools/gen3d/image_to_glb.py`) | derived from our OpenArt paid-plan concepts; TripoSR MIT | first-pass meshes, 6k tris, vertex colours; in game as tower bodies since 2026-11-13. Ballista, cannon and venom tops trimmed with `tools/gen3d/trim_top.py`; untrimmed originals in `art/models_raw/towers/` |
 | Font | Godot built-in default font (Open Sans) | SIL OFL 1.1 | ships with the engine |
 
 Downloaded 2026-11-12. No paid, trademarked or third-party character assets are used.

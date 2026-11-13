@@ -26,10 +26,16 @@ func _ready() -> void:
 	_expect(battle != null, "clicking the level starts a battle")
 	if battle:
 		battle.input.tap_max_ms = 600000
-		for step in [[10, "archer"], [8, "cannon"], [9, "frost"], [7, "arcane"]]:
+		for step in [[10, "archer"], [8, "cannon"], [9, "frost"], [7, "arcane"], [11, "ballista"], [6, "venom"]]:
+			battle.select_slot(step[0])
+			battle.build_selected(step[1])
+		battle.sim.gold += 2000
+		for step in [[10, "archer"], [8, "cannon"], [9, "frost"], [7, "arcane"], [11, "ballista"], [6, "venom"]]:
 			battle.select_slot(step[0])
 			battle.build_selected(step[1])
 		battle.deselect()
+		await _frames(10)
+		await _shot("towers_game_camera")
 		battle.start_wave()
 		battle.cam.zoom_by(0.01)
 		battle.cam.jump_to(Vector2(2, 4))

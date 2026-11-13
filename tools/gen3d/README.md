@@ -43,3 +43,18 @@ smallest footprint (it printed 22–29° for five towers and 10° for frost). Ov
 
 Heights used for the towers (matching the blockouts): archer 7.5, ballista 4.5, cannon 4.2, frost 8,
 arcane 8.5, venom 7 metres.
+
+## After generation
+
+- Raw TripoSR output is kept in `art/models_raw/towers/` (not imported by Godot).
+- Thin parts melt, so the game draws them in code and the melted tops are cut off:
+
+```bash
+python tools/gen3d/trim_top.py art/models_raw/towers/ballista.glb assets/models/towers/ballista.glb 0.52
+python tools/gen3d/trim_top.py art/models_raw/towers/cannon.glb   assets/models/towers/cannon.glb   0.9
+python tools/gen3d/trim_top.py art/models_raw/towers/venom.glb    assets/models/towers/venom.glb    0.88
+```
+
+- `TowerModels` uses a GLB as the tower body when it exists (footprint capped at 3.1 m, tiers scale 1.0/1.08/1.16,
+  vertex colours brightened ×1.55) and adds the rotating ballista/cannon heads, the venom cauldron and tier banners.
+- Check the result: `tools/shot.sh res://tools/preview_towers.tscn -- out=/tmp/towers.png tiers=3`
