@@ -58,3 +58,27 @@ python tools/gen3d/trim_top.py art/models_raw/towers/venom.glb    assets/models/
 - Towers in the game are now built by `TowerKit` (code). With `TowerModels.use_glb = true`, `TowerModels` uses a GLB as the tower body when it exists (footprint capped at 3.1 m, tiers scale 1.0/1.08/1.16,
   vertex colours brightened ×1.55) and adds the rotating ballista/cannon heads, the venom cauldron and tier banners.
 - Check the result: `tools/shot.sh res://tools/preview_towers.tscn -- out=/tmp/towers.png tiers=3 glb=1` (`cam=near ids=archer,cannon` for a close-up)
+
+## Enemies
+
+```bash
+python tools/gen3d/crop_enemies.py     # enemies_lineup.jpg -> art/concepts/enemies/<id>.png
+for p in goblin_runner:1.25 goblin_archer:1.3 orc_guard:2.0 dark_shaman:1.9 harpy:1.6 \
+         siege_brute:2.7 stone_troll:3.2 cursed_beast:1.7 warlord:3.5; do
+  python tools/gen3d/image_to_glb.py --triposr /c/gen3d/TripoSR --weights /c/gen3d/weights \
+      --height ${p##*:} --faces 6000 art/concepts/enemies/${p%%:*}.png art/models_raw/enemies/${p%%:*}.glb
+done
+```
+
+Heights are the blockout heights from `UnitModels.HEIGHT`. Output is in `art/models_raw/enemies/` and is
+not used by the game yet. Preview: `docs/screenshots/20_enemies_triposr.png` (front, 3/4, side, back).
+
+- Figures overlap in the lineup, and background removal keeps whatever touches them. `crop_enemies.py`
+  paints the worst overlaps out before conversion: the harpy's wing next to the siege brute and the
+  cursed beast (erased for the troll and warlord, kept alone for the beast itself).
+- Good blockouts: goblin runner, goblin archer, orc guard, dark shaman, siege brute.
+- Usable with flaws: harpy (background removal ate most of the left wing), cursed beast (a lump of the
+  troll's foot under its head), warlord (a scrap of the beast's tail at his feet).
+- Thin weapons melt or vanish (orc spear, shaman staff, goblin bow), as with the towers.
+- **Stone troll is not usable:** the beast stands in front of its legs, so the input has no legs and
+  TripoSR returns a legless torso. It needs its own full-body concept image.
