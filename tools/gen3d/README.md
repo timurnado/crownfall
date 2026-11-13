@@ -55,6 +55,6 @@ python tools/gen3d/trim_top.py art/models_raw/towers/cannon.glb   assets/models/
 python tools/gen3d/trim_top.py art/models_raw/towers/venom.glb    assets/models/towers/venom.glb    0.88
 ```
 
-- `TowerModels` uses a GLB as the tower body when it exists (footprint capped at 3.1 m, tiers scale 1.0/1.08/1.16,
+- Towers in the game are now built by `TowerKit` (code). With `TowerModels.use_glb = true`, `TowerModels` uses a GLB as the tower body when it exists (footprint capped at 3.1 m, tiers scale 1.0/1.08/1.16,
   vertex colours brightened ×1.55) and adds the rotating ballista/cannon heads, the venom cauldron and tier banners.
-- Check the result: `tools/shot.sh res://tools/preview_towers.tscn -- out=/tmp/towers.png tiers=3`
+- Check the result: `tools/shot.sh res://tools/preview_towers.tscn -- out=/tmp/towers.png tiers=3 glb=1` (`cam=near ids=archer,cannon` for a close-up)

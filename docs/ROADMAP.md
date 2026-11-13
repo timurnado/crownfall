@@ -6,14 +6,14 @@
 |---|---|
 | 0 Research + design | Done: `TECH.md`, `GAME_DESIGN.md`, `ASSET_PIPELINE.md`, this file |
 | 1 Foundation | Done: project, data layer, sim, save, input, camera, tests, tooling. Not done: device export presets + Codemagic workflow |
-| 2 Vertical slice (Greenvale 1) | Playable end to end on desktop/software renderer: 6 towers, 8 enemies + boss, 10 waves, abilities, upgrades, sell, targeting modes, HUD, menu, save. Towers use generated 3D bodies (TripoSR) with code-drawn moving parts; enemies, structures and trees are still blockout; 23 generated sound effects + ambience are wired in but have not been listened to or mixed by a human; never run on a phone |
+| 2 Vertical slice (Greenvale 1) | Playable end to end on desktop/software renderer: 6 towers, 8 enemies + boss, 10 waves, abilities, upgrades, sell, targeting modes, HUD, menu, save. Towers are hand-modelled in code after the concept sheet (`TowerKit`) with the world's PBR materials; enemies, structures and trees are still blockout; 23 generated sound effects + ambience are wired in but have not been listened to or mixed by a human; never run on a phone |
 | 3–5 | Not started |
 
 ## Next milestones
 
 1. **Device build**: export presets, Codemagic workflows (iOS TestFlight, Android/Huawei APK), first run on real phones. Measure fps, memory, load time; tune camera and touch feel on device.
 2. **Audio pass**: listen to and replace weak takes of the generated SFX, add music, mix on device.
-3. **Art pass 1**: towers done as a first pass: TripoSR bodies from the concept sheet, melted tops trimmed, rotating ballista/cannon heads, venom cauldron and tier banners drawn in code (`TowerModels`). Next: enemies (crop `art/concepts/enemies_lineup.jpg`, generate on the GPU machine, then rig/animate: TripoSR meshes are static, so walk cycles need an auto-rig step or procedural bobbing as today). Then trees with LODs. Better tower detail later with Hunyuan3D-2 (needs more VRAM for texturing).
+3. **Art pass 1**: towers done. TripoSR bodies were tried first (`TowerModels.use_glb`) but read as soft, low-detail blobs, so the six towers are now modelled in code after the concept sheet (`src/battle/tower_kit.gd`): crisp silhouettes, real stone/slate/wood/copper, aiming heads, tier growth and banners. Next: enemies (crop `art/concepts/enemies_lineup.jpg`, generate on the GPU machine, then rig/animate: TripoSR meshes are static, so walk cycles need an auto-rig step or procedural bobbing as today). Then trees with LODs.
 4. **Feel pass**: human playtests of Greenvale 1, rebalance, tutorial hints for the first two waves.
 5. Phase 3 content: Greenvale levels 2–6, tower unlock order, permanent progression.
 

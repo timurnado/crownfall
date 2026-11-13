@@ -27,6 +27,9 @@ const MUZZLE := {"archer": 0.74, "frost": 0.95, "arcane": 0.78, "venom": 1.05}
 const BODY_BRIGHTNESS := 1.55
 
 static var _bodies: Dictionary = {}
+## The hand-built TowerKit is the default look. Generated GLB bodies (TripoSR)
+## are kept as an option for comparison or for better generated models later.
+static var use_glb := false
 
 
 static func _glb_body(type_id: String) -> Dictionary:
@@ -61,6 +64,8 @@ static func _glb_scale(type_id: String, level: int) -> float:
 
 
 static func muzzle_height(type_id: String, level: int) -> float:
+	if not use_glb:
+		return TowerKit.muzzle_height(type_id, level)
 	if has_glb(type_id):
 		var h: float = float(_glb_body(type_id).height) * _glb_scale(type_id, level)
 		if ATTACH.has(type_id) and type_id != "venom":
@@ -76,6 +81,8 @@ static func muzzle_height(type_id: String, level: int) -> float:
 
 
 static func build(type_id: String, level: int) -> Node3D:
+	if not use_glb:
+		return TowerKit.build(type_id, level)
 	if has_glb(type_id):
 		return _build_glb(type_id, level)
 	var root := Node3D.new()

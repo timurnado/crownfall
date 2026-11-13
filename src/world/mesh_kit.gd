@@ -131,6 +131,84 @@ static func leaf_cards(count: int, radii: Vector3, card: float, seed_value: int,
 	return st.commit()
 
 
+## Revolve a profile of (radius, y) points around +Y. With 8 or fewer segments
+## the faces are flat (square, hexagonal, octagonal towers); `angle0_deg` turns
+## the polygon (45 puts a square's faces on the axes). Caps close the ends.
+static func lathe(profile: PackedVector2Array, segs := 16, angle0_deg := 0.0, cap_top := true, cap_bottom := false) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var flat := segs <= 8
+	var a0 := deg_to_rad(angle0_deg)
+	for i in segs:
+		var t0 := a0 + TAU * i / segs
+		var t1 := a0 + TAU * (i + 1) / segs
+		var d0 := Vector3(cos(t0), 0, sin(t0))
+		var d1 := Vector3(cos(t1), 0, sin(t1))
+		var dm := (d0 + d1).normalized()
+		for j in profile.size() - 1:
+			var p := profile[j]
+			var q := profile[j + 1]
+			var slope := Vector2(q.y - p.y, -(q.x - p.x)).normalized()  # outward normal in (r, y)
+			var v := [d0 * p.x + Vector3.UP * p.y, d1 * p.x + Vector3.UP * p.y,
+				d1 * q.x + Vector3.UP * q.y, d0 * q.x + Vector3.UP * q.y]
+			var n := [d0, d1, d1, d0]
+			var uv := [Vector2(float(i) / segs, p.y), Vector2(float(i + 1) / segs, p.y), Vector2(float(i + 1) / segs, q.y), Vector2(float(i) / segs, q.y)]
+			for k in [0, 1, 2, 0, 2, 3]:
+				var radial: Vector3 = dm if flat else n[k]
+				st.set_normal((radial * slope.x + Vector3.UP * slope.y).normalized())
+				st.set_uv(uv[k])
+				st.add_vertex(v[k])
+		if cap_top and profile[profile.size() - 1].x > 0.0:
+			var e := profile[profile.size() - 1]
+			for vv in [Vector3.UP * e.y, d0 * e.x + Vector3.UP * e.y, d1 * e.x + Vector3.UP * e.y]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(vv.x, vv.z))
+				st.add_vertex(vv)
+		if cap_bottom and profile[0].x > 0.0:
+			var b := profile[0]
+			for vv in [Vector3.UP * b.y, d1 * b.x + Vector3.UP * b.y, d0 * b.x + Vector3.UP * b.y]:
+				st.set_normal(Vector3.DOWN)
+				st.set_uv(Vector2(vv.x, vv.z))
+				st.add_vertex(vv)
+	st.index()  # Assembly merges per material; mixing indexed and unindexed meshes drops the unindexed ones
+	return st.commit()
+
+
+## Radius that makes a lathe with `segs` sides have flat faces `half` from the axis.
+static func poly_r(half: float, segs: int) -> float:
+	return half / cos(PI / segs)
+
+
+## A tube swept along a 3D path with a radius per point (horns, pipes, bow arms).
+static func tube(points: PackedVector3Array, radii: PackedFloat32Array, segs := 8) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array = []
+	var ref := Vector3.UP
+	for i in points.size():
+		var t := (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]).normalized()
+		if absf(t.dot(ref)) > 0.95:
+			ref = Vector3.RIGHT
+		var u := t.cross(ref).normalized()
+		var w := t.cross(u).normalized()
+		var ring: Array = []
+		for k in segs:
+			var a := TAU * k / segs
+			var dir := u * cos(a) + w * sin(a)
+			ring.append([points[i] + dir * radii[i], dir])
+		rings.append(ring)
+	for i in points.size() - 1:
+		for k in segs:
+			var k1 := (k + 1) % segs
+			var quad := [rings[i][k], rings[i][k1], rings[i + 1][k1], rings[i + 1][k]]
+			for idx in [0, 2, 1, 0, 3, 2]:
+				st.set_normal(quad[idx][1])
+				st.set_uv(Vector2(float(k) / segs, float(i)))
+				st.add_vertex(quad[idx][0])
+	st.index()  # Assembly merges per material; mixing indexed and unindexed meshes drops the unindexed ones
+	return st.commit()
+
+
 ## Collects primitives and bakes them into one ArrayMesh with a surface per material.
 class Assembly:
 	extends RefCounted
