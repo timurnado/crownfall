@@ -92,5 +92,19 @@
   "enemy.warlord.counter": "Everything you have. Save meteor and frost nova for him.",
   "intro.new_enemy": "New enemy",
   "intro.counter": "Counter",
-  "intro.boss": "Boss"
+  "intro.boss": "Boss",
+  "menu.shards": "Crown Shards",
+  "shards.available": "%d shards to spend",
+  "shards.explain": "Every star you earn is a Crown Shard. These upgrades are small on purpose: skill still wins the battle.",
+  "shards.buy": "Upgrade  ·  %d",
+  "shards.max": "Fully upgraded",
+  "shards.refund": "Refund all",
+  "shards.rank": "Rank %d / %d",
+  "perk.war_chest.name": "War Chest",
+  "perk.war_chest.desc": "+%d starting gold",
+  "perk.quick_casting.name": "Quick Casting",
+  "perk.quick_casting.desc": "Ability cooldowns -%d%%",
+  "perk.salvage.name": "Salvage",
+  "perk.salvage.desc": "Sell refund +%d%%",
+  "hud.new_tower": "New tower: %s"
 }

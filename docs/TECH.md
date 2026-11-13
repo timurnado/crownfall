@@ -34,7 +34,7 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 - **Camera** (`StrategyCamera`): standalone rig driven by `pan_pixels` / `zoom_by`. Pitch, yaw, FOV, zoom limits, bounds, smoothing and an orthographic switch are exported and can be set per level (`world.camera`). Decision: **perspective, 30° FOV, 54° pitch**. Narrow FOV keeps distortion low like an orthographic view while preserving depth, fog and parallax; true ortho flattened the terrain in tests.
 - **Input** (`BattleInput`): converts touch/mouse into `tap`, `pan`, `zoom`. Picking is done in screen space so slots and enemies stay easy to hit at any zoom.
 - **Terrain** (`TerrainField`): one analytic height/mask function per level (seeded noise, levelled roads and plots, carved river, castle plateau). Mesh, props, unit heights and touch ray-casts all sample it, so they cannot disagree.
-- **Save** (`SaveGame`): versioned JSON, atomic write (tmp + rename), `.bak` recovery, migration hook.
+- **Save** (`SaveGame`): versioned JSON, atomic write (tmp + rename), `.bak` recovery, step-by-step `_migrate`. Version 2 adds `perks` (Crown Shard ranks); shards are not stored but derived from best stars, so v1 saves keep every star and arrive with their shards ready to spend (tested).
 - **Localisation**: `data/locale/en.json` (source) and `tr.json`; a test fails if a key is missing.
 
 ## Conventions
@@ -108,7 +108,7 @@ To do with a real device profile (not blindly): foliage LOD/impostors at far zoo
 ## Testing and builds
 
 - `tools/check.sh`: import → compile all scripts → run `tests/` (rules, data validation, save round-trip and corruption recovery, level solvability with the balance bot).
-- `tools/preview_fx.tscn -- out=DIR`: fires cannon/frost/venom hits, a meteor and live arrows at one spot and saves timed frames; prints the boss camera-shake offset.
+- `tools/preview_fx.tscn -- out=DIR [level=ID]`: fires cannon/frost/venom hits, a meteor and live arrows at one spot and saves timed frames; prints the boss camera-shake offset.
 - `tools/perf.tscn`: frame time, draw calls and triangles per quality preset and zoom (see above).
 - `tools/demo.tscn`: drives the real game with synthetic input events and a scripted match, asserts on the results and saves screenshots. Works on a GPU-less machine through Mesa (lavapipe).
 - Device builds: Godot export templates + Codemagic (already used for the owner's other app, no GitHub Actions minutes). iOS: Godot exports an Xcode project, Codemagic's macOS machine signs and uploads to TestFlight. Android/Huawei: one Gradle build, two flavours (`play` with Google Billing/AdMob, `huawei` with HMS IAP/Ads Kit and no GMS dependency). Not set up yet: see ROADMAP.

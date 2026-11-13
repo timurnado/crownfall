@@ -82,7 +82,7 @@ Greenvale 1 "Riverwatch Crossing": two ground entrances (west road over the brid
 
 - World map with four regions (Greenvale, Ashen Lands, Frostpeak, Cursed Realm), ~30 levels, stars gate regions.
 - Tower unlocks through the campaign: Archer and Cannon first, then one new tower per level through Greenvale (see Waves).
-- One permanent currency (Crown Shards, from stars and challenges) for a small upgrade tree (+start gold, cooldowns). Capped so it never replaces skill.
+- Crown Shards (done for Greenvale): one shard per best star (18 in Greenvale), spent on three perks with three ranks each (cost 1/2/3, so 18 shards max everything): War Chest +10/25/40 start gold, Quick Casting −5/10/15 % ability cooldowns, Salvage +5/10/15 % sell refund. Refunds are free. Caps are validated in data (start gold ≤ 15 % of the leanest level, ≤ 20 % for the rest) and a test proves maxed perks alone lose every level. Later: shards from challenges.
 - Daily challenge (one seeded modifier), weekly defense (endless on one map with a leaderboard later), achievements, cosmetic tower skins.
 - No energy, no wait timers, no notification spam.
 

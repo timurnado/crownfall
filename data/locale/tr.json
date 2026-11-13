@@ -92,5 +92,19 @@
   "enemy.warlord.counter": "Elindeki her şey. Meteor ve buz patlamasını ona sakla.",
   "intro.new_enemy": "Yeni düşman",
   "intro.counter": "Karşılık",
-  "intro.boss": "Boss"
+  "intro.boss": "Boss",
+  "menu.shards": "Taç Parçaları",
+  "shards.available": "Harcanacak %d parça",
+  "shards.explain": "Kazandığın her yıldız bir Taç Parçasıdır. Bu geliştirmeler bilerek küçük tutuldu: savaşı yine beceri kazanır.",
+  "shards.buy": "Geliştir  ·  %d",
+  "shards.max": "Tamamen geliştirildi",
+  "shards.refund": "Hepsini geri al",
+  "shards.rank": "Seviye %d / %d",
+  "perk.war_chest.name": "Savaş Sandığı",
+  "perk.war_chest.desc": "+%d başlangıç altını",
+  "perk.quick_casting.name": "Çabuk Büyü",
+  "perk.quick_casting.desc": "Yetenek bekleme süresi -%%%d",
+  "perk.salvage.name": "Hurdacı",
+  "perk.salvage.desc": "Satış iadesi +%%%d",
+  "hud.new_tower": "Yeni kule: %s"
 }

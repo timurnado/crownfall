@@ -1,11 +1,12 @@
 extends Node
 ## Dev tool: fires battle effects at a fixed spot and saves timed frames, so
 ## effects can be judged by eye without playing.
-##   godot --path . res://tools/preview_fx.tscn -- out=/tmp/fx
+##   godot --path . res://tools/preview_fx.tscn -- out=/tmp/fx [level=greenvale_02]
 ## Frames: hits (cannon, frost, venom) at 0.08 / 0.25 / 0.6 s, a meteor in flight,
 ## arrows and bolts in flight, and the boss camera shake offset.
 
 var out := "/tmp/fx"
+var level := "greenvale_01"
 var battle: Battle
 
 
@@ -13,10 +14,13 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			out = a.substr(4)
+		if a.begins_with("level="):
+			level = a.substr(6)
 	DirAccess.make_dir_recursive_absolute(out)
-	battle = Battle.new("greenvale_01")
+	battle = Battle.new(level)
 	add_child(battle)
 	await _frames(6)
+	print("toast: ", battle.hud._toast.text)
 	var r: SimRoute = battle.field.ground_routes[0]
 	var c := r.position_at(r.length * 0.3)
 	battle.cam.distance = 60.0

@@ -3,7 +3,7 @@ extends RefCounted
 ## Versioned JSON save with atomic write and a backup copy, so a crash or a
 ## corrupt file never wipes progress.
 
-const VERSION := 1
+const VERSION := 2
 
 var path: String
 var data: Dictionary = {}
@@ -15,7 +15,7 @@ func _init(save_path := "user://save.json") -> void:
 
 
 static func _defaults() -> Dictionary:
-	return {"version": VERSION, "levels": {}, "settings": {"locale": "", "sfx": 1.0, "music": 0.7, "speed": 1, "quality": ""}, "seen_hints": {}, "seen_enemies": {}}
+	return {"version": VERSION, "levels": {}, "settings": {"locale": "", "sfx": 1.0, "music": 0.7, "speed": 1, "quality": ""}, "seen_hints": {}, "seen_enemies": {}, "perks": {}}
 
 
 func load_file() -> void:
@@ -55,6 +55,57 @@ func stars_for(level_id: String) -> int:
 
 func reset_progress() -> void:
 	data.levels = {}
+	data.perks = {}
+	save_file()
+
+
+# ------------------------------------------------------------- Crown Shards
+# One shard per best star on each level, so replaying for a better result pays
+# out once. Spending is stored as perk ranks; refunding is always free.
+
+func shards_earned() -> int:
+	var n := 0
+	for id in data.levels:
+		n += int(data.levels[id].get("stars", 0))
+	return n
+
+
+func shards_spent(perk_defs: Dictionary) -> int:
+	var n := 0
+	for id in data.perks:
+		if perk_defs.has(id):
+			var steps: Array = perk_defs[id].ranks
+			for i in mini(int(data.perks[id]), steps.size()):
+				n += int(steps[i].cost)
+	return n
+
+
+func shards_free(perk_defs: Dictionary) -> int:
+	return shards_earned() - shards_spent(perk_defs)
+
+
+func perk_rank(id: String) -> int:
+	return int(data.perks.get(id, 0))
+
+
+func can_buy_perk(id: String, perk_defs: Dictionary) -> bool:
+	if not perk_defs.has(id):
+		return false
+	var r := perk_rank(id)
+	var steps: Array = perk_defs[id].ranks
+	return r < steps.size() and shards_free(perk_defs) >= int(steps[r].cost)
+
+
+func buy_perk(id: String, perk_defs: Dictionary) -> bool:
+	if not can_buy_perk(id, perk_defs):
+		return false
+	data.perks[id] = perk_rank(id) + 1
+	save_file()
+	return true
+
+
+func refund_perks() -> void:
+	data.perks = {}
 	save_file()
 
 
@@ -70,7 +121,9 @@ static func _read(p: String) -> Dictionary:
 
 
 static func _migrate(d: Dictionary) -> Dictionary:
-	# Future save versions upgrade step by step here.
+	# Each step upgrades one version; progress (levels, settings) is never dropped.
+	if int(d.get("version", 1)) < 2:
+		d["perks"] = {}  # v2: Crown Shard upgrades; shards themselves derive from stars
 	d.version = VERSION
 	return d
 

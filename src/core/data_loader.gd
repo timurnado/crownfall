@@ -27,6 +27,7 @@ static func load_all() -> Dictionary:
 		"abilities": load_json(DATA_DIR + "abilities.json"),
 		"economy": load_json(DATA_DIR + "economy.json"),
 		"campaign": load_json(DATA_DIR + "campaign.json"),
+		"perks": load_json(DATA_DIR + "perks.json"),
 		"levels": {},
 	}
 	for region in db.campaign.get("regions", []):
@@ -56,6 +57,24 @@ static func validate(db: Dictionary) -> PackedStringArray:
 		for key in ["health", "speed", "armor", "magic_resist", "reward", "leak", "radius"]:
 			if not e.has(key):
 				errs.append("enemy %s: missing %s" % [id, key])
+	# Crown Shard perks stay small: at most 15 % of the leanest level's start gold,
+	# 20 % off cooldowns, +20 % sell refund.
+	var min_gold := INF
+	for id in db.levels:
+		min_gold = minf(min_gold, float(db.levels[id].get("start_gold", INF)))
+	var caps := {"start_gold": min_gold * 0.15, "ability_cooldown": 0.2, "sell_refund": 0.2}
+	for id in db.get("perks", {}):
+		var pk: Dictionary = db.perks[id]
+		if not caps.has(pk.get("stat", "")):
+			errs.append("perk %s: unknown stat" % id)
+			continue
+		var last := 0.0
+		for r in pk.get("ranks", []):
+			if int(r.cost) <= 0 or float(r.value) <= last:
+				errs.append("perk %s: ranks must cost > 0 and grow" % id)
+			last = float(r.value)
+		if last > caps[pk.stat] + 0.0001:
+			errs.append("perk %s: %.2f exceeds the cap %.2f" % [id, last, caps[pk.stat]])
 	for id in db.levels:
 		var lv: Dictionary = db.levels[id]
 		if lv.is_empty():

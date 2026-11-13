@@ -56,6 +56,7 @@ func _rebuild() -> void:
 		"levels": _levels(margins)
 		"settings": _settings(margins)
 		"credits": _credits(margins)
+		"shards": _shards(margins)
 		_: _title(margins)
 
 
@@ -153,21 +154,30 @@ func _title(parent: Control) -> void:
 	version.offset_top = -40
 
 
-func _page_header(parent: VBoxContainer, title_key: String) -> void:
+func _page_header(parent: VBoxContainer, title_key: String, back_to := "title") -> HBoxContainer:
 	var head := UiKit.hbox(16)
 	var back := UiKit.button(tr("menu.back"), Vector2(120, 48))
-	back.pressed.connect(func(): Game.sfx_tap(); _go("title"))
+	back.pressed.connect(func(): Game.sfx_tap(); _go(back_to))
 	head.add_child(back)
 	var t := UiKit.label(tr(title_key).to_upper(), 30, UiKit.GOLD)
 	t.add_theme_font_override("font", _spaced(30, 4))
 	head.add_child(t)
 	parent.add_child(head)
+	return head
 
 
 func _levels(parent: Control) -> void:
 	var v := UiKit.vbox(18)
 	parent.add_child(v)
-	_page_header(v, "menu.campaign")
+	var head := _page_header(v, "menu.campaign")
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	var free := Game.save.shards_free(Game.db.perks)
+	var shards := UiKit.button("%s  ·  %d" % [tr("menu.shards"), free], Vector2(240, 48), free > 0)
+	shards.icon = null
+	shards.pressed.connect(func(): Game.sfx_tap(); _go("shards"))
+	head.add_child(shards)
 	var row := UiKit.hbox(16)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -175,9 +185,9 @@ func _levels(parent: Control) -> void:
 	for region in Game.db.campaign.regions:
 		var locked: bool = region.get("locked", false) or region.levels.is_empty()
 		var card := UiKit.panel(18)
-		card.custom_minimum_size = Vector2(200 if locked else 260, 0)
+		card.custom_minimum_size = Vector2(200 if locked else 330, 0)
 		card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var c := UiKit.vbox(10)
+		var c := UiKit.vbox(6)
 		card.add_child(c)
 		c.add_child(UiKit.label(tr(region.name_key).to_upper(), 22, UiKit.DIM if locked else UiKit.GOLD))
 		c.add_child(_ornament(160 if locked else 220))
@@ -191,29 +201,28 @@ func _levels(parent: Control) -> void:
 			var lv: Dictionary = Game.db.levels[level_id]
 			var stars := Game.save.stars_for(level_id)
 			var open := Game.is_unlocked(level_id)
+			var line := UiKit.hbox(10)
 			var b := _menu_button(tr(lv.name_key), open)
-			b.custom_minimum_size = Vector2(224, 52)
+			b.custom_minimum_size = Vector2(224, 46)
+			b.add_theme_font_size_override("font_size", 18)
 			b.disabled = not open
 			b.pressed.connect(func(): level_chosen.emit(level_id))
-			c.add_child(b)
+			line.add_child(b)
+			c.add_child(line)
 			if not open:
-				var lock := UiKit.hbox(6)
-				lock.add_child(IconRect.new("lock", 18, UiKit.DIM))
-				lock.add_child(UiKit.label(tr("level.locked"), 13, UiKit.DIM))
-				c.add_child(lock)
+				line.add_child(IconRect.new("lock", 18, UiKit.DIM))
 				continue
-			var srow := UiKit.hbox(4)
+			var srow := UiKit.hbox(2)
 			for i in 3:
-				srow.add_child(IconRect.new("star", 26, UiKit.GOLD if i < stars else Color(0.3, 0.3, 0.3)))
-			c.add_child(srow)
+				srow.add_child(IconRect.new("star", 20, UiKit.GOLD if i < stars else Color(0.3, 0.3, 0.3)))
+			line.add_child(srow)
 			var boss := ""
 			for w in lv.waves:
 				if w.get("boss", false):
 					for g in w.groups:
 						if Game.db.enemies[g.enemy].get("boss", false):
 							boss = tr(Game.db.enemies[g.enemy].name_key)
-			c.add_child(UiKit.label(tr("level.waves") % lv.waves.size() + ("   " + tr("level.boss") % boss if boss != "" else ""), 15, UiKit.DIM))
-			c.add_child(UiKit.label(tr("level.best") % stars if stars > 0 else tr("level.unplayed"), 15, UiKit.DIM))
+			c.add_child(UiKit.label(tr("level.waves") % lv.waves.size() + ("   " + tr("level.boss") % boss if boss != "" else ""), 13, UiKit.DIM))
 		row.add_child(card)
 
 
@@ -317,3 +326,70 @@ func _credits(parent: Control) -> void:
 			continue
 		col.add_child(UiKit.label(line, 15 if heading else 20, UiKit.DIM if heading else UiKit.INK))
 		heading = false
+
+
+## Crown Shards: one per best star, spent on three small capped upgrades.
+func _shards(parent: Control) -> void:
+	var v := UiKit.vbox(16)
+	parent.add_child(v)
+	_page_header(v, "menu.shards", "levels")
+	var perks: Dictionary = Game.db.perks
+	var free := Game.save.shards_free(perks)
+	var top := UiKit.hbox(14)
+	top.add_child(IconRect.new("star", 34, UiKit.GOLD))
+	top.add_child(UiKit.label(tr("shards.available") % free, 26, UiKit.GOLD))
+	v.add_child(top)
+	var note := UiKit.label(tr("shards.explain"), 16, UiKit.DIM)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = 640
+	note.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(note)
+	var row := UiKit.hbox(16)
+	v.add_child(UiKit.scroller(row, true))
+	for id in perks:
+		var pk: Dictionary = perks[id]
+		var rank := Game.save.perk_rank(id)
+		var steps: Array = pk.ranks
+		var card := UiKit.panel(18)
+		card.custom_minimum_size = Vector2(290, 0)
+		var c := UiKit.vbox(10)
+		card.add_child(c)
+		c.add_child(UiKit.label(tr(pk.name_key).to_upper(), 20, UiKit.GOLD))
+		c.add_child(_ornament(240))
+		var pips := UiKit.hbox(6)
+		for i in steps.size():
+			pips.add_child(IconRect.new("star", 22, UiKit.GOLD if i < rank else Color(0.3, 0.3, 0.3)))
+		pips.add_child(UiKit.label(tr("shards.rank") % [rank, steps.size()], 15, UiKit.DIM))
+		c.add_child(pips)
+		var now := _perk_text(pk, rank)
+		var next := _perk_text(pk, rank + 1) if rank < steps.size() else ""
+		c.add_child(UiKit.label(now if next.is_empty() else (now + "  →  " + next if rank > 0 else next), 17))
+		var b: Button
+		if rank >= steps.size():
+			b = UiKit.button(tr("shards.max"), Vector2(250, 48))
+			b.disabled = true
+		else:
+			b = UiKit.button(tr("shards.buy") % int(steps[rank].cost), Vector2(250, 48), Game.save.can_buy_perk(id, perks))
+			b.disabled = not Game.save.can_buy_perk(id, perks)
+			b.pressed.connect(func():
+				Game.sfx_tap()
+				Game.save.buy_perk(id, perks)
+				_rebuild())
+		c.add_child(b)
+		row.add_child(card)
+	var refund := UiKit.button(tr("shards.refund"), Vector2(220, 48))
+	refund.disabled = Game.save.data.perks.is_empty()
+	refund.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	refund.pressed.connect(func():
+		Game.sfx_tap()
+		Game.save.refund_perks()
+		_rebuild())
+	v.add_child(refund)
+
+
+static func _perk_text(pk: Dictionary, rank: int) -> String:
+	if rank <= 0:
+		return "—"
+	var v := float(pk.ranks[rank - 1].value)
+	return TranslationServer.translate(pk.desc_key) % (int(round(v * 100.0)) if v < 1.0 else int(v))
+

@@ -1,0 +1,6 @@
+{
+  "_doc": "Crown Shard upgrades. One shard per best star on each level. ranks[n].cost buys rank n+1; ranks[n].value is the total effect at that rank. Kept small on purpose (validated caps in DataLoader): they ease a run, they never replace skill.",
+  "war_chest":     {"name_key": "perk.war_chest.name",     "desc_key": "perk.war_chest.desc",     "stat": "start_gold",       "ranks": [{"cost": 1, "value": 10}, {"cost": 2, "value": 25}, {"cost": 3, "value": 40}]},
+  "quick_casting": {"name_key": "perk.quick_casting.name", "desc_key": "perk.quick_casting.desc", "stat": "ability_cooldown", "ranks": [{"cost": 1, "value": 0.05}, {"cost": 2, "value": 0.1}, {"cost": 3, "value": 0.15}]},
+  "salvage":       {"name_key": "perk.salvage.name",       "desc_key": "perk.salvage.desc",       "stat": "sell_refund",      "ranks": [{"cost": 1, "value": 0.05}, {"cost": 2, "value": 0.1}, {"cost": 3, "value": 0.15}]}
+}

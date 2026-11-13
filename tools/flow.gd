@@ -38,6 +38,19 @@ func _ready() -> void:
 	await _click(_find_button(main, tr("menu.play")))
 	await _frames(3)
 	await _shot("levels")
+	_expect(_find_button(main, tr("level.greenvale_06.name")) != null, "level select lists all six Greenvale levels")
+	var shards_btn: Button = null
+	for n in main.find_children("*", "Button", true, false):
+		if n.text.begins_with(tr("menu.shards")) and n.is_visible_in_tree():
+			shards_btn = n
+	_expect(shards_btn != null, "campaign page has a Crown Shards button")
+	if shards_btn:
+		await _click(shards_btn)
+		await _frames(3)
+		_expect(_find_button(main, tr("shards.refund")) != null, "Crown Shards page opens")
+		await _shot("shards")
+		await _click(_find_button(main, tr("menu.back")))
+		await _frames(3)
 	var level_btn := _find_button(main, tr("level.greenvale_01.name"))
 	_expect(level_btn != null, "level select lists Riverwatch Crossing")
 	await _click(level_btn)

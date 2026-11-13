@@ -33,6 +33,7 @@ func _init(level := "greenvale_01") -> void:
 func _ready() -> void:
 	var level: Dictionary = Game.db.levels[level_id]
 	sim = DataLoader.new_sim(Game.db, level_id, randi())
+	sim.apply_perks(Game.db.get("perks", {}), Game.save.data.get("perks", {}))
 	field = TerrainField.new(level)
 	add_child(WorldBuilder.new().build(level, field))
 	view = BattleView.new()
@@ -82,6 +83,7 @@ func _ready() -> void:
 	add_child(intro)
 	speed = int(Game.save.data.settings.get("speed", 1))
 	Game.music.play("battle")
+	_announce_new_tower()
 
 
 func _process(delta: float) -> void:
@@ -305,3 +307,16 @@ func _on_tap(screen_pos: Vector2) -> void:
 		select_slot(best_slot)
 	else:
 		deselect()
+
+
+## The first time a level offers a tower the previous level did not, say so.
+func _announce_new_tower() -> void:
+	var order := Game.level_order()
+	var i := order.find(level_id)
+	if i <= 0:
+		return
+	var before: Array = Game.db.levels[order[i - 1]].towers
+	for id in sim.level.towers:
+		if id not in before:
+			hud.toast(tr("hud.new_tower") % tr(Game.db.towers[id].name_key), UiKit.GOLD)
+

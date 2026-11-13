@@ -46,6 +46,8 @@ var barrier_points := 0
 var barrier_time := 0.0
 var events: Array[Dictionary] = []
 var stats := {"kills": 0, "leaks": 0, "gold_earned": 0, "towers_built": 0}
+var cooldown_scale := 1.0   # Crown Shard perk: shorter ability cooldowns
+var refund_bonus := 0.0     # Crown Shard perk: better sell refund
 
 var _rng := RandomNumberGenerator.new()
 var _next_uid := 1
@@ -73,6 +75,21 @@ func _init(level_def: Dictionary, towers_def: Dictionary, enemies_def: Dictionar
 		slots.append(Vector2(s[0], s[1]))
 	for id in level.get("abilities", []):
 		ability_cooldowns[id] = 0.0
+
+
+## Crown Shard upgrades (data/perks.json) bought in the meta game: id -> rank.
+## Call once, before the first wave.
+func apply_perks(perk_defs: Dictionary, ranks: Dictionary) -> void:
+	for id in ranks:
+		var r := int(ranks[id])
+		if not perk_defs.has(id) or r <= 0:
+			continue
+		var steps: Array = perk_defs[id].ranks
+		var v := float(steps[mini(r, steps.size()) - 1].value)
+		match perk_defs[id].stat:
+			"start_gold": gold += int(v)
+			"ability_cooldown": cooldown_scale = 1.0 - v
+			"sell_refund": refund_bonus = v
 
 
 # ---------------------------------------------------------------- commands
@@ -148,7 +165,7 @@ func upgrade_tower(slot: int) -> bool:
 func sell_value(slot: int) -> int:
 	if not towers.has(slot):
 		return 0
-	return int(floor(towers[slot].invested * float(economy.sell_refund)))
+	return int(floor(towers[slot].invested * (float(economy.sell_refund) + refund_bonus)))
 
 
 func sell_tower(slot: int) -> bool:
@@ -175,7 +192,7 @@ func cast_ability(id: String, at: Vector2) -> bool:
 	if not can_cast(id):
 		return false
 	var a: Dictionary = ability_defs[id]
-	ability_cooldowns[id] = float(a.cooldown)
+	ability_cooldowns[id] = float(a.cooldown) * cooldown_scale
 	match id:
 		"meteor":
 			_pending_strikes.append({"t": float(a.delay), "pos": at, "def": a})

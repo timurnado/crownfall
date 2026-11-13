@@ -163,3 +163,27 @@ func test_determinism() -> void:
 	eq(a.gold, b.gold, "gold")
 	eq(a.lives, b.lives, "lives")
 	eq(a.stats.kills, b.stats.kills, "kills")
+
+
+func test_crown_shard_perks_apply_and_stay_small() -> void:
+	var perks: Dictionary = db().perks
+	var maxed := {}
+	for id in perks:
+		maxed[id] = perks[id].ranks.size()
+	var base := DataLoader.new_sim(db(), "greenvale_01")
+	var sim := DataLoader.new_sim(db(), "greenvale_01")
+	sim.apply_perks(perks, maxed)
+	check(sim.gold > base.gold, "war chest adds start gold")
+	check(sim.gold <= base.gold * 1.15, "start gold bonus capped at 15 %%: %d vs %d" % [sim.gold, base.gold])
+	sim.start_wave()
+	sim.cast_ability("meteor", Vector2.ZERO)
+	var cd: float = sim.ability_cooldowns.meteor
+	check(cd < float(db().abilities.meteor.cooldown) and cd >= float(db().abilities.meteor.cooldown) * 0.8, "cooldown shorter, by 20 %% at most: %.1f" % cd)
+	sim.gold += 500
+	sim.build_tower(0, "archer")
+	check(sim.sell_value(0) > base.economy.sell_refund * 70, "salvage raises the refund")
+	# Perks never win a level on their own: no towers still loses everywhere.
+	for id in db().levels:
+		var s := DataLoader.new_sim(db(), id)
+		s.apply_perks(perks, maxed)
+		eq(BalanceBot.play(s, [], true).state, SimWorld.STATE_DEFEAT, "%s: maxed perks alone must lose" % id)

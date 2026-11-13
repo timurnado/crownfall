@@ -36,7 +36,7 @@ func test_locale_keys_complete() -> void:
 	var tr := DataLoader.load_json("res://data/locale/tr.json")
 	for k in en:
 		check(tr.has(k), "tr missing key %s" % k)
-	for coll in [db().towers, db().enemies, db().abilities]:
+	for coll in [db().towers, db().enemies, db().abilities, db().perks]:
 		for id in coll:
 			check(en.has(coll[id].name_key), "en missing %s" % coll[id].name_key)
 
