@@ -49,15 +49,24 @@ func _ready() -> void:
 	sim.gold = 5000
 	sim.build_tower(slots[0], "archer")
 	sim.build_tower(slots[1], "ballista")
-	sim.build_tower(slots[2], "archer")
-	for k in 8:
-		sim.spawn_enemy("orc_guard", r.id, r.length * 0.3 - 8.0 + k * 2.5)
+	sim.build_tower(slots[2], "cannon")
+	sim.build_tower(slots[3], "frost")
+	var mix := ["warlord", "orc_guard", "stone_troll", "orc_guard", "dark_shaman", "goblin_runner", "cursed_beast",
+		"orc_guard", "goblin_archer", "goblin_runner", "siege_brute", "goblin_runner"]
+	for k in mix.size():
+		var e := sim.spawn_enemy(mix[k], r.id, r.length * 0.3 - 26.0 + k * 3.2)
+		e.max_health *= 20.0  # stay alive for the pictures
+		e.health = e.max_health
+	for k in 4:
+		sim.spawn_enemy("harpy", "air", sim.routes["air"].length * (0.25 + k * 0.03))
 	battle.start_wave()
 	for i in 40:
 		await get_tree().process_frame
 		if battle.view._projectiles.size() >= 3:
 			break
 	await _shot("arrows")
+	await get_tree().create_timer(1.6).timeout
+	await _shot("battle")
 	# Boss arrival shake.
 	battle.cam.shake(0.9, 0.7)
 	await _frames(3)
