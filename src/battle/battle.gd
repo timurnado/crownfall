@@ -139,12 +139,12 @@ func _on_event(ev: Dictionary) -> void:
 		"victory":
 			_ended = true
 			Game.save.record_result(level_id, ev.stars)
-			hud.show_result(true, ev.stars)
+			hud.show_result(true, ev.stars, sim)
 			Game.music.stop()
 			sfx.play("victory")
 		"defeat":
 			_ended = true
-			hud.show_result(false, 0)
+			hud.show_result(false, 0, sim)
 			Game.music.stop()
 			sfx.play("defeat")
 

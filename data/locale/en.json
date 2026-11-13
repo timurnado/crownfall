@@ -50,5 +50,19 @@
   "hint.air": "Harpies fly straight to the gate. Archer, ballista, frost and arcane towers can hit them.",
   "hint.ability": "Abilities: tap one, then tap the battlefield. They recharge over time.",
   "hint.boss": "The Warlord is coming. Save your abilities for him.",
-  "hint.got_it": "Got it"
+  "hint.got_it": "Got it",
+  "tower.archer.short": "Archer",
+  "tower.ballista.short": "Ballista",
+  "tower.cannon.short": "Cannon",
+  "tower.frost.short": "Frost",
+  "tower.arcane.short": "Arcane",
+  "tower.venom.short": "Venom",
+  "hud.build_help": "Tap a tower for details, tap it again to build.",
+  "hud.confirm_leave": "Tap again to leave",
+  "hud.confirm_restart": "Tap again to restart",
+  "result.kills": "Enemies defeated",
+  "result.lives": "Lives kept",
+  "result.time": "Time",
+  "result.wave": "Reached wave",
+  "result.gold": "Gold earned"
 }

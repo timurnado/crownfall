@@ -50,5 +50,19 @@
   "hint.air": "Harpiler doğrudan kapıya uçar. Okçu, balista, buz ve büyü kuleleri onları vurabilir.",
   "hint.ability": "Yetenekler: birine dokun, sonra savaş alanına dokun. Zamanla yeniden dolarlar.",
   "hint.boss": "Savaş Lordu geliyor. Yeteneklerini ona sakla.",
-  "hint.got_it": "Anladım"
+  "hint.got_it": "Anladım",
+  "tower.archer.short": "Okçu",
+  "tower.ballista.short": "Balista",
+  "tower.cannon.short": "Top",
+  "tower.frost.short": "Buz",
+  "tower.arcane.short": "Büyü",
+  "tower.venom.short": "Zehir",
+  "hud.build_help": "Ayrıntı için bir kuleye dokun, kurmak için tekrar dokun.",
+  "hud.confirm_leave": "Çıkmak için tekrar dokun",
+  "hud.confirm_restart": "Yeniden başlatmak için tekrar dokun",
+  "result.kills": "Yenilen düşman",
+  "result.lives": "Kalan can",
+  "result.time": "Süre",
+  "result.wave": "Ulaşılan dalga",
+  "result.gold": "Kazanılan altın"
 }

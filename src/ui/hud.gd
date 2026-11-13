@@ -300,12 +300,12 @@ func _panel_header(title: String, subtitle := "") -> void:
 func show_build_menu(sim: SimWorld) -> void:
 	_open_panel()
 	_pending_build = ""
-	var info := UiKit.label(" ", 15, UiKit.DIM)
+	var info := UiKit.label(tr("hud.build_help"), 15, UiKit.DIM)
 	info.custom_minimum_size.x = 420
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var row := UiKit.hbox(8)
+	var row := UiKit.hbox(6)
 	for id in sim.level.towers:
-		var b := UiKit.icon_button(id, 58, str(sim.build_cost(id)))
+		var b := _build_button(id, sim.build_cost(id))
 		b.pressed.connect(func():
 			if _pending_build == id:
 				build_confirmed.emit(id)
@@ -320,10 +320,32 @@ func show_build_menu(sim: SimWorld) -> void:
 		row.add_child(b)
 		_build_btns[id] = b
 	var x := UiKit.icon_button("close", 58)
+	x.custom_minimum_size = Vector2(58, 84)
 	x.pressed.connect(func(): panel_closed.emit())
 	row.add_child(x)
 	_context_body.add_child(info)
 	_context_body.add_child(row)
+
+
+## Tower choice: icon, short name and price.
+func _build_button(id: String, cost: int) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(68, 84)
+	UiKit.style_button(b)
+	var v := UiKit.vbox(0)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ic := IconRect.new(id, 30)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ic)
+	for t in [[tr("tower.%s.short" % id), 13, UiKit.INK], [str(cost), 14, UiKit.GOLD]]:
+		var l := UiKit.label(t[0], t[1], t[2])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(l)
+	b.add_child(v)
+	return b
 
 
 func show_tower(sim: SimWorld, slot: int) -> void:
@@ -386,32 +408,68 @@ func _overlay_card(title: String, title_color: Color) -> VBoxContainer:
 	return v
 
 
-func _overlay_button(v: VBoxContainer, text: String, sig: Signal, accent := false) -> void:
+func _overlay_button(v: VBoxContainer, text: String, sig: Signal, accent := false, confirm_text := "") -> void:
 	var b := UiKit.button(text, Vector2(260, 56), accent)
-	b.pressed.connect(func(): sig.emit())
+	b.pressed.connect(func():
+		# Destructive choices need a second tap.
+		if confirm_text != "" and b.text != confirm_text:
+			b.text = confirm_text
+			for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+				b.add_theme_color_override(c, UiKit.RED)
+			return
+		sig.emit())
 	v.add_child(b)
 
 
 func show_pause() -> void:
 	var v := _overlay_card(tr("hud.paused"), UiKit.INK)
 	_overlay_button(v, tr("hud.resume"), resume_pressed, true)
-	_overlay_button(v, tr("hud.restart"), restart_pressed)
-	_overlay_button(v, tr("hud.quit"), quit_pressed)
+	_overlay_button(v, tr("hud.restart"), restart_pressed, false, tr("hud.confirm_restart"))
+	_overlay_button(v, tr("hud.quit"), quit_pressed, false, tr("hud.confirm_leave"))
 
 
 func hide_overlay() -> void:
 	_overlay.visible = false
 
 
-func show_result(victory: bool, stars: int) -> void:
+func show_result(victory: bool, stars: int, sim: SimWorld = null) -> void:
 	close_panel()
+	hide_hint()
 	var v := _overlay_card(tr("hud.victory") if victory else tr("hud.defeat"), UiKit.GOLD if victory else UiKit.RED)
 	if victory:
 		var row := UiKit.hbox(10)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		for i in 3:
-			row.add_child(IconRect.new("star", 54, UiKit.GOLD if i < stars else Color(0.3, 0.3, 0.3)))
+			var star := IconRect.new("star", 54, UiKit.GOLD if i < stars else Color(0.3, 0.3, 0.3))
+			row.add_child(star)
+			if i < stars:
+				star.pivot_offset = Vector2(27, 27)
+				star.scale = Vector2.ZERO
+				var tw := create_tween()
+				tw.tween_interval(0.25 + i * 0.25)
+				tw.tween_property(star, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		v.add_child(row)
+	if sim:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 30)
+		grid.add_theme_constant_override("v_separation", 4)
+		var secs := int(sim.time)
+		var rows := [[tr("result.kills"), str(sim.stats.kills)], [tr("result.gold"), str(sim.stats.gold_earned)],
+			[tr("result.time"), "%d:%02d" % [secs / 60, secs % 60]]]
+		if victory:
+			rows.insert(0, [tr("result.lives"), "%d / %d" % [sim.lives, sim.max_lives]])
+		else:
+			rows.insert(0, [tr("result.wave"), "%d / %d" % [sim.wave_index + 1, sim.wave_count()]])
+		for r in rows:
+			grid.add_child(UiKit.label(r[0], 17, UiKit.DIM))
+			var val := UiKit.label(r[1], 17, UiKit.INK)
+			val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			grid.add_child(val)
+		var cc := CenterContainer.new()
+		cc.add_child(grid)
+		v.add_child(cc)
+	if victory:
 		_overlay_button(v, tr("hud.continue"), quit_pressed, true)
 		_overlay_button(v, tr("hud.retry"), restart_pressed)
 	else:

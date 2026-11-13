@@ -27,6 +27,7 @@ var _fx_count := 0
 var _overlay_slow := MeshKit.plain(Color(0.45, 0.75, 1.0, 0.45), 0.4)
 var _overlay_poison := MeshKit.plain(Color(0.4, 0.9, 0.2, 0.35), 0.6)
 var _overlay_frozen := MeshKit.plain(Color(0.8, 0.95, 1.0, 0.75), 0.15)
+var _overlay_hit := MeshKit.plain(Color(1.0, 0.92, 0.85, 0.55), 0.3, 0.0, 1.2)
 
 
 func setup(sim_world: SimWorld, terrain_field: TerrainField) -> void:
@@ -232,7 +233,15 @@ func _sync_enemies(delta: float) -> void:
 		elif moving:
 			mesh.position.y = absf(sin(t * stride + e.uid)) * 0.12 * n.h
 			mesh.rotation.z = sin(t * stride + e.uid) * 0.06
-		mesh.material_overlay = _overlay_frozen if e.freeze_time > 0.0 else (_overlay_slow if e.slow_time > 0.0 else (_overlay_poison if e.poison_time > 0.0 else null))
+		var hp := e.health + e.shield
+		if hp < float(n.get("hp", hp)) - 0.5:
+			n.flash = 0.09
+		n.hp = hp
+		n.flash = maxf(0.0, float(n.get("flash", 0.0)) - delta)
+		if n.flash > 0.0:
+			mesh.material_overlay = _overlay_hit
+		else:
+			mesh.material_overlay = _overlay_frozen if e.freeze_time > 0.0 else (_overlay_slow if e.slow_time > 0.0 else (_overlay_poison if e.poison_time > 0.0 else null))
 		var bar: MeshInstance3D = n.bar
 		var hurt: bool = e.health < e.max_health or e.shield < e.max_shield or e.def.get("boss", false)
 		bar.visible = hurt
@@ -337,9 +346,20 @@ func _remove_enemy(uid: int, killed: bool) -> void:
 	var root: Node3D = n.root
 	n.bar.visible = false
 	if killed:
-		puff(root.position + Vector3(0, n.h * 0.5, 0), Color(0.35, 0.3, 0.26), 10, 3.0, 0.35 * n.h * 0.6)
+		# Topple backwards (flyers drop to the ground first), lie still, sink away.
+		var mesh: MeshInstance3D = n.mesh
+		mesh.material_overlay = _overlay_hit
+		var ground_y := field.walk_height(root.position.x, root.position.z)
 		var tw := create_tween()
-		tw.tween_property(root, "scale", Vector3(1.1, 0.05, 1.1), 0.28).set_ease(Tween.EASE_IN)
+		if root.position.y > ground_y + 1.0:
+			tw.tween_property(root, "position:y", ground_y, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func():
+			mesh.material_overlay = null
+			puff(root.position + Vector3(0, 0.4, 0), Color(0.42, 0.37, 0.3), 10, 2.5, 0.25 * n.h))
+		tw.tween_property(mesh, "rotation:x", -PI * 0.47, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(mesh, "position:y", 0.0, 0.32)
+		tw.tween_interval(0.6)
+		tw.tween_property(root, "position:y", ground_y - n.h * 0.9, 0.8).set_ease(Tween.EASE_IN)
 		tw.tween_callback(root.queue_free)
 	else:
 		root.queue_free()
