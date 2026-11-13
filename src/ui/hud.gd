@@ -18,6 +18,7 @@ signal resume_pressed
 signal restart_pressed
 signal quit_pressed
 signal panel_closed
+signal hint_dismissed
 
 var _lives: Label
 var _gold: Label
@@ -35,6 +36,8 @@ var _build_btns: Dictionary = {}
 var _pending_build := ""
 var _upgrade_btn: Button
 var _toast_tween: Tween
+var _tip: PanelContainer
+var _tip_label: Label
 
 
 func _ready() -> void:
@@ -107,7 +110,7 @@ func _ready() -> void:
 	root.add_child(_toast)
 	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_toast.offset_top = 70
+	_toast.offset_top = 150
 	_hint = UiKit.panel(8)
 	var hint_row := UiKit.hbox(12)
 	var hint_label := UiKit.label(tr("hud.pick_target"), 18)
@@ -120,6 +123,25 @@ func _ready() -> void:
 	root.add_child(_hint)
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+
+	# tutorial tip: top-centre, compact, never covers the bottom controls
+	_tip = PanelContainer.new()
+	_tip.add_theme_stylebox_override("panel", UiKit.box(Color(0.08, 0.07, 0.04, 0.9), 12, Color(1, 0.82, 0.4, 0.7), 12))
+	var tip_row := UiKit.hbox(14)
+	_tip_label = UiKit.label("", 18)
+	_tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_label.custom_minimum_size.x = 420
+	_tip_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tip_row.add_child(_tip_label)
+	var ok := UiKit.button(tr("hint.got_it"), Vector2(110, 44))
+	ok.pressed.connect(func(): hint_dismissed.emit())
+	tip_row.add_child(ok)
+	_tip.add_child(tip_row)
+	_tip.visible = false
+	root.add_child(_tip)
+	_tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_tip.offset_top = 64
 
 	# full-screen overlay (pause / result)
 	_overlay = ColorRect.new()
@@ -210,10 +232,23 @@ func toast(text: String, color := UiKit.GOLD) -> void:
 	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.6)
 
 
+func show_hint(text: String) -> void:
+	_tip_label.text = text
+	_tip.visible = true
+	_tip.reset_size()
+	_tip.modulate.a = 0.0
+	create_tween().tween_property(_tip, "modulate:a", 1.0, 0.3)
+
+
+func hide_hint() -> void:
+	_tip.visible = false
+
+
 func set_targeting(active: bool) -> void:
 	_hint.visible = active
 	if active:
 		close_panel()
+		_tip.visible = false
 
 
 # ---------------------------------------------------------------- context panel

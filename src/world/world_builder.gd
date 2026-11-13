@@ -231,7 +231,7 @@ func _vegetation(root: Node3D) -> void:
 		var density := field.forest_mask(p)
 		if rng.randf() > lerpf(0.05, 1.0, density) * (1.0 if inside else 0.75):
 			continue
-		if not _clear_of_gameplay(p, 5.5, 7.0, 7.5, 23.0):
+		if not _clear_of_gameplay(p, 5.5, 7.0, 10.0, 23.0):
 			continue
 		var h := field.height(p.x, p.y)
 		if h < 0.4 or h > 26.0 or field.normal(p.x, p.y).y < 0.86:

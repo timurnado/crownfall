@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _click(_find_button(main, tr("menu.back")))
 	await _frames(2)
 	_expect(Game.music.current == "menu", "menu music playing")
+	Game.save.data.seen_hints = {}
 	await _click(_find_button(main, tr("menu.play")))
 	await _frames(3)
 	await _shot("levels")
@@ -45,6 +46,18 @@ func _ready() -> void:
 	_expect(Game.music.current == "battle", "battle music playing")
 	if battle:
 		battle.input.tap_max_ms = 600000
+		await _frames(4)
+		_expect(battle.hud._tip.visible and battle.hud._tip_label.text == tr("hint.slot"), "first hint: tap a plot")
+		await _shot("hint_slot")
+		battle.select_slot(11)
+		await _frames(3)
+		_expect(battle.hud._tip_label.text == tr("hint.build"), "second hint: pick and build")
+		await _shot("hint_build")
+		battle.build_selected("archer")
+		battle.deselect()
+		await _frames(3)
+		_expect(battle.hud._tip_label.text == tr("hint.start"), "third hint: start the wave")
+		await _shot("hint_start")
 		for step in [[10, "archer"], [8, "cannon"], [9, "frost"], [7, "arcane"], [11, "ballista"], [6, "venom"]]:
 			battle.select_slot(step[0])
 			battle.build_selected(step[1])

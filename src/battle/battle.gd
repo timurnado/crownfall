@@ -69,6 +69,10 @@ func _ready() -> void:
 	hud.speed_pressed.connect(toggle_speed)
 	hud.restart_pressed.connect(func(): get_parent().call_deferred("start_battle", level_id))
 	hud.quit_pressed.connect(func(): finished.emit())
+	var tutorial := Tutorial.new(self)
+	tutorial.name = "Tutorial"
+	add_child(tutorial)
+	hud.hint_dismissed.connect(tutorial.dismiss)
 	speed = int(Game.save.data.settings.get("speed", 1))
 	Game.music.play("battle")
 
