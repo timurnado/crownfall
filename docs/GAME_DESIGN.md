@@ -27,9 +27,9 @@ Rules that keep it simple: towers only on build slots (routes can never be block
 | Tower | Role | Hits air | Counter to | Weak against |
 |---|---|---|---|---|
 | Archer | cheap, fast single target | yes | Goblin Runner, Harpy | Siege Brute, shields |
-| Ballista | slow heavy bolt, 60–80 % armor pierce | yes | Siege Brute, Stone Troll, Warlord | swarms |
+| Ballista | slow heavy bolt, 60–80 % armor pierce, shorter reach | yes | Siege Brute, Stone Troll, Warlord | swarms |
 | Cannon | splash | no | grouped ground units | Harpy, single big targets |
-| Frost | area slow 30–50 % | yes | everything fast; multiplies other towers | Cursed Beast (immune), low damage |
+| Frost | area slow 35–55 % | yes | everything fast; multiplies other towers | Cursed Beast (immune), low damage |
 | Arcane | magic hitscan beam | yes | Orc Guard shields, armored units | Cursed Beast, Dark Shaman |
 | Venom | poison cloud | no | Stone Troll (regen), high-HP ground | Harpy, fast runners |
 
@@ -67,13 +67,21 @@ Start gold per level (300 on Greenvale 1), kill rewards, wave-clear bonus 20 + 4
 Level design helper: build slots are picked where they cover the most road within tower range (see `tools/balance_report.gd` and `BalanceBot.auto_plan`).
 
 Greenvale 2 "Millbrook Ford": one long winding road crossing an east-west river, 16 slots, 12 waves. Greenvale 3 "Thornwood Pass": roads from west (over the river) and east merge before a castle in the north, 18 slots, 14 waves.
+Greenvale 4 "Hollowmere Bend": one long serpentine road that crosses a river just before the castle, 18 slots, 14 waves; introduces the Arcane tower against shielded orcs and shamans.
+Greenvale 5 "Briarwatch Fork": west and east roads (the east one over a bridge) merge into a long run to the castle, 18 slots, 15 waves; introduces the Venom tower.
+Greenvale 6 "Crownfield Gate": north, west and east roads merge into one bridge before the castle, 18 slots, 16 waves; every tower, the hardest Greenvale level (needs abilities).
+Slots for 4–6 come from `tools/design_slots.py` (best road coverage, clear of road, river and castle).
+
+Tower unlocks (each level's `towers` list, tested): Greenvale 1 Archer + Cannon, 2 + Frost, 3 + Ballista (and the first armoured Siege Brutes), 4 + Arcane, 5 + Venom, 6 all. Enemy rosters follow: Siege Brutes do not appear before the Ballista.
+
+Balance rule (tested on every level by `test_mixed_defence_beats_every_single_type`, reported by `tools/balance_report.gd`): the best of three mixed plans must score higher than filling the same slots with any single tower type. Score = lives left with abilities + lives left without (a loss counts the fraction of waves survived).
 
 Greenvale 1 "Riverwatch Crossing": two ground entrances (west road over the bridge, north road) that merge before the castle, one air route. 18 build slots, 10 waves, Warlord finale.
 
 ## Progression and retention (Phase 3–4)
 
 - World map with four regions (Greenvale, Ashen Lands, Frostpeak, Cursed Realm), ~30 levels, stars gate regions.
-- Tower unlocks through the campaign (start with Archer, Cannon; one new tower every 2–3 levels).
+- Tower unlocks through the campaign: Archer and Cannon first, then one new tower per level through Greenvale (see Waves).
 - One permanent currency (Crown Shards, from stars and challenges) for a small upgrade tree (+start gold, cooldowns). Capped so it never replaces skill.
 - Daily challenge (one seeded modifier), weekly defense (endless on one map with a leaderboard later), achievements, cosmetic tower skins.
 - No energy, no wait timers, no notification spam.

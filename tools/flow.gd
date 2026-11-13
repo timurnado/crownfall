@@ -61,7 +61,8 @@ func _ready() -> void:
 		await _frames(3)
 		_expect(battle.hud._tip_label.text == tr("hint.build"), "second hint: pick and build")
 		await _shot("hint_build")
-		_expect(battle.hud._build_btns.has("venom"), "build menu lists all towers with names")
+		_expect(battle.hud._build_btns.has("archer") and battle.hud._build_btns.has("cannon") and not battle.hud._build_btns.has("venom"),
+			"build menu lists only the towers unlocked on this level")
 		battle.build_selected("archer")
 		battle.deselect()
 		await _frames(3)

@@ -13,8 +13,13 @@ static func play(sim: SimWorld, plan: Array, use_abilities := false, max_seconds
 	var t := 0.0
 	while (sim.state == SimWorld.STATE_BUILD or sim.state == SimWorld.STATE_WAVE) and t < max_seconds:
 		# spend
-		while next < plan.size() and sim.build_tower(int(plan[next][0]), plan[next][1]):
-			next += 1
+		while next < plan.size():
+			if plan[next][1] not in sim.level.towers:
+				next += 1  # not unlocked on this level: skip the step
+			elif sim.build_tower(int(plan[next][0]), plan[next][1]):
+				next += 1
+			else:
+				break
 		if next >= plan.size():
 			var best := -1
 			var best_cost := 1 << 30
@@ -57,11 +62,38 @@ const PLAN_ARCHERS_ONLY := [
 
 
 ## A generic plan for any level: the build slots that cover the most road
-## within tower range, filled with a fixed mix of tower types.
+## within tower range, filled with a fixed mix of the level's unlocked tower types.
 const AUTO_MIX := ["archer", "cannon", "archer", "ballista", "frost", "arcane", "venom", "archer", "ballista",
 	"cannon", "arcane", "venom", "archer", "frost", "ballista", "cannon", "arcane", "archer"]
 
-static func auto_plan(sim: SimWorld, reach := 11.0) -> Array:
+## Other sensible mixes a player might settle on: heavy hitters against armour
+## and shields, or area damage and slows against swarms.
+const MIX_ARMOR := ["archer", "ballista", "arcane", "cannon", "ballista", "venom", "frost", "arcane", "ballista",
+	"archer", "venom", "arcane", "ballista", "cannon", "frost", "archer", "arcane", "ballista"]
+const MIX_SWARM := ["archer", "cannon", "frost", "cannon", "archer", "venom", "arcane", "cannon", "ballista",
+	"archer", "frost", "cannon", "venom", "archer", "arcane", "cannon", "ballista", "frost"]
+
+
+## One number per strategy for comparisons: lives left with abilities plus lives
+## left without; a loss counts the fraction of waves survived instead.
+static func score(db: Dictionary, level_id: String, plan_for: Callable) -> float:
+	var total := 0.0
+	for abilities in [true, false]:
+		var sim := DataLoader.new_sim(db, level_id)
+		var r := play(sim, plan_for.call(sim), abilities)
+		total += float(r.lives) if r.state == SimWorld.STATE_VICTORY else float(r.wave - 1) / sim.wave_count()
+	return total
+
+
+## The best-covering slots with one tower type everywhere.
+static func mono_plan(sim: SimWorld, tower_id: String) -> Array:
+	var plan := []
+	for step in auto_plan(sim):
+		plan.append([step[0], tower_id])
+	return plan
+
+
+static func auto_plan(sim: SimWorld, reach := 11.0, mix_order: Array = AUTO_MIX) -> Array:
 	var pts: Array[Vector2] = []
 	for id in sim.routes:
 		var r: SimRoute = sim.routes[id]
@@ -79,7 +111,8 @@ static func auto_plan(sim: SimWorld, reach := 11.0) -> Array:
 				n += 1
 		scored.append([n, i])
 	scored.sort_custom(func(a, b): return a[0] > b[0])
+	var mix := mix_order.filter(func(id): return id in sim.level.towers)
 	var plan := []
 	for k in scored.size():
-		plan.append([scored[k][1], AUTO_MIX[k % AUTO_MIX.size()]])
+		plan.append([scored[k][1], mix[k % mix.size()]])
 	return plan

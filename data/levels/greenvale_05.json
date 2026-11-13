@@ -1,0 +1,29 @@
+{
+  "id": "greenvale_05",
+  "name_key": "level.greenvale_05.name",
+  "region": "greenvale",
+  "start_gold": 380,
+  "lives": 20,
+  "towers": ["archer", "ballista", "cannon", "frost", "arcane", "venom"],
+  "abilities": ["meteor", "frost_nova", "barrier"],
+  "routes": {"west": {"points": [[-66, 30], [-46, 26], [-36, 10], [-20, 14], [-8, 2], [-4, -14], [-14, -28], [-6, -42]]}, "east": {"points": [[66, 34], [48, 30], [40, 14], [24, 4], [10, 8], [-8, 2], [-4, -14], [-14, -28], [-6, -42]]}, "air": {"points": [[66, 34], [20, -10], [-6, -42]], "air": true}},
+  "build_slots": [[-5.8, -30.3], [-0.7, -2.5], [-11.3, -10.7], [-13.6, -2.5], [-13.9, -17.5], [-2.9, -22.7], [-6.2, 8.1], [0.6, -9.7], [-17.6, -25.8], [-17.3, -33.0], [-34.2, 19.0], [-22.1, 6.2], [52.9, 23.7], [-52.5, 20.8], [22.6, 11.4], [12.8, 0.7], [38.6, 24.7], [-46.5, 15.5]],
+  "world": {"size": 132, "seed": 55, "biome": "greenvale", "river": [[30, -150], [32, -66], [26, -30], [34, 0], [28, 30], [32, 66], [30, 150]], "bridges": [{"route": "east"}], "objective": {"pos": [-4, -52]}, "camera": {"focus": [-6, -4], "bounds": [-54, -48, 54, 30]}},
+  "waves": [
+    {"groups": [{"enemy": "goblin_runner", "count": 10, "interval": 0.9, "route": "west"}, {"enemy": "goblin_runner", "count": 10, "interval": 0.9, "route": "east", "delay": 4}]},
+    {"groups": [{"enemy": "orc_guard", "count": 6, "interval": 1.8, "route": "east"}, {"enemy": "goblin_runner", "count": 13, "interval": 0.8, "route": "west", "delay": 3}]},
+    {"groups": [{"enemy": "harpy", "count": 8, "interval": 1.5, "route": "air"}, {"enemy": "goblin_runner", "count": 13, "interval": 0.7, "route": "west"}, {"enemy": "goblin_runner", "count": 10, "interval": 0.7, "route": "east", "delay": 6}]},
+    {"groups": [{"enemy": "stone_troll", "count": 3, "interval": 6.0, "route": "west"}, {"enemy": "orc_guard", "count": 8, "interval": 1.5, "route": "east", "delay": 4}]},
+    {"groups": [{"enemy": "orc_guard", "count": 10, "interval": 1.4, "route": "west"}, {"enemy": "goblin_archer", "count": 5, "interval": 2.0, "route": "east", "delay": 4}, {"enemy": "dark_shaman", "count": 3, "interval": 5.0, "route": "west", "delay": 8}]},
+    {"groups": [{"enemy": "stone_troll", "count": 4, "interval": 5.0, "route": "east"}, {"enemy": "goblin_runner", "count": 23, "interval": 0.5, "route": "west", "delay": 4}]},
+    {"groups": [{"enemy": "siege_brute", "count": 3, "interval": 4.0, "route": "west"}, {"enemy": "siege_brute", "count": 3, "interval": 4.0, "route": "east", "delay": 3}, {"enemy": "goblin_runner", "count": 16, "interval": 0.6, "route": "east", "delay": 8}]},
+    {"groups": [{"enemy": "cursed_beast", "count": 5, "interval": 2.5, "route": "west"}, {"enemy": "goblin_archer", "count": 8, "interval": 1.6, "route": "east"}, {"enemy": "harpy", "count": 10, "interval": 1.2, "route": "air", "delay": 6}]},
+    {"groups": [{"enemy": "stone_troll", "count": 3, "interval": 5.0, "route": "west"}, {"enemy": "stone_troll", "count": 3, "interval": 5.0, "route": "east", "delay": 4}, {"enemy": "dark_shaman", "count": 4, "interval": 4.0, "route": "east", "delay": 6}]},
+    {"groups": [{"enemy": "cursed_beast", "count": 5, "interval": 2.4, "route": "east"}, {"enemy": "orc_guard", "count": 16, "interval": 1.0, "route": "west"}, {"enemy": "goblin_runner", "count": 26, "interval": 0.5, "route": "east", "delay": 8}]},
+    {"groups": [{"enemy": "siege_brute", "count": 5, "interval": 3.5, "route": "west"}, {"enemy": "harpy", "count": 13, "interval": 1.0, "route": "air", "delay": 4}, {"enemy": "dark_shaman", "count": 4, "interval": 4.0, "route": "west", "delay": 6}, {"enemy": "orc_guard", "count": 10, "interval": 1.2, "route": "east", "delay": 6}]},
+    {"groups": [{"enemy": "cursed_beast", "count": 6, "interval": 2.2, "route": "west"}, {"enemy": "stone_troll", "count": 4, "interval": 5.0, "route": "east"}, {"enemy": "goblin_archer", "count": 10, "interval": 1.4, "route": "west", "delay": 8}, {"enemy": "harpy", "count": 10, "interval": 1.2, "route": "air", "delay": 10}]},
+    {"groups": [{"enemy": "siege_brute", "count": 5, "interval": 3.5, "route": "east"}, {"enemy": "cursed_beast", "count": 5, "interval": 2.4, "route": "west"}, {"enemy": "orc_guard", "count": 16, "interval": 1.0, "route": "west", "delay": 6}, {"enemy": "goblin_runner", "count": 31, "interval": 0.45, "route": "east", "delay": 10}]},
+    {"groups": [{"enemy": "stone_troll", "count": 5, "interval": 4.5, "route": "west"}, {"enemy": "dark_shaman", "count": 5, "interval": 3.5, "route": "east"}, {"enemy": "orc_guard", "count": 18, "interval": 0.9, "route": "east", "delay": 6}, {"enemy": "harpy", "count": 13, "interval": 1.0, "route": "air", "delay": 8}]},
+    {"boss": true, "groups": [{"enemy": "orc_guard", "count": 13, "interval": 1.2, "route": "west"}, {"enemy": "warlord", "count": 1, "interval": 1.0, "route": "east", "delay": 6}, {"enemy": "dark_shaman", "count": 4, "interval": 4.0, "route": "east", "delay": 9}, {"enemy": "siege_brute", "count": 4, "interval": 4.0, "route": "west", "delay": 8}, {"enemy": "harpy", "count": 13, "interval": 1.0, "route": "air", "delay": 10}, {"enemy": "goblin_runner", "count": 31, "interval": 0.45, "route": "west", "delay": 14}]}
+  ]
+}

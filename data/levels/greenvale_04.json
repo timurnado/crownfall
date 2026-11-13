@@ -1,0 +1,28 @@
+{
+  "id": "greenvale_04",
+  "name_key": "level.greenvale_04.name",
+  "region": "greenvale",
+  "start_gold": 400,
+  "lives": 20,
+  "towers": ["archer", "ballista", "cannon", "frost", "arcane"],
+  "abilities": ["meteor", "frost_nova", "barrier"],
+  "routes": {"main": {"points": [[-20, -66], [-22, -44], [-40, -30], [-44, -10], [-30, 2], [-10, -6], [8, -20], [28, -24], [44, -10], [40, 8], [20, 14], [8, 26], [18, 42], [30, 46]]}, "air": {"points": [[-20, -66], [0, -10], [30, 46]], "air": true}},
+  "build_slots": [[-33.7, -9.1], [36.2, -1.6], [17.9, 24.2], [-36.5, -17.7], [-26.5, -6.4], [35.0, -9.2], [-28.0, -50.6], [-33.7, -25.3], [15.8, -15.3], [23.5, -16.4], [30.8, 4.5], [-32.1, -44.0], [8.4, -12.2], [-28.1, -31.7], [-18.5, -9.2], [-11.2, -13.1], [25.9, 18.9], [-15.1, -53.5]],
+  "world": {"size": 132, "seed": 44, "biome": "greenvale", "river": [[-150, 30], [-66, 28], [-34, 34], [-6, 31], [22, 35], [66, 26], [150, 28]], "bridges": [{"route": "main"}], "objective": {"pos": [33, 55]}, "camera": {"focus": [-2, -6], "bounds": [-46, -54, 44, 34]}},
+  "waves": [
+    {"groups": [{"enemy": "goblin_runner", "count": 10, "interval": 0.9, "route": "main"}]},
+    {"groups": [{"enemy": "goblin_runner", "count": 10, "interval": 0.8, "route": "main"}, {"enemy": "orc_guard", "count": 4, "interval": 2.0, "route": "main", "delay": 5}]},
+    {"groups": [{"enemy": "harpy", "count": 6, "interval": 1.6, "route": "air", "delay": 3}, {"enemy": "goblin_runner", "count": 10, "interval": 0.7, "route": "main"}]},
+    {"groups": [{"enemy": "orc_guard", "count": 8, "interval": 1.5, "route": "main"}, {"enemy": "goblin_archer", "count": 4, "interval": 2.0, "route": "main", "delay": 6}]},
+    {"groups": [{"enemy": "dark_shaman", "count": 2, "interval": 5.0, "route": "main", "delay": 4}, {"enemy": "orc_guard", "count": 8, "interval": 1.4, "route": "main"}]},
+    {"groups": [{"enemy": "stone_troll", "count": 2, "interval": 6.0, "route": "main"}, {"enemy": "goblin_runner", "count": 16, "interval": 0.55, "route": "main", "delay": 6}]},
+    {"groups": [{"enemy": "siege_brute", "count": 3, "interval": 4.0, "route": "main"}, {"enemy": "orc_guard", "count": 6, "interval": 1.4, "route": "main", "delay": 8}, {"enemy": "goblin_runner", "count": 16, "interval": 0.45, "route": "main", "delay": 14}]},
+    {"groups": [{"enemy": "cursed_beast", "count": 4, "interval": 2.5, "route": "main"}, {"enemy": "harpy", "count": 8, "interval": 1.2, "route": "air", "delay": 4}]},
+    {"groups": [{"enemy": "dark_shaman", "count": 3, "interval": 4.0, "route": "main", "delay": 3}, {"enemy": "orc_guard", "count": 12, "interval": 1.1, "route": "main"}, {"enemy": "goblin_archer", "count": 4, "interval": 1.8, "route": "main", "delay": 10}]},
+    {"groups": [{"enemy": "stone_troll", "count": 3, "interval": 5.0, "route": "main"}, {"enemy": "siege_brute", "count": 3, "interval": 4.0, "route": "main", "delay": 8}, {"enemy": "goblin_runner", "count": 20, "interval": 0.4, "route": "main", "delay": 16}]},
+    {"groups": [{"enemy": "cursed_beast", "count": 5, "interval": 2.2, "route": "main"}, {"enemy": "goblin_runner", "count": 24, "interval": 0.45, "route": "main", "delay": 6}]},
+    {"groups": [{"enemy": "harpy", "count": 12, "interval": 0.8, "route": "air"}, {"enemy": "orc_guard", "count": 10, "interval": 1.0, "route": "main", "delay": 2}, {"enemy": "dark_shaman", "count": 2, "interval": 4.0, "route": "main", "delay": 8}, {"enemy": "goblin_runner", "count": 20, "interval": 0.4, "route": "main", "delay": 12}]},
+    {"groups": [{"enemy": "siege_brute", "count": 4, "interval": 3.5, "route": "main"}, {"enemy": "stone_troll", "count": 3, "interval": 5.0, "route": "main", "delay": 6}, {"enemy": "goblin_archer", "count": 6, "interval": 1.5, "route": "main", "delay": 10}]},
+    {"boss": true, "groups": [{"enemy": "orc_guard", "count": 10, "interval": 1.2, "route": "main"}, {"enemy": "warlord", "count": 1, "interval": 1.0, "route": "main", "delay": 8}, {"enemy": "dark_shaman", "count": 3, "interval": 4.0, "route": "main", "delay": 10}, {"enemy": "harpy", "count": 8, "interval": 1.2, "route": "air", "delay": 12}, {"enemy": "goblin_runner", "count": 24, "interval": 0.45, "route": "main", "delay": 16}]}
+  ]
+}
