@@ -15,6 +15,24 @@ func _ready() -> void:
 	add_child(main)
 	await _frames(5)
 	await _shot("title")
+	await _click(_find_button(main, tr("menu.settings")))
+	await _frames(3)
+	_expect(_find_button(main, "Türkçe") != null, "settings page opens")
+	await _shot("settings")
+	await _click(_find_button(main, "Türkçe"))
+	await _frames(3)
+	_expect(TranslationServer.get_locale().begins_with("tr"), "language switches to Turkish")
+	await _shot("settings_tr")
+	await _click(_find_button(main, "English"))
+	await _frames(2)
+	await _click(_find_button(main, tr("menu.back")))
+	await _frames(2)
+	await _click(_find_button(main, tr("menu.credits")))
+	await _frames(3)
+	await _shot("credits")
+	await _click(_find_button(main, tr("menu.back")))
+	await _frames(2)
+	_expect(Game.music.current == "menu", "menu music playing")
 	await _click(_find_button(main, tr("menu.play")))
 	await _frames(3)
 	await _shot("levels")
@@ -24,6 +42,7 @@ func _ready() -> void:
 	await _frames(6)
 	var battle: Battle = main._screen as Battle
 	_expect(battle != null, "clicking the level starts a battle")
+	_expect(Game.music.current == "battle", "battle music playing")
 	if battle:
 		battle.input.tap_max_ms = 600000
 		for step in [[10, "archer"], [8, "cannon"], [9, "frost"], [7, "arcane"], [11, "ballista"], [6, "venom"]]:

@@ -70,6 +70,7 @@ func _ready() -> void:
 	hud.restart_pressed.connect(func(): get_parent().call_deferred("start_battle", level_id))
 	hud.quit_pressed.connect(func(): finished.emit())
 	speed = int(Game.save.data.settings.get("speed", 1))
+	Game.music.play("battle")
 
 
 func _process(delta: float) -> void:
@@ -114,6 +115,8 @@ func _on_event(ev: Dictionary) -> void:
 		"wave_start":
 			hud.toast(tr("hud.boss_wave") if ev.boss else tr("hud.wave_incoming") % (ev.index + 1), UiKit.RED if ev.boss else UiKit.GOLD)
 			sfx.play("boss" if ev.boss else "wave_start")
+			if ev.boss:
+				Game.music.play("boss")
 		"wave_clear":
 			hud.toast(tr("hud.wave_cleared") % ev.bonus)
 			hud.set_wave_preview(sim)
@@ -133,10 +136,12 @@ func _on_event(ev: Dictionary) -> void:
 			_ended = true
 			Game.save.record_result(level_id, ev.stars)
 			hud.show_result(true, ev.stars)
+			Game.music.stop()
 			sfx.play("victory")
 		"defeat":
 			_ended = true
 			hud.show_result(false, 0)
+			Game.music.stop()
 			sfx.play("defeat")
 
 

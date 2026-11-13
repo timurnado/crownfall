@@ -6,7 +6,7 @@
 |---|---|
 | 0 Research + design | Done: `TECH.md`, `GAME_DESIGN.md`, `ASSET_PIPELINE.md`, this file |
 | 1 Foundation | Done: project, data layer, sim, save, input, camera, tests, tooling. Not done: device export presets + Codemagic workflow |
-| 2 Vertical slice (Greenvale 1) | Playable end to end on desktop/software renderer: 6 towers, 8 enemies + boss, 10 waves, abilities, upgrades, sell, targeting modes, HUD, menu, save. Towers are hand-modelled in code after the concept sheet (`TowerKit`) with the world's PBR materials; castle, bridge and village houses are hand-modelled (`Structures`); trees are procedural with branches and leaf-card clusters (`Trees`); enemies are still blockout; 23 generated sound effects + ambience are wired in but have not been listened to or mixed by a human; never run on a phone |
+| 2 Vertical slice (Greenvale 1) | Playable end to end on desktop/software renderer: 6 towers, 8 enemies + boss, 10 waves, abilities, upgrades, sell, targeting modes, HUD, save; main menu with campaign, settings (sound, music, language, graphics quality, reset) and credits; menu, battle and boss music. Towers are hand-modelled in code after the concept sheet (`TowerKit`) with the world's PBR materials; castle, bridge and village houses are hand-modelled (`Structures`); trees are procedural with branches and leaf-card clusters (`Trees`); enemies are still blockout; 23 generated sound effects + ambience are wired in but have not been listened to or mixed by a human; never run on a phone |
 | 3–5 | Not started |
 
 ## Next milestones

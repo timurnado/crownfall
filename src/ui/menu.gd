@@ -1,6 +1,7 @@
 class_name MenuScreen
 extends Node3D
-## Title + level select over a slow fly-by of the Greenvale battlefield.
+## Title, level select, settings and credits over a slow cinematic orbit of
+## the Greenvale castle. Pages are rebuilt on locale change.
 
 signal level_chosen(level_id: String)
 
@@ -9,6 +10,8 @@ var _root: Control
 var _cam: StrategyCamera
 var _t := 0.0
 var _page := "title"
+var _reset_armed := false
+var _castle := Vector2.ZERO
 
 
 func _init(page := "title") -> void:
@@ -18,19 +21,26 @@ func _init(page := "title") -> void:
 func _ready() -> void:
 	var level: Dictionary = Game.db.levels["greenvale_01"]
 	add_child(WorldBuilder.new().build(level, TerrainField.new(level)))
+	var obj: Array = level.world.objective.pos
+	_castle = Vector2(obj[0], obj[1])
 	_cam = StrategyCamera.new()
 	add_child(_cam)
-	_cam.configure({"bounds": [-40, -30, 40, 30], "distance": 95.0, "pitch_deg": 38.0, "fov_deg": 36.0})
+	_cam.configure({"bounds": [-80, -80, 80, 80], "distance": 78.0, "pitch_deg": 27.0, "fov_deg": 34.0})
+	_cam.smoothing = 3.0
 	_layer = CanvasLayer.new()
 	add_child(_layer)
 	Game.locale_changed.connect(_rebuild)
+	Game.music.play("menu")
 	_rebuild()
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	_cam.yaw_deg = 20.0 + sin(_t * 0.05) * 25.0
-	_cam.jump_to(Vector2(sin(_t * 0.04) * 22.0, cos(_t * 0.033) * 14.0))
+	# Slow orbit around the castle; the title sits on the left third.
+	_cam.yaw_deg = 150.0 + _t * 2.2
+	var yaw := deg_to_rad(_cam.yaw_deg)
+	var right := Vector2(cos(yaw), -sin(yaw))
+	_cam.jump_to(_castle - Vector2(0, 9) + right * -16.0)
 
 
 func _rebuild() -> void:
@@ -39,80 +49,260 @@ func _rebuild() -> void:
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(_root)
-	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.03, 0.04, 0.38)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(shade)
-	var margins := UiKit.safe_margins(_root, 28.0)
+	_root.add_child(_vignette())
+	var margins := UiKit.safe_margins(_root, 36.0)
 	_root.add_child(margins)
-	if _page == "title":
-		_title(margins)
-	else:
-		_levels(margins)
+	match _page:
+		"levels": _levels(margins)
+		"settings": _settings(margins)
+		"credits": _credits(margins)
+		_: _title(margins)
 
+
+func _vignette() -> TextureRect:
+	var g := Gradient.new()
+	g.set_color(0, Color(0.02, 0.025, 0.03, 0.86))
+	g.set_color(1, Color(0.02, 0.025, 0.03, 0.0))
+	g.add_point(0.42, Color(0.02, 0.025, 0.03, 0.55))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill_from = Vector2(0, 0)
+	tex.fill_to = Vector2(1, 0)
+	if _page != "title":
+		g.set_color(1, Color(0.02, 0.025, 0.03, 0.45))
+	var r := TextureRect.new()
+	r.texture = tex
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
+
+
+static func _spaced(size: int, spacing: int) -> FontVariation:
+	var f := FontVariation.new()
+	f.base_font = ThemeDB.fallback_font
+	f.spacing_glyph = spacing
+	f.variation_embolden = 0.6 if size > 40 else 0.0
+	return f
+
+
+static func _ornament(width: float) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(width, 18)
+	c.draw.connect(func():
+		var y := 9.0
+		var col := Color(UiKit.GOLD, 0.8)
+		c.draw_line(Vector2(0, y), Vector2(width * 0.5 - 14, y), col, 1.5)
+		c.draw_line(Vector2(width * 0.5 + 14, y), Vector2(width, y), col, 1.5)
+		c.draw_colored_polygon(PackedVector2Array([Vector2(width * 0.5, y - 7), Vector2(width * 0.5 + 7, y), Vector2(width * 0.5, y + 7), Vector2(width * 0.5 - 7, y)]), col))
+	return c
+
+
+func _menu_button(text: String, accent := false) -> Button:
+	var b := UiKit.button(text, Vector2(300, 60), accent)
+	b.add_theme_font_size_override("font_size", 22)
+	b.pressed.connect(func(): Game.sfx_tap())
+	return b
+
+
+func _go(page: String) -> void:
+	_page = page
+	_reset_armed = false
+	_rebuild()
+
+
+# ------------------------------------------------------------------ pages
 
 func _title(parent: Control) -> void:
-	var v := UiKit.vbox(10)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	parent.add_child(v)
-	var title := UiKit.label(tr("app.title"), 96, UiKit.GOLD)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_constant_override("outline_size", 14)
-	v.add_child(title)
-	var sub := UiKit.label(tr("app.subtitle").to_upper(), 30)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(sub)
-	var tag := UiKit.label(tr("app.tagline"), 20, UiKit.DIM)
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(tag)
+	var col := UiKit.vbox(10)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	parent.add_child(col)
+	var title := UiKit.label(tr("app.title"), 84, UiKit.GOLD)
+	title.add_theme_font_override("font", _spaced(84, 6))
+	title.add_theme_constant_override("outline_size", 12)
+	title.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.02, 0.9))
+	col.add_child(title)
+	col.add_child(_ornament(430))
+	var sub := UiKit.label(tr("app.subtitle").to_upper(), 24)
+	sub.add_theme_font_override("font", _spaced(24, 5))
+	col.add_child(sub)
+	var tag := UiKit.label(tr("app.tagline"), 18, UiKit.DIM)
+	col.add_child(tag)
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 36
-	v.add_child(gap)
-	var play := UiKit.button(tr("menu.play"), Vector2(280, 68), true)
+	gap.custom_minimum_size.y = 34
+	col.add_child(gap)
+	var play := _menu_button(tr("menu.play"), true)
 	play.add_theme_font_size_override("font_size", 26)
-	play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	play.pressed.connect(func(): _page = "levels"; _rebuild())
-	v.add_child(play)
-	var lang := UiKit.button(tr("menu.language"), Vector2(280, 50))
-	lang.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	lang.pressed.connect(Game.toggle_locale)
-	v.add_child(lang)
+	play.custom_minimum_size.y = 70
+	play.pressed.connect(func(): _go("levels"))
+	col.add_child(play)
+	var settings := _menu_button(tr("menu.settings"))
+	settings.pressed.connect(func(): _go("settings"))
+	col.add_child(settings)
+	var credits := _menu_button(tr("menu.credits"))
+	credits.pressed.connect(func(): _go("credits"))
+	col.add_child(credits)
+	var version := UiKit.label("v%s" % ProjectSettings.get_setting("application/config/version"), 14, Color(1, 1, 1, 0.4))
+	_root.add_child(version)
+	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	version.offset_left = -90
+	version.offset_top = -40
+
+
+func _page_header(parent: VBoxContainer, title_key: String) -> void:
+	var head := UiKit.hbox(16)
+	var back := UiKit.button(tr("menu.back"), Vector2(120, 52))
+	back.pressed.connect(func(): Game.sfx_tap(); _go("title"))
+	head.add_child(back)
+	var t := UiKit.label(tr(title_key).to_upper(), 30, UiKit.GOLD)
+	t.add_theme_font_override("font", _spaced(30, 4))
+	head.add_child(t)
+	parent.add_child(head)
 
 
 func _levels(parent: Control) -> void:
 	var v := UiKit.vbox(18)
 	parent.add_child(v)
-	var head := UiKit.hbox(14)
-	var back := UiKit.button(tr("menu.back"), Vector2(120, 50))
-	back.pressed.connect(func(): _page = "title"; _rebuild())
-	head.add_child(back)
-	head.add_child(UiKit.label("ELDORIA", 34, UiKit.GOLD))
-	v.add_child(head)
+	_page_header(v, "menu.campaign")
 	var row := UiKit.hbox(16)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
 	for region in Game.db.campaign.regions:
-		var card := UiKit.panel(16)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var locked: bool = region.get("locked", false) or region.levels.is_empty()
+		var card := UiKit.panel(18)
+		card.custom_minimum_size = Vector2(260, 0)
 		card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var col := UiKit.vbox(10)
-		card.add_child(col)
-		col.add_child(UiKit.label(tr(region.name_key), 24, UiKit.GOLD if not region.get("locked", false) else UiKit.DIM))
-		if region.get("locked", false) or region.levels.is_empty():
+		var c := UiKit.vbox(10)
+		card.add_child(c)
+		c.add_child(UiKit.label(tr(region.name_key).to_upper(), 22, UiKit.DIM if locked else UiKit.GOLD))
+		c.add_child(_ornament(220))
+		if locked:
 			var lock := UiKit.hbox(8)
 			lock.add_child(IconRect.new("lock", 22, UiKit.DIM))
 			lock.add_child(UiKit.label(tr("region.locked"), 16, UiKit.DIM))
-			col.add_child(lock)
-			card.modulate.a = 0.75
+			c.add_child(lock)
+			card.modulate.a = 0.7
 		for level_id in region.levels:
+			var lv: Dictionary = Game.db.levels[level_id]
 			var stars := Game.save.stars_for(level_id)
-			var b := UiKit.button(tr(Game.db.levels[level_id].name_key), Vector2(220, 60), true)
+			var b := _menu_button(tr(lv.name_key), true)
+			b.custom_minimum_size = Vector2(224, 60)
 			b.pressed.connect(func(): level_chosen.emit(level_id))
-			col.add_child(b)
+			c.add_child(b)
 			var srow := UiKit.hbox(4)
 			for i in 3:
 				srow.add_child(IconRect.new("star", 26, UiKit.GOLD if i < stars else Color(0.3, 0.3, 0.3)))
-			col.add_child(srow)
-			col.add_child(UiKit.label(tr("level.best") % stars if stars > 0 else tr("level.unplayed"), 15, UiKit.DIM))
+			c.add_child(srow)
+			var boss := ""
+			for w in lv.waves:
+				if w.get("boss", false):
+					for g in w.groups:
+						if Game.db.enemies[g.enemy].get("boss", false):
+							boss = tr(Game.db.enemies[g.enemy].name_key)
+			c.add_child(UiKit.label(tr("level.waves") % lv.waves.size() + ("   " + tr("level.boss") % boss if boss != "" else ""), 15, UiKit.DIM))
+			c.add_child(UiKit.label(tr("level.best") % stars if stars > 0 else tr("level.unplayed"), 15, UiKit.DIM))
 		row.add_child(card)
+
+
+func _settings(parent: Control) -> void:
+	var v := UiKit.vbox(18)
+	parent.add_child(v)
+	_page_header(v, "settings.title")
+	var card := UiKit.panel(24)
+	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	card.custom_minimum_size = Vector2(560, 0)
+	v.add_child(card)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 22)
+	card.add_child(grid)
+	var s: Dictionary = Game.save.data.settings
+	grid.add_child(UiKit.label(tr("settings.sfx"), 20))
+	grid.add_child(_slider(float(s.sfx), func(x: float):
+		s.sfx = x
+		Game.sfx_tap()))
+	grid.add_child(UiKit.label(tr("settings.music"), 20))
+	grid.add_child(_slider(float(s.music), func(x: float):
+		s.music = x
+		Game.music.refresh_volume()))
+	grid.add_child(UiKit.label(tr("settings.language"), 20))
+	var langs := UiKit.hbox(8)
+	for code in [["en", "English"], ["tr", "Türkçe"]]:
+		var b := UiKit.button(code[1], Vector2(140, 48), TranslationServer.get_locale().begins_with(code[0]))
+		b.pressed.connect(func():
+			Game.sfx_tap()
+			Game.set_locale(code[0])
+			Game.save.save_file())
+		langs.add_child(b)
+	grid.add_child(langs)
+	grid.add_child(UiKit.label(tr("settings.quality"), 20))
+	var qcol := UiKit.vbox(6)
+	var qrow := UiKit.hbox(8)
+	for q in Game.QUALITIES:
+		var b := UiKit.button(tr("settings.quality." + q), Vector2(110, 48), s.quality == q)
+		b.pressed.connect(func():
+			Game.sfx_tap()
+			Game.set_quality(q)
+			Game.save.save_file()
+			_rebuild())
+		qrow.add_child(b)
+	qcol.add_child(qrow)
+	qcol.add_child(UiKit.label(tr("settings.quality_note"), 14, UiKit.DIM))
+	grid.add_child(qcol)
+	grid.add_child(Control.new())
+	var reset := UiKit.button(tr("settings.reset_confirm") if _reset_armed else tr("settings.reset"), Vector2(300, 48))
+	if _reset_armed:
+		reset.add_theme_color_override("font_color", UiKit.RED)
+	reset.pressed.connect(func():
+		if _reset_armed:
+			Game.save.reset_progress()
+			_reset_armed = false
+			_rebuild()
+			return
+		_reset_armed = true
+		_rebuild())
+	grid.add_child(reset)
+
+
+func _slider(value: float, on_change: Callable) -> HSlider:
+	var sl := HSlider.new()
+	sl.min_value = 0.0
+	sl.max_value = 1.0
+	sl.step = 0.05
+	sl.value = value
+	sl.custom_minimum_size = Vector2(300, 40)
+	sl.focus_mode = Control.FOCUS_NONE
+	var track := UiKit.box(Color(0.1, 0.1, 0.1, 0.9), 6, Color(1, 0.85, 0.5, 0.25), 0)
+	track.content_margin_top = 6
+	track.content_margin_bottom = 6
+	sl.add_theme_stylebox_override("slider", track)
+	var fill := UiKit.box(Color(UiKit.GOLD, 0.8), 6, Color(0, 0, 0, 0), 0)
+	sl.add_theme_stylebox_override("grabber_area", fill)
+	sl.add_theme_stylebox_override("grabber_area_highlight", fill)
+	sl.value_changed.connect(on_change)
+	sl.drag_ended.connect(func(_c: bool): Game.save.save_file())
+	return sl
+
+
+func _credits(parent: Control) -> void:
+	var v := UiKit.vbox(18)
+	parent.add_child(v)
+	_page_header(v, "credits.title")
+	var card := UiKit.panel(26)
+	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	card.custom_minimum_size = Vector2(520, 0)
+	v.add_child(card)
+	var col := UiKit.vbox(2)
+	card.add_child(col)
+	var heading := true
+	for line in tr("credits.body").split("\n"):
+		if line.is_empty():
+			col.add_child(Control.new())
+			col.get_child(col.get_child_count() - 1).custom_minimum_size.y = 10
+			heading = true
+			continue
+		col.add_child(UiKit.label(line, 15 if heading else 20, UiKit.DIM if heading else UiKit.INK))
+		heading = false

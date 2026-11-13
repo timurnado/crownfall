@@ -9,9 +9,13 @@ const QUALITIES := ["low", "medium", "high"]
 var db: Dictionary
 var save: SaveGame
 var current_level := "greenvale_01"
+var music: Music
+var _ui_sfx: AudioStreamPlayer
 
 
 func _ready() -> void:
+	music = Music.new()
+	add_child(music)
 	db = DataLoader.load_all()
 	for problem in DataLoader.validate(db):
 		push_error("DATA: " + problem)
@@ -42,6 +46,19 @@ func set_quality(q: String) -> void:
 	WorldBuilder.quality = q
 	get_viewport().msaa_3d = Viewport.MSAA_2X if q == "high" else Viewport.MSAA_DISABLED
 	RenderingServer.directional_shadow_atlas_set_size(1024 if q == "low" else 2048, true)
+
+
+## Short UI click, playable from any screen.
+func sfx_tap() -> void:
+	if _ui_sfx == null:
+		_ui_sfx = AudioStreamPlayer.new()
+		add_child(_ui_sfx)
+		var path := "res://assets/audio/sfx/ui_tap.ogg"
+		if ResourceLoader.exists(path):
+			_ui_sfx.stream = load(path)
+	if _ui_sfx.stream:
+		_ui_sfx.volume_db = linear_to_db(maxf(float(save.data.settings.sfx), 0.0001)) - 4.0
+		_ui_sfx.play()
 
 
 func set_locale(code: String) -> void:

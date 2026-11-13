@@ -255,8 +255,10 @@ func _sync_projectiles() -> void:
 		var remaining := p.pos.distance_to(p.target_pos)
 		var f := clampf(1.0 - remaining / maxf(rec.total, 0.01), 0.0, 1.0)
 		var pos := Vector3(p.pos.x, lerpf(rec.start.y, rec.end_y, f) + sin(f * PI) * rec.arc, p.pos.y)
-		if pos.distance_squared_to(node.position) > 0.0001:
-			node.look_at_from_position(pos, pos + (pos - node.position), Vector3.UP)
+		var step := pos - node.position
+		# look_at fails when the step is (almost) vertical, e.g. at the top of a lob.
+		if step.length_squared() > 0.0001 and absf(step.normalized().y) < 0.995:
+			node.look_at_from_position(pos, pos + step, Vector3.UP)
 		node.position = pos
 	for uid in _projectiles.keys():
 		if not live.has(uid):
@@ -544,6 +546,9 @@ func float_text(at: Vector3, text: String, color: Color, size := 1.0) -> void:
 
 
 func _beam(from: Vector3, to: Vector3, color: Color) -> void:
+	var d := to - from
+	if d.length_squared() < 0.01 or absf(d.normalized().y) > 0.995:
+		return
 	var mi := MeshInstance3D.new()
 	mi.mesh = MeshKit.box(Vector3(0.16, 0.16, 1.0))
 	mi.material_override = MeshKit.plain(color, 0.2, 0.0, 3.0)
