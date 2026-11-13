@@ -34,6 +34,7 @@ func _ready() -> void:
 	await _frames(2)
 	_expect(Game.music.current == "menu", "menu music playing")
 	Game.save.data.seen_hints = {}
+	Game.save.data.seen_enemies = {}
 	await _click(_find_button(main, tr("menu.play")))
 	await _frames(3)
 	await _shot("levels")
@@ -46,7 +47,13 @@ func _ready() -> void:
 	_expect(Game.music.current == "battle", "battle music playing")
 	if battle:
 		battle.input.tap_max_ms = 600000
-		await _frames(4)
+		await _frames(6)
+		var intro: EnemyIntro = battle.get_node("EnemyIntro")
+		_expect(intro._shown == "goblin_runner", "first wave introduces the goblin runner")
+		await _shot("enemy_intro")
+		_expect(not battle.hud._tip.visible, "tutorial waits while the enemy card is open")
+		intro._close(true)
+		await _frames(3)
 		_expect(battle.hud._tip.visible and battle.hud._tip_label.text == tr("hint.slot"), "first hint: tap a plot")
 		await _shot("hint_slot")
 		battle.select_slot(11)

@@ -15,7 +15,7 @@ func _init(save_path := "user://save.json") -> void:
 
 
 static func _defaults() -> Dictionary:
-	return {"version": VERSION, "levels": {}, "settings": {"locale": "", "sfx": 1.0, "music": 0.7, "speed": 1, "quality": ""}, "seen_hints": {}}
+	return {"version": VERSION, "levels": {}, "settings": {"locale": "", "sfx": 1.0, "music": 0.7, "speed": 1, "quality": ""}, "seen_hints": {}, "seen_enemies": {}}
 
 
 func load_file() -> void:

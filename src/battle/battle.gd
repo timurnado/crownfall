@@ -74,6 +74,9 @@ func _ready() -> void:
 	tutorial.name = "Tutorial"
 	add_child(tutorial)
 	hud.hint_dismissed.connect(tutorial.dismiss)
+	var intro := EnemyIntro.new(self)
+	intro.name = "EnemyIntro"
+	add_child(intro)
 	speed = int(Game.save.data.settings.get("speed", 1))
 	Game.music.play("battle")
 

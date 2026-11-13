@@ -44,6 +44,13 @@ func _process(delta: float) -> void:
 	var sim := battle.sim
 	if battle.paused or battle._ended or battle._targeting != "":
 		return
+	# One message at a time: wait while a new-enemy card is open.
+	var intro := battle.get_node_or_null("EnemyIntro")
+	if intro and not String(intro._shown).is_empty():
+		if not _current.is_empty():
+			battle.hud.hide_hint()
+			_current = ""
+		return
 	var want := _next_hint(sim)
 	# Close the open hint once its job is done.
 	if not _current.is_empty() and _done(_current, sim):
