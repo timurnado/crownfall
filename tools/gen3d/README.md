@@ -82,3 +82,10 @@ not used by the game yet. Preview: `docs/screenshots/20_enemies_triposr.png` (fr
 - Thin weapons melt or vanish (orc spear, shaman staff, goblin bow), as with the towers.
 - **Stone troll is not usable:** the beast stands in front of its legs, so the input has no legs and
   TripoSR returns a legless torso. It needs its own full-body concept image.
+
+## Stone troll (to do on the GPU machine)
+
+The lineup crop of the troll overlapped other figures. A solo concept is in
+`art/concepts/enemies/stone_troll_solo.png` (full body, limbs apart, plain
+background). Convert it and copy the result to `assets/models/enemies/stone_troll.glb`;
+`UnitModels` picks it up automatically (height 3.2 m, scaled on load).

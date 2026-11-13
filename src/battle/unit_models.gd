@@ -16,10 +16,52 @@ static func height(type_id: String) -> float:
 	return HEIGHT.get(type_id, 1.8)
 
 
+const GLB_PATH := "res://assets/models/enemies/%s.glb"
+## Generated vertex colours come out darker than the concept art; lift them.
+const BODY_BRIGHTNESS := 1.9
+## Turn applied to generated models whose head does not point along +Z.
+const GLB_YAW := {"cursed_beast": 90.0}
+static var _glb_mat: StandardMaterial3D
+
+
 static func mesh(type_id: String) -> Mesh:
 	if not _cache.has(type_id):
-		_cache[type_id] = _build(type_id)
+		var glb := _glb_mesh(type_id)
+		_cache[type_id] = glb if glb else _build(type_id)
 	return _cache[type_id]
+
+
+## Generated model (tools/gen3d) scaled to the unit's height, feet on y = 0,
+## facing +Z. Null when there is no model for this enemy.
+static var yaw_override := {}
+
+
+static func _glb_mesh(type_id: String) -> Mesh:
+	var path := GLB_PATH % type_id
+	if not ResourceLoader.exists(path):
+		return null
+	var scene: Node = (load(path) as PackedScene).instantiate()
+	var found := scene.find_children("*", "MeshInstance3D", true, false)
+	var src: Mesh = (found[0] as MeshInstance3D).mesh if not found.is_empty() else null
+	scene.free()
+	if src == null:
+		return null
+	if _glb_mat == null:
+		_glb_mat = StandardMaterial3D.new()
+		_glb_mat.vertex_color_use_as_albedo = true
+		_glb_mat.vertex_color_is_srgb = true
+		_glb_mat.albedo_color = Color(BODY_BRIGHTNESS, BODY_BRIGHTNESS, BODY_BRIGHTNESS)
+		_glb_mat.roughness = 0.85
+	var aabb := src.get_aabb()
+	var k := height(type_id) / maxf(aabb.size.y, 0.01)
+	var turn := Basis(Vector3.UP, deg_to_rad(float(yaw_override.get(type_id, GLB_YAW.get(type_id, 0.0)))))
+	var xf := Transform3D(turn.scaled(Vector3.ONE * k), turn * Vector3(-aabb.get_center().x * k, 0, -aabb.get_center().z * k) * 1.0 + Vector3(0, -aabb.position.y * k, 0))
+	# No UVs in generated meshes, so no tangents: copy the surface directly.
+	var st := SurfaceTool.new()
+	st.append_from(src, 0, xf)
+	var out := st.commit()
+	out.surface_set_material(0, _glb_mat)
+	return out
 
 
 static func _biped(a: MeshKit.Assembly, h: float, bulk: float, skin: Material, cloth: Material) -> void:
