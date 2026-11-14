@@ -40,6 +40,7 @@ func _ready() -> void:
 func _measure(level_id: String, q: String, towers: bool, shadows: bool, enemies: bool, crowd: int) -> void:
 	Game.set_quality(q)
 	var battle := Battle.new(level_id)
+	battle.record_achievements = false  # debug gold and every tower would unlock them
 	add_child(battle)
 	battle.get_node("EnemyIntro").queue_free()
 	battle.hud.visible = true

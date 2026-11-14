@@ -23,6 +23,7 @@ func _ready() -> void:
 			branches = true
 	DirAccess.make_dir_recursive_absolute(out)
 	battle = Battle.new(level)
+	battle.record_achievements = false
 	add_child(battle)
 	await _frames(6)
 	print("toast: ", battle.hud._toast.text)
