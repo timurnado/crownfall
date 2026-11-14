@@ -42,6 +42,8 @@
 - [x] `tools/flow.tscn` starts the campaign on the meadow, `tools/demo.tscn` passes; draw calls at the widest zoom 68–79 (≤ 120) on the meadows (TECH.md)
 - [ ] Human playtest of the meadows on a phone: cell size for fingers, how much maze players build, gold and wave tuning
 
+**Kaldığımız yer (2026-11-14):** the open-field work is complete and pushed; no unfinished or failing changes were left out (77/77 tests, flow and demo with no FAIL). Next: the phone playtest above, then the optional Colossus items.
+
 ## Risk register
 
 | # | Risk | Impact | Mitigation |
