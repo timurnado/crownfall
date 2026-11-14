@@ -45,7 +45,8 @@ func _ready() -> void:
 	await _click(_find_button(main, tr("menu.play")))
 	await _frames(3)
 	await _shot("levels")
-	_expect(_find_button(main, tr("level.greenvale_06.name")) != null, "level select lists all six Greenvale levels")
+	_expect(_find_button(main, tr("level.greenvale_06.name")) != null and _find_button(main, tr("level.greenvale_01.name")) != null,
+		"level select lists the Greenvale road levels")
 	var shards_btn: Button = null
 	for n in main.find_children("*", "Button", true, false):
 		if n.text.begins_with(tr("menu.shards")) and n.is_visible_in_tree():
@@ -58,8 +59,9 @@ func _ready() -> void:
 		await _shot("shards")
 		await _click(_find_button(main, tr("menu.back")))
 		await _frames(3)
-	var level_btn := _find_button(main, tr("level.greenvale_01.name"))
-	_expect(level_btn != null, "level select lists Riverwatch Crossing")
+	# The campaign opens on the first meadow (open field): every player can start there.
+	var level_btn := _find_button(main, tr("level.greenvale_meadow_01.name"))
+	_expect(level_btn != null and not level_btn.disabled, "level select opens with Foxglove Meadow")
 	await _click(level_btn)
 	await _frames(6)
 	var battle: Battle = main._screen as Battle
@@ -75,18 +77,20 @@ func _ready() -> void:
 		_expect(not battle.hud._tip.visible, "tutorial waits while the enemy card is open")
 		intro._close(true)
 		await _frames(3)
-		_expect(battle.hud._tip.visible and battle.hud._tip_label.text == tr("hint.slot"), "first hint: tap a plot")
-		await _shot("hint_slot")
-		battle.select_slot(11)
+		_expect(battle.hud._tip.visible and battle.hud._tip_label.text == tr("hint.field"), "first hint: build anywhere on the meadow")
+		await _shot("hint_field")
+		var cell: int = battle.get_node("Tutorial")._suggested(battle.sim)
+		battle.select_slot(cell)
 		await _frames(3)
 		_expect(battle.hud._tip_label.text == tr("hint.build"), "second hint: pick and build")
 		await _shot("hint_build")
 		_expect(battle.hud._build_btns.has("archer") and battle.hud._build_btns.has("cannon") and not battle.hud._build_btns.has("venom"),
 			"build menu lists only the towers unlocked on this level")
 		battle.build_selected("archer")
+		_expect(battle.sim.towers.has(cell), "tower built on the meadow")
 		battle.deselect()
 		await _frames(3)
-		_expect(battle.hud._tip_label.text == tr("hint.start"), "third hint: start the wave")
+		_expect(battle.hud._tip_label.text == tr("hint.start_field"), "third hint: start the wave")
 		await _shot("hint_start")
 		for step in [[10, "archer"], [8, "cannon"], [9, "frost"], [7, "arcane"], [11, "ballista"], [6, "venom"]]:
 			battle.select_slot(step[0])

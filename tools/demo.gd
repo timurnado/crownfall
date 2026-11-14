@@ -79,6 +79,9 @@ func _ready() -> void:
 		if lead and lead.progress() > 0.5:
 			if battle.sim.can_cast("meteor"):
 				battle._on_ability_pressed("meteor")
+				# aim where the player can see: the leader may be off screen or under the HUD
+				battle.cam.jump_to(lead.pos)
+				await _frames(2)
 				await _tap(battle.cam.camera.unproject_position(battle.view.enemy_world_pos(lead)))
 				_expect(not battle.sim.can_cast("meteor"), "meteor cast by tapping the battlefield")
 				if not meteor_shot:
