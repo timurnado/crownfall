@@ -135,6 +135,33 @@ Tower unlocks (each level's `towers` list, tested): Greenvale 1 Archer + Cannon,
 
 Balance rule (tested on every level by `test_mixed_defence_beats_every_single_type`, reported by `tools/balance_report.gd`): the best of three mixed plans must score higher than filling the same slots with any single tower type. Score = lives left with abilities + lives left without (a loss counts the fraction of waves survived).
 
+### Open field (maze levels)
+
+Some levels have no road: enemies cross a meadow to the castle gate by the shortest way they can find, and
+the player builds anywhere on a grid of 3.5 m cells to make that way longer. Rules:
+
+- Ground enemies follow a flow field that is recomputed whenever a tower is built or sold; walkers turn
+  from where they stand. Flyers ignore the maze and fly straight to the gate.
+- The path can never be closed: a tower is refused if it would leave any spawn, or any enemy on the meadow,
+  without a way to the gate, and on a cell an enemy stands on. Rocks, shrubs, spawn and gate cells take nothing.
+- Tower stats are the same as on road levels; balance is level data only (gold, waves).
+- UI: tap any cell; the chosen tower shows as a ghost with its range ring, green with a preview of the new
+  walk, or red with "You can't close the path completely". The grid shows only while building; the current
+  walk is a thin line on the grass. First-play hint: "Line towers up to make the enemies' path longer".
+
+| Level | Layout | Cells | Waves | Start gold | Towers |
+|---|---|---|---|---|---|
+| Greenvale M1 "Foxglove Meadow" (Yüksükotu Çayırı) | one spawn in the west forest clearing, gate east; 4 rocks, 3 shrubs | 20 × 14 | 8 | 300 | Archer, Cannon |
+| Greenvale M2 "Thistledown Commons" (Devedikeni Otlağı) | west and north spawns; 12 rocks and shrubs | 20 × 16 | 10 | 320 | Archer, Cannon |
+
+Both open Greenvale (before Greenvale 1) and unlock only Archer + Cannon, so Greenvale 1 still introduces
+nothing new and Frost stays on Greenvale 2. Saves that already have stars on a later level keep it open.
+The bot builds a greedy maze (`BalanceBot.maze_cells`: on-path cells that lengthen the walk most, weighted
+with road cover). Balance report (`tools/maze_report.gd`): M1 walk 67 m → 102 m with the bot's maze, every
+mix wins with and without abilities, best mix 38 vs Archer only 18.9, Cannon only 28; M2 walk 118 m → 223 m,
+mixes win with abilities (15–16 lives), best mix 27 vs Archer 11.5, Cannon 14.8. Both are lost at wave 2
+with no defence. Human players will build better mazes than the bot; tune after playtests.
+
 Greenvale 1 "Riverwatch Crossing": two ground entrances (west road over the bridge, north road) that merge before the castle, one air route. 18 build slots, 10 waves, Warlord finale.
 
 ### Ashen Lands (region 2, opens when Greenvale 6 is won)
