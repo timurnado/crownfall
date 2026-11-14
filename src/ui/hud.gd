@@ -230,6 +230,8 @@ func set_wave_preview(sim: SimWorld) -> void:
 func toast(text: String, color := UiKit.GOLD) -> void:
 	_toast.text = text
 	_toast.add_theme_color_override("font_color", color)
+	# below a first-play hint if one is open, so a warning is never hidden by it
+	_toast.offset_top = maxf(150.0, _tip.offset_top + _tip.size.y + 12.0) if _tip.visible else 150.0
 	if _toast_tween:
 		_toast_tween.kill()
 	_toast.modulate.a = 1.0

@@ -68,7 +68,9 @@ func _measure(level_id: String, q: String, towers: bool, shadows: bool, enemies:
 	var kinds: Array = battle.sim.level.towers  # only what the level unlocks, so every slot is filled
 	battle.sim.gold = 100000
 	var i := 0
-	for slot in (battle.sim.level.build_slots.size() if towers else 0):
+	# Open field: every cell is a slot, so build the bot's maze (a full, legal one).
+	var slots: Array = BalanceBot.maze_cells(battle.sim) if battle.sim.maze else range(battle.sim.level.get("build_slots", []).size())
+	for slot in (slots if towers else []):
 		battle.select_slot(slot)
 		battle.build_selected(kinds[i % kinds.size()])
 		i += 1
