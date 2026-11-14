@@ -21,9 +21,11 @@ const BIOMES := {
 static var quality := "high"
 const QUALITY := {
 	# outer_shadows: trees outside the battlefield cast shadows (a shadow draw per side and species)
-	"low": {"trees": 0.55, "shrubs": 0.5, "shadow_distance": 120.0, "glow": false, "outer_shadows": false},
-	"medium": {"trees": 0.8, "shrubs": 0.75, "shadow_distance": 160.0, "glow": true, "outer_shadows": false},
-	"high": {"trees": 1.0, "shrubs": 1.0, "shadow_distance": 190.0, "glow": true, "outer_shadows": true},
+	# unit_tris: triangles the enemies on screen may cost (shadow pass included) before
+	# they switch to their low-detail meshes (BattleView._update_view_lod)
+	"low": {"trees": 0.55, "shrubs": 0.5, "shadow_distance": 120.0, "glow": false, "outer_shadows": false, "unit_tris": 150000},
+	"medium": {"trees": 0.8, "shrubs": 0.75, "shadow_distance": 160.0, "glow": true, "outer_shadows": false, "unit_tris": 140000},
+	"high": {"trees": 1.0, "shrubs": 1.0, "shadow_distance": 190.0, "glow": true, "outer_shadows": true, "unit_tris": 500000},
 }
 
 var field: TerrainField

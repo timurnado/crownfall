@@ -13,6 +13,9 @@ var _keys: Array = []          # instance index -> key
 var _index: Dictionary = {}    # key -> instance index
 var _data := PackedFloat32Array()
 var _capacity := 0
+var _full: Mesh
+var _low: Mesh
+var _full_tris := 0
 
 
 ## type_id "" makes a batch for any other mesh (set multimesh.mesh yourself).
@@ -22,7 +25,9 @@ func _init(type_id: String) -> void:
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
 	if not type_id.is_empty():
-		multimesh.mesh = UnitModels.mesh(type_id)
+		_full = UnitModels.mesh(type_id)
+		_low = UnitModels.low_mesh(type_id)
+		multimesh.mesh = _full
 		if UnitModels.has_generated(type_id):
 			material_override = material_for(type_id)
 	extra_cull_margin = 4.0
@@ -43,6 +48,24 @@ static func material_for(type_id: String) -> ShaderMaterial:
 			m.set_shader_parameter(k, g[k])
 		_mats[type_id] = m
 	return _mats[type_id]
+
+
+## Triangles this batch draws at full detail (main pass plus shadow pass).
+func full_cost() -> int:
+	if _full == null:
+		return 0
+	if _full_tris == 0:
+		_full_tris = _full.get_faces().size() / 3
+	return count() * _full_tris * (1 if cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else 2)
+
+
+## Far zoom and big crowds: draw the low-detail mesh.
+func set_low_detail(on: bool) -> void:
+	if _full == null:
+		return
+	var want := _low if on else _full
+	if multimesh.mesh != want:
+		multimesh.mesh = want
 
 
 func count() -> int:

@@ -4,6 +4,7 @@ extends Node
 ##   godot --path . --resolution 1920x1080 res://tools/perf.tscn -- level=greenvale_01 qualities=low,medium,high [crowd=60]
 ## Prints one line per (quality, view) and a FAIL line when the phone budget
 ## from docs/TECH.md (700k triangles, 120 draw calls at every zoom) is exceeded.
+## Options: towers=0 enemies=0 shadows=0 crowd=N views=far,default hide=Prefix,... list=1 shots=<dir>
 
 const VIEWS := {"far": 1.0, "default": 0.55, "near": 0.0}  # zoom fraction: 1 = widest
 const FRAMES := 240
@@ -11,12 +12,13 @@ const MAX_TRIS := 700000
 const MAX_DRAWS := 120
 
 var report := PackedStringArray()
+var defaults := {"level": "greenvale_01", "qualities": "low,medium,high"}  # tools/crowd.gd overrides
 var _args := {}
 var _list := false  # list=1: print every visible geometry node at the widest zoom
 
 
 func _ready() -> void:
-	var args := {"level": "greenvale_01", "qualities": "low,medium,high"}
+	var args := defaults.duplicate()
 	for a in OS.get_cmdline_user_args():
 		var kv := a.split("=")
 		if kv.size() == 2:
@@ -104,8 +106,14 @@ func _measure(level_id: String, q: String, towers: bool, shadows: bool, enemies:
 			draws = maxf(draws, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 			tris = maxf(tris, Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 		var frame_ms := (Time.get_ticks_usec() - t0) / 1000.0 / FRAMES
-		report.append("%-6s %-7s frame %5.2f ms (worst %5.2f)  render cpu %5.2f gpu %5.2f ms  draws %4d  tris %7d  enemies %d" % [
-			q, view, frame_ms, worst, cpu / FRAMES, gpu / FRAMES, draws, tris, battle.sim.enemies.size()])
+		var drawn := 0
+		for b in battle.view._batches.values():
+			drawn += b.count()
+		report.append("%-6s %-7s frame %5.2f ms (worst %5.2f)  render cpu %5.2f gpu %5.2f ms  draws %4d  tris %7d  enemies %d (%d drawn)" % [
+			q, view, frame_ms, worst, cpu / FRAMES, gpu / FRAMES, draws, tris, battle.sim.enemies.size(), drawn])
+		if _args.has("shots"):  # shots=<dir>: one PNG per quality and view, to judge by eye
+			DirAccess.make_dir_recursive_absolute(_args.shots)
+			get_viewport().get_texture().get_image().save_png("%s/%s_%s_%s.png" % [_args.shots, level_id, q, view])
 		if view == "far" and _list:
 			_list_geometry(battle)
 		if tris > MAX_TRIS or draws > MAX_DRAWS:

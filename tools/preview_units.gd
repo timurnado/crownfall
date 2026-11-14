@@ -1,6 +1,7 @@
 extends Node3D
 ## Dev tool: every enemy in a row facing the camera (+Z), under game lighting.
-## tools/shot.sh res://tools/preview_units.tscn -- out=/tmp/units.png [side=1] [phase=0.25 walk=1 status=0 flash=0]
+## tools/shot.sh res://tools/preview_units.tscn -- out=/tmp/units.png [side=1] [phase=0.25 walk=1 status=0 flash=0] [low=1]
+## low=1: the low-detail meshes drawn at far zoom and in big crowds.
 
 func _ready() -> void:
 	var args := {}
@@ -28,12 +29,13 @@ func _ready() -> void:
 			# Animated material, frozen at one gait phase: phase=0.25 walk=1 status=0..3 flash=0..1
 			var batch := UnitBatch.new(ids[i])
 			add_child(batch)
+			batch.set_low_detail(args.get("low", "0") == "1")
 			var custom := Color(float(args.phase), float(args.get("walk", "1")), float(args.get("status", "0")), float(args.get("flash", "0")))
 			batch.put(0, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * BattleView.UNIT_SCALE), pos), custom)
 			batch.flush()
 			continue
 		var mi := MeshInstance3D.new()
-		mi.mesh = UnitModels.mesh(ids[i])
+		mi.mesh = UnitModels.low_mesh(ids[i]) if args.get("low", "0") == "1" else UnitModels.mesh(ids[i])
 		mi.scale = Vector3.ONE * BattleView.UNIT_SCALE
 		mi.position = pos
 		mi.rotation.y = yaw

@@ -48,7 +48,7 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 
 | Item | Budget | Vertical slice today |
 |---|---|---|
-| Triangles in view | ≤ 700k | medium 615k–655k, low 395k–450k, high ~830k–900k (desktop only); foliage dominates, ground detail adds ~75k on medium. 150 enemies add ~450k (see below) |
+| Triangles in view | ≤ 700k | medium 505k–580k, low 350k–410k, high ~780k–800k (desktop only); foliage dominates. 150 enemies: medium 610k–664k with low-detail unit meshes (see below) |
 | Draw calls (incl. shadow pass) | ≤ 120 | medium 71–89, low 68–78 (18 towers + a wave); 40 extra enemies: medium ≤ 110 (2026-11-14, see below) |
 | Active enemies | 150 | sim cost is linear, ~2.7k range checks per tick at 18 towers |
 | Textures | ≤ 120 MB VRAM | 20 × 1k maps + 3 leaf atlases, ASTC on device |
@@ -123,6 +123,32 @@ Draw calls far / default / near, 18 towers + a wave, 1920×1080, medium (before 
 Low: 77 / 78 / 68 (Greenvale 1). High: 107 / 102 / 87 draws but ~800k triangles (desktop preset, over the
 phone triangle budget on purpose). Triangles on medium: 507k–581k in a normal battle, 650k–722k with 40
 extra enemies (step "crowd" below brings enemy triangles down).
+
+#### Crowd of 150 (2026-11-14)
+
+`tools/crowd.tscn` (same report as perf, defaults `level=greenvale_06 qualities=low,medium crowd=150`):
+150 extra enemies of every type spread along the roads, towers on every slot, a wave running.
+- every generated enemy has a low-detail mesh at 25 % (`assets/models/enemies/lod/`, 375 triangles,
+  warlord 750; cut from the 6k raw model, placed by the full model's bounds so both line up);
+- units outside the camera frustum (+6 m for shadows) are not put into their batch, since a MultiMesh draws
+  every instance it holds;
+- `BattleView._update_view_lod`: low detail at the widest fifth of the zoom range (units ~30 px tall), and
+  closer in only while the units on screen would cost more than the preset's `unit_tris` (medium 140k
+  including the shadow pass, low 150k, high 500k), back to full below 80 % so it does not flicker. Normal
+  waves at default zoom keep full detail; 100+ units at near zoom look coarser (blobby heads), the price
+  of the budget.
+- `ArrayMesh.shadow_mesh` was tried for cheap unit shadows: no effect on MultiMesh draws in the Mobile
+  renderer, dropped.
+
+Triangles / draw calls far / default / near, medium, 1920×1080 (before: ~1.02M–1.08M at every zoom):
+
+| Level | Far | Default | Near |
+|---|---|---|---|
+| Greenvale 1 | 664k / 104 | 660k / 103 | 611k / 91 |
+| Greenvale 3 | 651k / 107 | 648k / 109 | 635k / 94 |
+| Greenvale 6 | 656k / 109 | 626k / 103 | 638k / 94 |
+
+Low on Greenvale 6: 401k / 418k / 441k, 84–94 draws. Frame time on the RTX 4060 stays ~5 ms.
 "high" exceeds the phone triangle budget on purpose: it is the desktop default; phones default to medium.
 
 Software Vulkan (Mesa lavapipe, used for screenshots on the Linux machine) renders sRGB textures and vertex

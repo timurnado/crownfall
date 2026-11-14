@@ -229,7 +229,44 @@ func _next_wave_has_air() -> bool:
 	return false
 
 
+## Units only go into their batch while near the view: a MultiMesh draws every
+## instance it holds, so at near zoom the crowd off screen would still cost
+## triangles. Units use their low-detail meshes from LOD_ZOOM (zoom fraction,
+## 0 near, 1 widest; a unit is ~30 px tall there), and closer in only while the
+## crowd on screen would cost more than the quality preset's `unit_tris`
+## (back to full detail below 80 % of it, so it does not flicker).
+const LOD_ZOOM := 0.8
+var _low_detail := false
+const VIEW_MARGIN := 6.0  # metres beyond the frustum still drawn (shadows reach in)
+var _frustum: Array[Plane] = []
+
+
+func _in_view(p: Vector3) -> bool:
+	for plane in _frustum:
+		if plane.distance_to(p) > VIEW_MARGIN:
+			return false
+	return true
+
+
+func _update_view_lod() -> void:
+	_frustum.clear()
+	var c := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if c == null:
+		return
+	_frustum.assign(c.get_frustum())
+	var rig := c.get_parent() as StrategyCamera
+	var cost := 0
+	for b in _batches.values():
+		cost += b.full_cost()
+	var budget := float(WorldBuilder.QUALITY[WorldBuilder.quality].unit_tris)
+	_low_detail = cost > budget or (_low_detail and cost > budget * 0.8)
+	var far := rig != null and rig.distance >= lerpf(rig.min_distance, rig.max_distance, LOD_ZOOM)
+	for b in _batches.values():
+		b.set_low_detail(_low_detail or far)
+
+
 func _sync_enemies(delta: float) -> void:
+	_update_view_lod()
 	var k := 1.0 - exp(-18.0 * delta)
 	var t := Time.get_ticks_msec() * 0.001
 	for e in sim.enemies:
@@ -263,6 +300,10 @@ func _sync_enemies(delta: float) -> void:
 		n.hp = hp
 		n.flash = maxf(0.0, float(n.flash) - delta)
 		var status := 3.0 if frozen else (1.0 if e.slow_time > 0.0 else (4.0 if e.burn_time > 0.0 else (2.0 if e.poison_time > 0.0 else 0.0)))
+		if not _in_view(n.pos + Vector3(0, n.h * 0.5, 0)):
+			_batch(n.type).drop(e.uid)
+			_bars.drop(e.uid)
+			continue
 		_batch(n.type).put(e.uid, xf, Color(n.phase, n.walk, status, 1.0 if n.flash > 0.0 else 0.0))
 		var boss: bool = e.def.get("boss", false)
 		if e.health < e.max_health or e.shield < e.max_shield or boss:

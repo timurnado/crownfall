@@ -22,7 +22,7 @@
 
 - [x] 1. Two-branch tier 3 for Archer and Cannon
 - [x] 2. Draw calls at the widest zoom below 120 (from 147): now 71–89 in a normal battle, ≤ 110 with 40 extra enemies (TECH.md)
-- [ ] 3. 150-enemy crowd below 700k triangles on medium (enemy LOD meshes, `tools/crowd` load test)
+- [x] 3. 150-enemy crowd below 700k triangles on medium: 610k–664k at every zoom (`tools/crowd.tscn`, TECH.md)
 - [ ] 4. Ashen Lands: volcanic biome, lava, 3 levels, unlocked by Greenvale 6
 - [ ] 5. Achievements (about ten, menu page, toast in battle, saved, tested)
 - [ ] 6. Ashen Lands boss proposal in GAME_DESIGN.md

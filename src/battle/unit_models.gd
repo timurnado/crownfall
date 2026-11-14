@@ -17,6 +17,10 @@ static func height(type_id: String) -> float:
 
 
 const GLB_PATH := "res://assets/models/enemies/%s.glb"
+## Low-detail versions (25 % of the triangles, cut from the raw model with
+## tools/gen3d/decimate_glb.py): drawn at far zoom and for every unit's shadow,
+## so a crowd of 150 stays inside the phone triangle budget.
+const LOD_PATH := "res://assets/models/enemies/lod/%s.glb"
 ## Generated vertex colours come out darker than the concept art. CONCEPT_RATIO
 ## is concept-art luminance / mean vertex-colour luminance per model (measured
 ## once from the crops); LIGHT scales that for the game's sun and ambient, so
@@ -72,20 +76,37 @@ static func mesh(type_id: String) -> Mesh:
 	return _cache[type_id]
 
 
+## The low-detail mesh, or the full one when there is none (code-built figures
+## are already light).
+static func low_mesh(type_id: String) -> Mesh:
+	var key := type_id + "|low"
+	if not _cache.has(key):
+		var low := _glb_mesh(type_id, true)
+		_cache[key] = low if low else mesh(type_id)
+	return _cache[key]
+
+
 ## Generated model (tools/gen3d) scaled to the unit's height, feet on y = 0,
 ## facing +Z. Null when there is no model for this enemy.
 static var yaw_override := {}
 
 
-static func _glb_mesh(type_id: String) -> Mesh:
-	var path := GLB_PATH % type_id
+static func _load_glb(path: String) -> Mesh:
 	if not ResourceLoader.exists(path):
 		return null
 	var scene: Node = (load(path) as PackedScene).instantiate()
 	var found := scene.find_children("*", "MeshInstance3D", true, false)
 	var src: Mesh = (found[0] as MeshInstance3D).mesh if not found.is_empty() else null
 	scene.free()
+	return src
+
+
+static func _glb_mesh(type_id: String, low := false) -> Mesh:
+	var src := _load_glb(GLB_PATH % type_id)
 	if src == null:
+		return null
+	var geo := _load_glb(LOD_PATH % type_id) if low else src
+	if geo == null:
 		return null
 	var b := _body_brightness(type_id)
 	if not _mats.has(b):
@@ -101,9 +122,10 @@ static func _glb_mesh(type_id: String) -> Mesh:
 	var turn := Basis(Vector3.UP, deg_to_rad(float(yaw_override.get(type_id, GLB_YAW.get(type_id, 0.0)))))
 	var xf := Transform3D(turn.scaled(Vector3.ONE * k), turn * Vector3(-aabb.get_center().x * k, 0, -aabb.get_center().z * k) * 1.0 + Vector3(0, -aabb.position.y * k, 0))
 	# No UVs in generated meshes, so no tangents: copy the surface directly.
+	# Placed by the full model's bounds, so both detail levels line up exactly.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.append_from(src, 0, xf)
+	st.append_from(geo, 0, xf)
 	st.deindex()
 	_add_weapons(st, type_id)
 	var out := st.commit()
