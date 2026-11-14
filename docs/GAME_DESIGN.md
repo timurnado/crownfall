@@ -58,36 +58,64 @@ Rules stay generic: `multishot` (targets per volley) and `burn_dps`/`burn_durati
 | Goblin Archer | suppresses the nearest tower's fire rate | kill early; placement depth |
 | Cursed Beast | 75 % magic resist, immune to slow | physical damage |
 | The Warlord (boss) | 3200 HP, rallies escorts (+35 % speed), ends the level if he gets through | everything, saved abilities |
+| The Cinder Colossus (Ashen boss) | 5200 HP, armour 70 %, fire does 80 % less, sheds Cinder Spawn and slows nearby towers at 66 % / 33 % | Frost to quench its armour, then Ballista and Cannon; Frost Nova |
+| Cinder Spawn (from the Colossus) | fast, armour and magic resist 50 %, never burns | Archer, Arcane, Meteor |
 
-Planned bosses: The Cinder Colossus (Ashen Lands, proposal below), The Ancient Dragon (flying, Frostpeak), The Corrupted Guardian (Cursed Realm).
+Planned bosses: The Ancient Dragon (flying, Frostpeak), The Corrupted Guardian (Cursed Realm). The Cinder Colossus (Ashen Lands) is in, see below.
 
-### Proposal: The Cinder Colossus (Ashen Lands boss, not implemented)
+### The Cinder Colossus (Kül Devi), Ashen Lands boss
 
-The Ashen Lands end on the Warlord, which players already beat in Greenvale 6. A boss of their own would give
-the region a finale and a reason to build Frost Towers, which armour-heavy waves otherwise push out.
+Leads the last wave of Ashen 3 in place of the Warlord (who stays the Greenvale boss). A slow giant of cooled
+basalt with lava showing through cracks; it climbs out of the lava beside the north bridge (wave group
+`start`: it spawns 66 m along the road, just past the bridge) and stands rising for 2.5 s before it walks.
 
-- **Who:** a slow giant of cooled basalt with lava showing through cracks; it climbs out of the lava at the
-  start of the last wave. It looks like the region (crust and glow from `lava.gdshader`), and is generated
-  locally with TripoSR like the other enemies (3k faces, 750 at low detail). Its name in Turkish is Kül Devi.
-- **Numbers (starting point for the balance report):** 5200 HP, armour 55 %, magic resist 0, speed 1.1,
-  bounty 300. As with the Warlord, the level ends if it reaches the gate.
-- **Quench (the counter):** each frost hit cools the crust, lowering its armour by 10 points for 3 s, down
-  to a floor of 15 %. Frost Nova sets the floor at once for 4 s; frost still slows it, as it does other bosses.
-  This puts frost in front of the ballistas and gives players a reason to use it in the Ashen Lands.
-- **Molten core (the threat):** at 66 % and 33 % HP it sheds two Cinder Spawn, small, fast fire creatures
-  (resist 50 %, immune to burning, 1 life). Each split also puts out a heat aura for 6 s: towers within
-  5 m fire 25 % slower. This works like the Goblin Archer's suppression, so it reuses an existing rule.
-- **Fire does nothing:** burning from the Fire Bomb branch and Meteor damage are reduced by 80 % against it,
-  but Meteor still kills the spawn. This changes how a tier-3 choice plays out, not just numbers.
-- **Where:** either replace the Warlord in Ashen 3, or add Ashen 4 "Heart of the Mountain" as the region
-  finale and keep Ashen 3 as it is. The owner decides; adding Ashen 4 means one more level to balance and screenshot.
-- **Balance targets (as for every level):** winnable without abilities. A build without frost still wins
-  at one star, so frost helps but is not forced. Arcane-only and the best single type lose. Three stars
-  need quenching or saved abilities.
-- **Work if approved:** data-driven flags in `enemies.json` (`quench`, `split`, `heat_aura`, `fire_resist`)
-  checked by `DataLoader.validate`; a sim rule and test for each; the model, low-detail mesh and enemy card;
-  a boss intro hint; and new achievements ("Quenched": defeat it while it is quenched). Sound needs a
-  decision too, since the current effects were generated with a paid service.
+- **Numbers:** 5200 HP, armour 70 %, magic resist 0, speed 1.1, slow resist 50 %, bounty 300, leak 20 (the
+  level ends if it reaches the gate).
+- **Quench (the counter):** each hit that slows (Frost Tower) lowers its armour by 15 points for 4 s, down to
+  15 %; Frost Nova holds it at 15 % for 4 s at once (and freezes it 1 s, as other bosses). It turns grey and
+  its lava dims while quenched.
+- **Molten core (the threat):** at 66 % and 33 % health it sheds two Cinder Spawn (90 HP, armour 50 %, magic
+  resist 50 %, speed 4.0, never burn, 1 life) just behind it, and for 6 s towers within 5 m of it fire 25 %
+  slower (the Goblin Archer's suppression rule, moving with it). Burning and poison can cross a threshold too.
+- **Fire does little:** burning (Fire Bomb) and Meteor deal 80 % less to it; Meteor still kills the spawn.
+- **Rules are data:** `quench`, `split` (with `aura`), `fire_resist`, `burn_immune`, `emerge`, `minion` in
+  `enemies.json`, `fire` on Meteor in `abilities.json`, all checked by `DataLoader.validate`; any enemy can use
+  them. Rule tests and balance targets: `tests/test_colossus.gd`.
+
+Changed from the proposal: armour 70 % instead of 55 % and quench 15 points for 4 s instead of 10 for 3 s.
+At 55 % the ballista's armour pierce (80 % at tier 3) left almost nothing for quenching to remove, so frost
+made no measurable difference. Spawn numbers were not in the proposal.
+
+Balance (`tools/boss_report.gd`, bot plans on Ashen 3; percent = how far along its road the boss got before
+it fell, it starts at 50 %):
+
+| Plan | With abilities | Without |
+|---|---|---|
+| auto mix (2 frost) | won, 20 lives, 78 % | won, 9 lives, 79 % |
+| armour mix | won, 20, 74 % | won, 14, 76 % |
+| swarm mix (3 frost) | won, 20, 75 % | won, 18, 75 % |
+| auto mix without frost | won, 14, 85 % | won, 4, 86 % |
+| auto mix, quench rule switched off | won, 20, 81 % | won, 9, 81 % |
+| any single tower type | lost before the boss wave | lost |
+
+So: winnable without abilities, a build without frost still wins (at one star), frost lets the boss fall
+earlier, and the boss is all or nothing: in every plan it either dies or ends the level. The margin for the
+no-frost build is narrow: at 6000 HP it already loses without abilities, while the frost builds hold to about
+8500 HP. The tougher the boss, the more quenching counts: at 7000 HP the auto mix kills it at 85 % of its road
+with the quench rule and at 94 % without. Three stars are decided by the earlier waves, not by the boss: the swarm mix reaches
+them without abilities. Needs human playtests.
+
+Model: a code-built stand-in (`UnitModels.CODED`, 3.3k triangles) until a concept image exists for TripoSR.
+Wanted: `art/concepts/enemies/cinder_colossus.png` (and optionally `cinder_spawn.png`), one figure alone, whole
+body in frame from head to feet, nothing overlapping it, plain light background, three-quarter front view,
+standing upright with arms hanging (no extreme pose; thin parts melt in TripoSR). Prompt used for the stand-in
+look: *"A colossal hunched golem of cooled black basalt, 4 metres tall, realistic medieval-fantasy style, muted
+palette. Heavy boulder shoulders with grey ash crags, long arms ending in boulder fists near the ground, short
+thick legs on broad flat feet. Bright orange-yellow lava glows through irregular cracks all over the crust and a
+jagged split down the chest; small head sunk between the shoulders under a heavy brow, two narrow burning eye
+slits. No weapon, no armour, no other figures. Full body, three-quarter front view, plain light grey
+background."* Spawn: *"A small hunched imp made of glowing embers inside a cracked black shell, knee height,
+thin limbs, burning eyes, three ember spikes down its back; full body, plain light grey background."*
 
 ## Abilities
 
@@ -120,7 +148,7 @@ Greenvale 1 "Riverwatch Crossing": two ground entrances (west road over the brid
 Volcanic biome (`WorldBuilder.BIOMES.ashen`): ash and basalt ground (Poly Haven CC0), a lava flow with
 glowing cracks instead of the river (`lava.gdshader`, banks glow where they meet it), burnt bare trees,
 embers rising off the lava, smoky orange light and thick fog; no birds, shrubs or grass. Every tower is
-available; no new enemies. The waves lean on armour: Orc Guards, Siege Brutes and Stone Trolls carry at least
+available; the only new enemy is the region's boss (below). The waves lean on armour: Orc Guards, Siege Brutes and Stone Trolls carry at least
 60 % of each level's enemy health (tested). Cursed Beasts (75 % magic resist) come every other wave from
 wave 3, so an all-Arcane answer to armour fails (it loses every Ashen level in the balance report).
 
@@ -128,7 +156,7 @@ wave 3, so an all-Arcane answer to armour fails (it loses every Ashen level in t
 |---|---|---|---|---|
 | Ashen 1 "Cinder Road" | west and north roads merge, then one bridge over the lava to the castle | 16 | 12 | 560 |
 | Ashen 2 "The Molten Ford" | lava runs north-south; the west road crosses it and joins the east road | 17 | 16 | 470 |
-| Ashen 3 "Warlord's Forge" | three roads (north and east over two bridges) merge; Warlord finale | 18 | 18 | 620 |
+| Ashen 3 "Warlord's Forge" | three roads (north and east over two bridges) merge; Cinder Colossus finale | 18 | 18 | 620 |
 
 Slots from `tools/design_slots.py`, then pushed at least 11 m from the lava line where that keeps them off
 the road; houses keep 13 m (`house_river_clear`). Balance report (lives left with / without abilities, best mix):

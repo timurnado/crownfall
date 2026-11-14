@@ -7,7 +7,7 @@
 | 0 Research + design | Done: `TECH.md`, `GAME_DESIGN.md`, `ASSET_PIPELINE.md`, this file |
 | 1 Foundation | Done: project, data layer, sim, save, input, camera, tests, tooling. Not done: device export presets + Codemagic workflow |
 | 2 Vertical slice (Greenvale 1) | Playable end to end on desktop/software renderer: 6 towers, 8 enemies + boss, 10 waves, abilities, upgrades, sell, targeting modes, HUD, save; main menu with campaign, settings (sound, music, language, graphics quality, reset) and credits; menu, battle and boss music; build menu with tower names and prices, hit flash and topple deaths, result screen with stats, confirm before leaving or restarting; new-enemy cards with a turning 3D portrait, what it does and what counters it; first-play hints (tap a plot, build, start, upgrade, flyers, abilities, boss) that show once and close when done. Towers are hand-modelled in code after the concept sheet (`TowerKit`) with the world's PBR materials; castle, bridge and village houses are hand-modelled (`Structures`); camera glides after a swipe and double tap zooms toward a point; chimney smoke and circling birds (`Ambient`); trees are procedural with branches and leaf-card clusters (`Trees`); all nine enemies use generated 3D models (TripoSR, decimated to 1.5k faces, 3k for the boss) walking procedurally in `unit.gdshader` (legs, arms, bob, harpy wings), one batched draw call per type, with code-drawn weapons (spear, staff, bow, knife, great axe); ground detail (grass tufts, pebbles, slope outcrops) and river flow with bank foam; effects for arrows (streaks), cannon (debris, smoke), frost (shards), venom (splash, cloud), meteor (fire trail) and a camera shake when the boss arrives; first look on a real GPU (RTX 4060) with measured frame times and draw calls in `TECH.md`; 23 generated sound effects + ambience are wired in but have not been listened to or mixed by a human; never run on a phone |
-| 3 Core game | Greenvale complete (6 levels): 2 Millbrook Ford, 3 Thornwood Pass, 4 Hollowmere Bend, 5 Briarwatch Fork, 6 Crownfield Gate; levels unlock in order; towers unlock through the campaign (Archer + Cannon first, one new tower per level); Crown Shards (one per best star) buy three small capped perks (start gold, ability cooldown, sell refund), save v2 with migration; every level is proven winnable and losable, and a mixed defence beats every single-tower strategy on every level (tests); two-branch tier 3 for Archer (Marksman / Arrow Volley) and Cannon (Mortar / Fire Bomb) with own models, projectiles and tests |
+| 3 Core game | Greenvale complete (6 levels): 2 Millbrook Ford, 3 Thornwood Pass, 4 Hollowmere Bend, 5 Briarwatch Fork, 6 Crownfield Gate; levels unlock in order; towers unlock through the campaign (Archer + Cannon first, one new tower per level); Crown Shards (one per best star) buy three small capped perks (start gold, ability cooldown, sell refund), save v2 with migration; every level is proven winnable and losable, and a mixed defence beats every single-tower strategy on every level (tests); two-branch tier 3 for Archer (Marksman / Arrow Volley) and Cannon (Mortar / Fire Bomb) with own models, projectiles and tests; Ashen Lands (3 levels) and achievements; the Cinder Colossus ends Ashen 3 (quench, split + heat aura, fire resistance, climbs out of the lava; code-built stand-in model until a concept exists) |
 | 4–5 | Not started |
 
 ## Next milestones
@@ -25,7 +25,15 @@
 - [x] 3. 150-enemy crowd below 700k triangles on medium: 610k–664k at every zoom (`tools/crowd.tscn`, TECH.md)
 - [x] 4. Ashen Lands: volcanic biome, lava, 3 levels, unlocked by Greenvale 6 (GAME_DESIGN.md, `tests/test_ashen.gd`)
 - [x] 5. Achievements: eleven, menu page, banner in battle, save v3 with migration (`tests/test_achievements.gd`, flow and demo check them)
-- [x] 6. Ashen Lands boss proposal in GAME_DESIGN.md (The Cinder Colossus; not implemented, needs owner decision on where it goes)
+- [x] 6. Ashen Lands boss proposal in GAME_DESIGN.md (The Cinder Colossus)
+
+### Cinder Colossus (owner's request, 2026-11-14)
+
+- [x] Sim rules as data (quench, split + heat aura, fire resistance, emerge, minions), validated and tested; replaces the Warlord in Ashen 3's last wave (`tests/test_colossus.gd`, `tools/boss_report.gd`)
+- [x] Code-built stand-ins for the Colossus and Cinder Spawn in the generated-model format, lava cracks that glow and dim when quenched
+- [x] Enemy card, rising out of the lava, split and heat-aura effects, lava death (`tools/boss_scene.tscn`, screenshots 32–37)
+- [ ] Concept image `art/concepts/enemies/cinder_colossus.png` (owner) → TripoSR model + low-detail mesh, replacing the stand-in
+- [ ] Optional from the proposal: a "Quenched" achievement; own sounds (split and death reuse the meteor impact)
 
 ## Risk register
 
@@ -40,8 +48,11 @@
 | 7 | Engine built-in triplanar material rendered unlit with shadows in this setup | Low | Replaced by our own `triplanar.gdshader`; avoid `uv1_triplanar` |
 | 8 | AI-asset licensing (OpenArt, ElevenLabs, image-to-3D tools) | Medium | Only paid-plan outputs with commercial rights; every file logged in `ASSET_REGISTER.md` |
 | 9 | 150 enemies on screen exceed the triangle budget (~1M on medium) | Low | Real waves peak well below 150; unit shadows off on low; per-type LOD meshes if a later level needs bigger crowds |
+| 10 | Ashen 3 boss is all or nothing (leak 20 ends the level); without frost the bot wins with little margin (loses at 6000 HP); quench gains only 3 % of road at 5200 HP in bot play | Medium | Numbers in GAME_DESIGN.md; `tools/boss_report.gd -- ashen_03 5200,6000,...` for tuning; human playtests |
 
 ## Decisions that need the owner
 
 - Approve a paid image-to-3D tool (or a freelance 3D artist) for characters and towers.
 - Bundle ids / app names for App Store and AppGallery before the first device build.
+- Concept image for the Cinder Colossus (brief and prompt in GAME_DESIGN.md) so it gets a generated model.
+- Ashen 3 is still called "Warlord's Forge" though the Warlord no longer appears there: keep or rename.
