@@ -1,0 +1,63 @@
+# Codemagic: builds Towerward for iOS and uploads it to TestFlight.
+# Setup steps (Turkish): docs/TESTFLIGHT.md
+#
+# Needs in Codemagic (Team settings):
+#   - App Store Connect API key integration (the one used for Kalan); its name below.
+#   - Environment variable group "towerward" with APPLE_TEAM_ID (10-character Apple team id).
+
+workflows:
+  ios-testflight:
+    name: iOS → TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Kalan App Store Connect
+    environment:
+      groups:
+        - towerward
+      xcode: latest
+      vars:
+        GODOT_VERSION: "4.7.2"
+        BUNDLE_ID: com.timurnado.towerward
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.timurnado.towerward
+    scripts:
+      - name: Install Godot and export templates
+        script: |
+          set -e
+          cd "$HOME"
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          unzip -q godot.zip
+          curl -sSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          TDIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TDIR"
+          unzip -q templates.tpz -d "$HOME/tpl"
+          mv "$HOME/tpl/templates/"* "$TDIR/"
+          echo "GODOT=$HOME/Godot.app/Contents/MacOS/Godot" >> "$CM_ENV"
+      - name: Import project and run tests
+        script: |
+          set -e
+          "$GODOT" --headless --path . --import
+          "$GODOT" --headless --path . -s tests/run_tests.gd
+      - name: Export Xcode project
+        script: |
+          set -e
+          if [ -z "$APPLE_TEAM_ID" ]; then echo "Set APPLE_TEAM_ID in the 'towerward' variable group"; exit 1; fi
+          sed -i '' "s/TEAMID_SET_BY_CI/${APPLE_TEAM_ID}/" export_presets.cfg
+          sed -i '' "s/^application\/version=\"1\"/application\/version=\"${PROJECT_BUILD_NUMBER}\"/" export_presets.cfg
+          mkdir -p build/ios
+          "$GODOT" --headless --path . --export-release "iOS" build/ios/Towerward.ipa
+          ls build/ios
+      - name: Code signing
+        script: xcode-project use-profiles --project build/ios/Towerward.xcodeproj
+      - name: Build IPA
+        script: xcode-project build-ipa --project build/ios/Towerward.xcodeproj --scheme Towerward
+    artifacts:
+      - build/ios/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        # Upload only; internal testers get the build once Apple has processed it.
+        submit_to_testflight: false

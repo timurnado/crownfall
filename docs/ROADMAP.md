@@ -54,5 +54,8 @@
 
 - Approve a paid image-to-3D tool (or a freelance 3D artist) for characters and towers.
 - Bundle ids / app names for App Store and AppGallery before the first device build.
-- Concept image for the Cinder Colossus (brief and prompt in GAME_DESIGN.md) so it gets a generated model.
-- Ashen 3 is still called "Warlord's Forge" though the Warlord no longer appears there: keep or rename.
+
+## Next session (prepared 2026-11-14)
+
+- On the GPU machine: convert `art/concepts/enemies/cinder_colossus.png` and `cinder_spawn.png` with TripoSR (tools/gen3d) into `assets/models/enemies/cinder_colossus.glb` and `cinder_spawn.glb`, with low-detail versions like the other enemies; check brightness (lava glow should stay visible).
+- iPhone: `export_presets.cfg` (iOS, `com.timurnado.towerward`, Xcode project only) and `codemagic.yaml` (`ios-testflight`) are in the repo; owner steps in `docs/TESTFLIGHT.md`. Never built yet.

@@ -156,7 +156,7 @@ wave 3, so an all-Arcane answer to armour fails (it loses every Ashen level in t
 |---|---|---|---|---|
 | Ashen 1 "Cinder Road" | west and north roads merge, then one bridge over the lava to the castle | 16 | 12 | 560 |
 | Ashen 2 "The Molten Ford" | lava runs north-south; the west road crosses it and joins the east road | 17 | 16 | 470 |
-| Ashen 3 "Warlord's Forge" | three roads (north and east over two bridges) merge; Cinder Colossus finale | 18 | 18 | 620 |
+| Ashen 3 "Colossus Caldera" | three roads (north and east over two bridges) merge; Cinder Colossus finale | 18 | 18 | 620 |
 
 Slots from `tools/design_slots.py`, then pushed at least 11 m from the lava line where that keeps them off
 the road; houses keep 13 m (`house_river_clear`). Balance report (lives left with / without abilities, best mix):
