@@ -36,28 +36,26 @@ func test_batch_switches_detail_and_counts_cost() -> void:
 	b.free()
 
 
-func test_coded_stand_ins_match_the_generated_format() -> void:
-	# Enemies without a generated model yet are drawn by code in the same format:
-	# one vertex-coloured surface, feet on the ground, the table height, a light
-	# triangle count (no separate low mesh), and lava cracks marked to glow.
-	for id in UnitModels.CODED:
+func test_lava_models_glow_at_both_detail_levels() -> void:
+	# The Cinder Colossus and its spawn are generated models whose lava cracks are
+	# marked to glow (vertex alpha 0.85); the low mesh keeps the marks, and both
+	# walk with the unit shader, which dims the glow when they are quenched.
+	for id in UnitModels.GLOWS:
 		check(db().enemies.has(id), "%s is a real enemy" % id)
-		if UnitModels.has_generated(id):
-			continue  # the generated model took over: the LOD test above covers it
-		var m := UnitModels.mesh(id)
-		eq(m.get_surface_count(), 1, "%s: one surface" % id)
-		var arrays := m.surface_get_arrays(0)
-		check(arrays[Mesh.ARRAY_COLOR] != null, "%s: vertex colours" % id)
-		var glow := 0
-		for c in arrays[Mesh.ARRAY_COLOR]:
-			if c.a > 0.8 and c.a < 0.9:
-				glow += 1
-		check(glow > 0, "%s: has glowing lava" % id)
-		var a := m.get_aabb()
-		near(a.end.y, UnitModels.height(id), "%s: height" % id, 0.02)
+		check(UnitModels.has_generated(id), "%s has a generated model" % id)
+		for m in [UnitModels.mesh(id), UnitModels.low_mesh(id)]:
+			var cols: PackedColorArray = m.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+			var glow := 0
+			for c in cols:
+				if c.a > 0.8 and c.a < 0.9:
+					glow += 1
+			check(glow > cols.size() * 0.02 and glow < cols.size() * 0.5, "%s: some of it glows (%d of %d vertices)" % [id, glow, cols.size()])
+		var a := UnitModels.mesh(id).get_aabb()
+		near(a.size.y, UnitModels.height(id), "%s: height" % id, 0.05)
 		check(a.position.y > -0.15, "%s: feet on the ground" % id)
-		var tris := m.get_faces().size() / 3
-		check(tris <= 3500, "%s: %d triangles (the Warlord has ~3100)" % [id, tris])
+		check(a.size.z >= a.size.x * 0.9 if UnitModels.gait(id).get("quad", 0.0) > 0.5 else a.size.x > a.size.z, "%s faces +Z" % id)
+		var tris := UnitModels.mesh(id).get_faces().size() / 3
+		check(tris <= 3100, "%s: %d triangles (boss budget 3000)" % [id, tris])
 		var b := UnitBatch.new(id)
 		check(b.material_override is ShaderMaterial, "%s: walks with the unit shader" % id)
 		b.free()

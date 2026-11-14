@@ -112,3 +112,22 @@ Brightness per model (`UnitModels.CONCEPT_RATIO`) is concept-art luminance / mea
 re-measure it if a model is regenerated. The walk is procedural (`unit.gdshader`, `UnitModels.GAIT`).
 Weapons TripoSR melts (spear, staff, bow, axe) are drawn in code (`UnitModels._add_weapons`); hand
 positions there are measured on the current meshes, so re-check them after regenerating a model.
+
+## Cinder Colossus and Cinder Spawn
+
+Solo concepts (owner, plain background). The spawn is a four-legged hound drawn side-on, so it gets
+`GLB_YAW -90` and the four-legged gait. The lava is marked after decimation so both detail levels glow:
+
+```bash
+python tools/gen3d/image_to_glb.py ... --height 4.4 --faces 6000 art/concepts/enemies/cinder_colossus.png art/models_raw/enemies/cinder_colossus.glb
+python tools/gen3d/image_to_glb.py ... --height 1.0 --faces 6000 art/concepts/enemies/cinder_spawn.png art/models_raw/enemies/cinder_spawn.glb
+python tools/gen3d/decimate_glb.py art/models_raw/enemies/cinder_colossus.glb assets/models/enemies/cinder_colossus.glb 3000
+python tools/gen3d/decimate_glb.py art/models_raw/enemies/cinder_colossus.glb assets/models/enemies/lod/cinder_colossus.glb 750
+python tools/gen3d/decimate_glb.py art/models_raw/enemies/cinder_spawn.glb assets/models/enemies/cinder_spawn.glb 1500
+python tools/gen3d/decimate_glb.py art/models_raw/enemies/cinder_spawn.glb assets/models/enemies/lod/cinder_spawn.glb 375
+for f in assets/models/enemies/cinder_*.glb assets/models/enemies/lod/cinder_*.glb; do python tools/gen3d/mark_glow.py $f; done
+```
+
+Auto tilt: 0° (colossus), 15° (spawn). `mark_glow.py` gives orange vertices alpha 0.85 (glowing body in
+`unit.gdshader`) and pushes them toward lava orange; about 6 % of the colossus and 19 % of the spawn glow.
+Brightness ratios (concept / vertex luminance): colossus 1.70, spawn 1.46.

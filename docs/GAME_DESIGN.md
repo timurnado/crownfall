@@ -105,17 +105,11 @@ no-frost build is narrow: at 6000 HP it already loses without abilities, while t
 with the quench rule and at 94 % without. Three stars are decided by the earlier waves, not by the boss: the swarm mix reaches
 them without abilities. Needs human playtests.
 
-Model: a code-built stand-in (`UnitModels.CODED`, 3.3k triangles) until a concept image exists for TripoSR.
-Wanted: `art/concepts/enemies/cinder_colossus.png` (and optionally `cinder_spawn.png`), one figure alone, whole
-body in frame from head to feet, nothing overlapping it, plain light background, three-quarter front view,
-standing upright with arms hanging (no extreme pose; thin parts melt in TripoSR). Prompt used for the stand-in
-look: *"A colossal hunched golem of cooled black basalt, 4 metres tall, realistic medieval-fantasy style, muted
-palette. Heavy boulder shoulders with grey ash crags, long arms ending in boulder fists near the ground, short
-thick legs on broad flat feet. Bright orange-yellow lava glows through irregular cracks all over the crust and a
-jagged split down the chest; small head sunk between the shoulders under a heavy brow, two narrow burning eye
-slits. No weapon, no armour, no other figures. Full body, three-quarter front view, plain light grey
-background."* Spawn: *"A small hunched imp made of glowing embers inside a cracked black shell, knee height,
-thin limbs, burning eyes, three ember spikes down its back; full body, plain light grey background."*
+Models: generated with TripoSR from the owner's concepts `art/concepts/enemies/cinder_colossus.png` (upright,
+three-quarter front) and `cinder_spawn.png` (a four-legged lava hound drawn side-on, turned to face forward in
+game, walks with the four-legged gait). Colossus 3000 triangles (750 low), spawn 1500 (375 low). The lava is
+marked to glow by `tools/gen3d/mark_glow.py` (orange vertex colours get vertex alpha 0.85), so it pulses and turns
+dull and grey when quenched, as with the earlier code-built stand-ins. Screenshots 32–37.
 
 ## Abilities
 

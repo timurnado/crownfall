@@ -28,7 +28,7 @@ func _init(type_id: String) -> void:
 		_full = UnitModels.mesh(type_id)
 		_low = UnitModels.low_mesh(type_id)
 		multimesh.mesh = _full
-		if UnitModels.has_model(type_id):
+		if UnitModels.has_generated(type_id):
 			material_override = material_for(type_id)
 	extra_cull_margin = 4.0
 	if WorldBuilder.quality == "low":
