@@ -276,6 +276,11 @@ func _sync_enemies(delta: float) -> void:
 		var target := enemy_world_pos(e)
 		var before: Vector3 = n.pos
 		n.pos = before.lerp(target, k)
+		if e.emerge_time > 0.0:
+			n.pos = _emerge_pos(e, n.h)
+			_emerge_fx(e, n, delta)
+		if e.aura_time > 0.0:
+			_aura_fx(e, n, delta)
 		var dir := e.route.direction_at(e.dist)
 		n.yaw = lerp_angle(n.yaw, atan2(dir.x, dir.y), k * 0.6)
 		var frozen := e.freeze_time > 0.0
@@ -414,6 +419,19 @@ func _on_event(ev: Dictionary) -> void:
 		"death":
 			_remove_enemy(ev.uid, true)
 			float_text(ground(ev.pos, 2.4), "+%d" % ev.reward, Color(1.0, 0.85, 0.3))
+			var def: Dictionary = sim.enemy_defs[ev.type]
+			if def.get("death_fx", "") == "lava":
+				_lava_death(ground(ev.pos), ev.type)
+		"split":
+			var src := sim.enemy_by_uid(ev.uid)
+			if src:
+				var c := enemy_world_pos(src)
+				var h := UnitModels.height(src.type_id) * UNIT_SCALE
+				fire_burst(c + Vector3(0, h * 0.5, 0), 1.6)
+				debris(c + Vector3(0, h * 0.6, 0), Color(0.12, 0.1, 0.09), 22, 9.0, 0.45)
+				smoke(c + Vector3(0, h * 0.4, 0), Color(0.2, 0.17, 0.15), 10, 3.0, 2.5)
+				ring(c + Vector3(0, 0.3, 0), ev.radius, Color(1.0, 0.45, 0.1), 0.8)
+				_flash(c + Vector3(0, h * 0.6, 0), Color(1.0, 0.5, 0.15), 22.0)
 		"leak":
 			_remove_enemy(ev.uid, false)
 			var r: SimRoute = field.ground_routes[0]
@@ -450,12 +468,81 @@ func _on_event(ev: Dictionary) -> void:
 			_flash(c + Vector3(0, 3, 0), Color(1.0, 0.6, 0.25), 26.0)
 
 
+## A lava creature dies: the crust bursts, fire and basalt chunks fly, smoke
+## hangs over the spot. The boss gets a column of fire and a ring of heat.
+func _lava_death(at: Vector3, type_id: String) -> void:
+	var big: bool = sim.enemy_defs[type_id].get("boss", false)
+	var h := UnitModels.height(type_id) * UNIT_SCALE
+	if not big:
+		fire_burst(at + Vector3(0, 0.3, 0), 0.5)
+		debris(at + Vector3(0, 0.6, 0), Color(0.12, 0.1, 0.09), 6, 5.0, 0.25)
+		return
+	for i in 3:
+		fire_burst(at + Vector3(0, h * (0.2 + 0.25 * i), 0), 2.2 - i * 0.4)
+	debris(at + Vector3(0, h * 0.5, 0), Color(0.12, 0.1, 0.09), 48, 12.0, 0.7)
+	debris(at + Vector3(0, h * 0.5, 0), Color(1.0, 0.45, 0.1), 16, 9.0, 0.35)
+	smoke(at + Vector3(0, 1.5, 0), Color(0.16, 0.14, 0.13), 26, 5.0, 4.5)
+	ring(at + Vector3(0, 0.3, 0), 9.0, Color(1.0, 0.45, 0.1), 1.0)
+	ring(at + Vector3(0, 0.3, 0), 14.0, Color(1.0, 0.75, 0.4), 1.4)
+	_flash(at + Vector3(0, h * 0.6, 0), Color(1.0, 0.55, 0.2), 40.0)
+
+
 func _spawn_enemy(e: SimEnemy) -> void:
 	if e == null:
 		return
 	var h_true := UnitModels.height(e.type_id)
-	_enemies[e.uid] = {"type": e.type_id, "pos": enemy_world_pos(e), "yaw": 0.0, "h": h_true * UNIT_SCALE, "h_true": h_true,
-		"phase": randf(), "walk": 0.0, "flash": 0.0, "hp": e.health + e.shield}
+	var start := enemy_world_pos(e)
+	if e.emerge_time > 0.0:
+		start = _emerge_pos(e, h_true * UNIT_SCALE)
+		var src := _emerge_source(e)
+		ring(src + Vector3(0, 0.3, 0), 6.0, Color(1.0, 0.45, 0.1), 0.9)
+		fire_burst(src, 1.8)
+		debris(src + Vector3(0, 0.5, 0), Color(0.12, 0.1, 0.09), 26, 10.0, 0.5)
+		smoke(src + Vector3(0, 1.0, 0), Color(0.18, 0.15, 0.14), 14, 3.5, 3.0)
+		_flash(src + Vector3(0, 3, 0), Color(1.0, 0.5, 0.15), 30.0)
+	_enemies[e.uid] = {"type": e.type_id, "pos": start, "yaw": 0.0, "h": h_true * UNIT_SCALE, "h_true": h_true,
+		"phase": randf(), "walk": 0.0, "flash": 0.0, "hp": e.health + e.shield, "fx": 0.0}
+
+
+## Where an emerging enemy climbs out: back along its road and off to the side,
+## in the lava beside the bridge it spawns behind (Ashen 3), sunk below the surface.
+func _emerge_source(e: SimEnemy) -> Vector3:
+	var d := maxf(0.0, e.dist - 5.0)
+	var dir := e.route.direction_at(d)
+	var p := e.route.position_at(d) + Vector2(-dir.y, dir.x) * 4.0
+	return ground(p)
+
+
+func _emerge_pos(e: SimEnemy, h: float) -> Vector3:
+	var f := clampf(1.0 - e.emerge_time / maxf(float(e.def.get("emerge", 1.0)), 0.01), 0.0, 1.0)
+	var src := _emerge_source(e) - Vector3(0, h * 0.85, 0)
+	var dst := enemy_world_pos(e)
+	var up := 1.0 - (1.0 - f) * (1.0 - f)  # rises fast, then hauls itself onto the bank
+	return Vector3(lerpf(src.x, dst.x, f * f), lerpf(src.y, dst.y, up), lerpf(src.z, dst.z, f * f))
+
+
+## Lava pours off it while it climbs.
+func _emerge_fx(e: SimEnemy, n: Dictionary, delta: float) -> void:
+	n.fx = float(n.fx) - delta
+	if n.fx > 0.0:
+		return
+	n.fx = 0.18
+	var src := _emerge_source(e)
+	_fx_batch("fire").emit(src + _in_sphere(1.5) + Vector3(0, 0.3, 0), Vector3(0, randf_range(2.0, 4.0), 0), 0.7, randf_range(1.6, 2.6), FIRE_RAMP, 0.6, 1.0)
+	smoke(src + Vector3(0, 1.0, 0), Color(0.2, 0.17, 0.15), 2, 3.0, 2.2)
+
+
+## Heat after a split: shimmering rings at the aura's edge and sparks rising.
+func _aura_fx(e: SimEnemy, n: Dictionary, delta: float) -> void:
+	n.fx = float(n.fx) - delta
+	if n.fx > 0.0:
+		return
+	n.fx = 0.5
+	var r := float(e.def.split.aura.radius)
+	ring(n.pos + Vector3(0, 0.3, 0), r, Color(1.0, 0.4, 0.08), 0.6, false)
+	for i in 4:
+		var a := randf() * TAU
+		_fx_batch("fire").emit(n.pos + Vector3(cos(a), 0.2, sin(a)) * r * randf_range(0.3, 0.95), Vector3(0, randf_range(1.5, 3.0), 0), 0.6, randf_range(0.5, 0.9), FIRE_TRAIL, 0.6, 1.0)
 
 
 func _remove_enemy(uid: int, killed: bool) -> void:

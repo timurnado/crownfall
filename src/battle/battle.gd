@@ -159,7 +159,14 @@ func _on_event(ev: Dictionary) -> void:
 			var e: SimEnemy = sim.enemy_by_uid(ev.uid)
 			if e and e.def.get("boss", false):
 				cam.shake(0.9, 0.7)
-		"death": sfx.play("death", -8.0, 0.15)
+		"death":
+			sfx.play("death", -8.0, 0.15)
+			if sim.enemy_defs[ev.type].get("boss", false):
+				cam.shake(1.2, 1.1)
+				sfx.play("meteor_impact")
+		"split":
+			cam.shake(0.6, 0.5)
+			sfx.play("meteor_impact", -4.0)
 		"leak": sfx.play("leak")
 		"tower_built": sfx.play("build")
 		"tower_upgraded": sfx.play("upgrade")
