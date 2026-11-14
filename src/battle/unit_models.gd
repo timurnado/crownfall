@@ -9,6 +9,7 @@ static var _cache: Dictionary = {}
 const HEIGHT := {
 	"goblin_runner": 1.25, "goblin_archer": 1.3, "orc_guard": 2.0, "dark_shaman": 1.9, "harpy": 1.6,
 	"siege_brute": 2.7, "stone_troll": 3.2, "cursed_beast": 1.7, "warlord": 3.5,
+	"cinder_colossus": 4.4, "cinder_spawn": 1.0,
 }
 
 
@@ -44,6 +45,8 @@ const GAIT := {
 	"stone_troll": {"hip": 0.33, "arm_x": 0.3, "stride": 0.3, "shoulder": 0.72},
 	"cursed_beast": {"hip": 0.45, "stride": 0.45, "quad": 1.0, "sway": 0.4},
 	"warlord": {"hip": 0.42, "arm_x": 0.18, "stride": 0.3},
+	"cinder_colossus": {"hip": 0.36, "arm_x": 0.27, "stride": 0.24, "shoulder": 0.7, "sway": 0.5},
+	"cinder_spawn": {"hip": 0.4, "arm_x": 0.24, "stride": 0.55, "shoulder": 0.66},
 }
 ## Metres a unit (at true scale) covers per gait cycle, as a fraction of its height.
 const STRIDE_LENGTH := 1.1
@@ -82,6 +85,8 @@ static func _body_brightness(type_id: String) -> float:
 static func mesh(type_id: String) -> Mesh:
 	if not _cache.has(type_id):
 		var glb := _glb_mesh(type_id)
+		if glb == null and type_id in CODED:
+			glb = _coded_mesh(type_id)
 		_cache[type_id] = glb if glb else _build(type_id)
 	return _cache[type_id]
 
@@ -118,15 +123,7 @@ static func _glb_mesh(type_id: String, low := false) -> Mesh:
 	var geo := _load_glb(LOD_PATH % type_id) if low else src
 	if geo == null:
 		return null
-	var b := _body_brightness(type_id)
-	if not _mats.has(b):
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.vertex_color_is_srgb = true
-		m.albedo_color = Color(b, b, b)
-		m.roughness = 0.85
-		_mats[b] = m
-	_glb_mat = _mats[b]
+	_glb_mat = _vertex_colour_material(type_id)
 	var aabb := src.get_aabb()
 	var k := height(type_id) / maxf(aabb.size.y, 0.01)
 	var turn := Basis(Vector3.UP, deg_to_rad(float(yaw_override.get(type_id, GLB_YAW.get(type_id, 0.0)))))
@@ -141,6 +138,92 @@ static func _glb_mesh(type_id: String, low := false) -> Mesh:
 	var out := st.commit()
 	out.surface_set_material(0, _glb_mat)
 	return out
+
+
+## Plain material for vertex-coloured unit meshes outside a UnitBatch (portraits).
+static func _vertex_colour_material(type_id: String) -> StandardMaterial3D:
+	var b := _body_brightness(type_id)
+	if not _mats.has(b):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+		m.albedo_color = Color(b, b, b)
+		m.roughness = 0.85
+		_mats[b] = m
+	return _mats[b]
+
+
+## Vertex alpha 0.85: body that glows (lava in cracks), see unit.gdshader.
+const BASALT := Color(0.15, 0.13, 0.12, 1.0)
+const ASH := Color(0.32, 0.3, 0.28, 1.0)
+const LAVA := Color(1.0, 0.45, 0.1, 0.85)
+const LAVA_HOT := Color(1.0, 0.75, 0.3, 0.85)
+
+
+## Code-built stand-ins for enemies whose concept and generated model are still
+## to come, in the generated models' format (one vertex-coloured surface, feet at
+## y = 0, facing +Z) so the unit shader walks them. Crust is lumpy noise blobs
+## around slightly smaller glowing cores: the lava shows wherever the crust dips.
+static func _coded_mesh(type_id: String) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	match type_id:
+		"cinder_colossus":
+			# Legs: short, thick basalt columns on broad feet.
+			for side in [-1.0, 1.0]:
+				var x: float = side * 0.5
+				_rock(st, Vector3(x, 0.88, 0.0), Vector3(0.42, 0.6, 0.42), 11.0 + side)
+				_part(st, MeshKit.blob(0.5, 0.25, 13.0 + side, 8), MeshKit.at(Vector3(x, 0.18, 0.12), Vector3.ZERO, Vector3(1.1, 0.4, 1.35)), BASALT)
+			# Hips and a huge hunched torso leaning forward.
+			_rock(st, Vector3(0, 1.75, 0.0), Vector3(0.85, 0.5, 0.6), 21.0)
+			_rock(st, Vector3(0, 2.65, 0.15), Vector3(1.05, 0.95, 0.85), 23.0, 14)
+			for side in [-1.0, 1.0]:
+				# Shoulders: boulders with ash crags sticking up.
+				_rock(st, Vector3(side * 1.05, 3.25, 0.1), Vector3(0.62, 0.55, 0.6), 31.0 + side)
+				for k in 3:
+					var p := Vector3(side * (0.75 + k * 0.28), 3.75 - k * 0.08, -0.15 + k * 0.12)
+					_part(st, MeshKit.cyl(0.16, 0.0, 0.55 - k * 0.1, 5), Transform3D(Basis.from_euler(Vector3(-0.3, 0, side * -0.35 * (k + 1))), p), ASH)
+				# Arms hang long and heavy; the fists are boulders near the ground.
+				_rock(st, Vector3(side * 1.45, 2.45, 0.2), Vector3(0.36, 0.7, 0.38), 41.0 + side)
+				_rock(st, Vector3(side * 1.55, 1.45, 0.35), Vector3(0.32, 0.55, 0.34), 43.0 + side)
+				_rock(st, Vector3(side * 1.6, 0.75, 0.45), Vector3(0.48, 0.45, 0.5), 45.0 + side)
+			# Head sunk between the shoulders, eyes and mouth burning.
+			_rock(st, Vector3(0, 3.6, 0.65), Vector3(0.42, 0.38, 0.4), 51.0)
+			# Heavy brow over two narrow slits.
+			_part(st, MeshKit.blob(0.3, 0.3, 53.0, 8), MeshKit.at(Vector3(0, 3.78, 0.88), Vector3.ZERO, Vector3(1.5, 0.45, 0.7)), BASALT)
+			for side in [-1.0, 1.0]:
+				_part(st, MeshKit.box(Vector3(0.14, 0.04, 0.04)), MeshKit.at(Vector3(side * 0.13, 3.64, 1.0), Vector3(0, 0, side * -14)), LAVA_HOT)
+			# The molten core shows through a jagged split down the chest.
+			for k in 4:
+				_part(st, MeshKit.box(Vector3(0.1 - k * 0.015, 0.34, 0.08)), MeshKit.at(Vector3(sin(k * 2.1) * 0.08, 3.05 - k * 0.3, 0.98 - k * 0.03), Vector3(0, 0, sin(k * 1.7) * 25.0)), LAVA)
+		"cinder_spawn":
+			# A small hunched imp of embers in a cracked shell.
+			for side in [-1.0, 1.0]:
+				_part(st, MeshKit.cyl(0.08, 0.06, 0.4, 5), MeshKit.at(Vector3(side * 0.13, 0.2, 0)), BASALT)
+				_part(st, MeshKit.cyl(0.05, 0.07, 0.36, 5), MeshKit.at(Vector3(side * 0.3, 0.5, 0.08), Vector3(20, 0, side * 15)), BASALT)
+			_rock(st, Vector3(0, 0.55, 0.0), Vector3(0.24, 0.22, 0.2), 61.0, 9)
+			_rock(st, Vector3(0, 0.85, 0.08), Vector3(0.17, 0.16, 0.17), 63.0, 8)
+			for k in 3:
+				_part(st, MeshKit.cyl(0.05, 0.0, 0.22, 4), MeshKit.at(Vector3(0, 0.9 - k * 0.14, -0.12 - k * 0.04), Vector3(-50, 0, 0)), LAVA)
+			for side in [-1.0, 1.0]:
+				_part(st, MeshKit.sphere(0.035, 5), MeshKit.at(Vector3(side * 0.06, 0.88, 0.24)), LAVA_HOT)
+	# Built in metres; lumpy feet may dip below 0, so stand the lowest point on the
+	# ground and scale to the table height exactly.
+	var raw := st.commit()
+	var aabb := raw.get_aabb()
+	var k := height(type_id) / maxf(aabb.size.y, 0.01)
+	var out_st := SurfaceTool.new()
+	out_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	out_st.append_from(raw, 0, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * k), Vector3(0, -aabb.position.y * k, 0)))
+	var out := out_st.commit()
+	out.surface_set_material(0, _vertex_colour_material(type_id))
+	return out
+
+
+## A crust blob around a glowing core of the same shape, slightly smaller.
+static func _rock(st: SurfaceTool, pos: Vector3, size: Vector3, seed_value: float, segs := 10) -> void:
+	_part(st, MeshKit.blob(1.0, 0.08, seed_value + 100.0, segs - 2), Transform3D(Basis.IDENTITY.scaled(size * 0.9), pos), LAVA)
+	_part(st, MeshKit.blob(1.0, 0.45, seed_value, segs), Transform3D(Basis.IDENTITY.scaled(size), pos), BASALT)
 
 
 ## Thin parts TripoSR melts (spear, staff, bow, axe head), drawn in code and baked

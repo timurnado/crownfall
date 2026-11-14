@@ -299,7 +299,7 @@ func _sync_enemies(delta: float) -> void:
 			n.flash = 0.09
 		n.hp = hp
 		n.flash = maxf(0.0, float(n.flash) - delta)
-		var status := 3.0 if frozen else (1.0 if e.slow_time > 0.0 else (4.0 if e.burn_time > 0.0 else (2.0 if e.poison_time > 0.0 else 0.0)))
+		var status := 3.0 if frozen else (5.0 if e.quenched() else (1.0 if e.slow_time > 0.0 else (4.0 if e.burn_time > 0.0 else (2.0 if e.poison_time > 0.0 else 0.0))))
 		if not _in_view(n.pos + Vector3(0, n.h * 0.5, 0)):
 			_batch(n.type).drop(e.uid)
 			_bars.drop(e.uid)

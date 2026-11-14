@@ -1,7 +1,7 @@
 extends Node3D
 ## Dev tool: every enemy in a row facing the camera (+Z), under game lighting.
 ## tools/shot.sh res://tools/preview_units.tscn -- out=/tmp/units.png [side=1] [phase=0.25 walk=1 status=0 flash=0] [low=1]
-## low=1: the low-detail meshes drawn at far zoom and in big crowds.
+## low=1: the low-detail meshes drawn at far zoom and in big crowds. ids=a,b,c: only these enemies.
 
 func _ready() -> void:
 	var args := {}
@@ -22,8 +22,10 @@ func _ready() -> void:
 	if args.has("beast_yaw"):
 		UnitModels.yaw_override["cursed_beast"] = float(args.beast_yaw)
 	var ids := ["goblin_runner", "goblin_archer", "orc_guard", "dark_shaman", "harpy", "siege_brute", "stone_troll", "cursed_beast", "warlord"]
+	if args.has("ids"):
+		ids = Array(String(args.ids).split(","))
 	for i in ids.size():
-		var pos := Vector3((i - 4) * 3.4, 0, 0)
+		var pos := Vector3((i - (ids.size() - 1) * 0.5) * float(args.get("gap", "3.4")), 0, 0)
 		var yaw := PI * 0.5 if args.get("side", "0") == "1" else 0.0
 		if args.has("phase"):
 			# Animated material, frozen at one gait phase: phase=0.25 walk=1 status=0..3 flash=0..1

@@ -117,6 +117,8 @@ func _portrait(id: String) -> SubViewportContainer:
 	vp.add_child(pivot)
 	var mi := MeshInstance3D.new()
 	mi.mesh = UnitModels.mesh(id)
+	if id in UnitModels.CODED:
+		mi.material_override = UnitBatch.material_for(id)  # lava cracks glow in the card too
 	pivot.add_child(mi)
 	var cam := Camera3D.new()
 	cam.fov = 30.0

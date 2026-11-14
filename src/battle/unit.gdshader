@@ -5,9 +5,10 @@ render_mode cull_back;
 // left and right legs in opposite phase (diagonal pairs for four-legged units),
 // arms counter-swing, the body bobs and rolls a little, wings flap.
 // Model space: feet at y = 0, height `h`, facing +Z.
-// Vertex alpha: 1 body, 0.5 held item (rigid with the arm, never a leg), 0 held and glowing.
+// Vertex alpha: 1 body, 0.85 glowing body (lava cracks), 0.5 held item (rigid with the arm,
+// never a leg), 0 held and glowing.
 // INSTANCE_CUSTOM: r = gait phase (cycles), g = walk amount 0..1,
-//                  b = status (0 none, 1 slowed, 2 poisoned, 3 frozen, 4 burning), a = hit flash 0..1.
+//                  b = status (0 none, 1 slowed, 2 poisoned, 3 frozen, 4 burning, 5 quenched), a = hit flash 0..1.
 
 uniform float h = 1.8;
 uniform float hip = 0.42;        // hip height / h
@@ -86,7 +87,7 @@ void vertex() {
 	}
 	VERTEX = v;
 	NORMAL = normalize(n);
-	glow = 1.0 - smoothstep(0.1, 0.4, COLOR.a);
+	glow = 1.0 - smoothstep(0.1, 0.4, COLOR.a) + step(0.8, COLOR.a) * step(COLOR.a, 0.9);
 	COLOR.rgb = srgb_to_linear(COLOR.rgb);
 	status = cd;
 }
@@ -102,10 +103,14 @@ void fragment() {
 		col = mix(col, vec3(0.8, 0.95, 1.0), 0.65);
 	} else if (s == 4) {
 		col = mix(col, vec3(1.0, 0.42, 0.1), 0.35);
+	} else if (s == 5) {
+		col = mix(col, vec3(0.16, 0.2, 0.26), 0.3);  // crust cooled by frost: ash grey, a little blue
 	}
+	// Lava breathes; quenched lava dims to a dull red.
+	float g = glow * (s == 5 ? 0.2 : 0.85 + 0.15 * sin(TIME * 2.3));
 	col = mix(col, vec3(1.0, 0.92, 0.85), 0.55 * status.a);
 	ALBEDO = col;
-	EMISSION = vec3(1.0, 0.92, 0.85) * 0.6 * status.a + (s == 3 ? vec3(0.08, 0.12, 0.16) : (s == 4 ? vec3(0.5, 0.16, 0.03) * (0.7 + 0.3 * sin(TIME * 13.0)) : vec3(0.0))) + COLOR.rgb * glow * 1.6;
+	EMISSION = vec3(1.0, 0.92, 0.85) * 0.6 * status.a + (s == 3 ? vec3(0.08, 0.12, 0.16) : (s == 4 ? vec3(0.5, 0.16, 0.03) * (0.7 + 0.3 * sin(TIME * 13.0)) : vec3(0.0))) + COLOR.rgb * g * 1.6;
 	ROUGHNESS = s == 3 ? 0.25 : 0.85;
 	// A soft rim keeps small dark figures readable against road and grass from the strategy camera.
 	RIM = 0.45;
