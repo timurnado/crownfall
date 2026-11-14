@@ -3,7 +3,7 @@ extends RefCounted
 ## Versioned JSON save with atomic write and a backup copy, so a crash or a
 ## corrupt file never wipes progress.
 
-const VERSION := 2
+const VERSION := 3
 
 var path: String
 var data: Dictionary = {}
@@ -15,7 +15,14 @@ func _init(save_path := "user://save.json") -> void:
 
 
 static func _defaults() -> Dictionary:
-	return {"version": VERSION, "levels": {}, "settings": {"locale": "", "sfx": 1.0, "music": 0.7, "speed": 1, "quality": ""}, "seen_hints": {}, "seen_enemies": {}, "perks": {}}
+	return {"version": VERSION, "levels": {}, "settings": {"locale": "", "sfx": 1.0, "music": 0.7, "speed": 1, "quality": ""}, "seen_hints": {}, "seen_enemies": {}, "perks": {},
+		"achievements": {}, "stats": _empty_stats()}
+
+
+## Lifetime counters behind achievements (Achievements): kills, and the tower
+## types and tier-3 branches ("archer:volley") ever built.
+static func _empty_stats() -> Dictionary:
+	return {"kills": 0, "built": {}, "branches": {}}
 
 
 func load_file() -> void:
@@ -124,6 +131,9 @@ static func _migrate(d: Dictionary) -> Dictionary:
 	# Each step upgrades one version; progress (levels, settings) is never dropped.
 	if int(d.get("version", 1)) < 2:
 		d["perks"] = {}  # v2: Crown Shard upgrades; shards themselves derive from stars
+	if int(d.get("version", 1)) < 3:
+		d["achievements"] = {}  # v3: achievements and their lifetime counters
+		d["stats"] = _empty_stats()
 	d.version = VERSION
 	return d
 

@@ -28,6 +28,7 @@ static func load_all() -> Dictionary:
 		"economy": load_json(DATA_DIR + "economy.json"),
 		"campaign": load_json(DATA_DIR + "campaign.json"),
 		"perks": load_json(DATA_DIR + "perks.json"),
+		"achievements": load_json(DATA_DIR + "achievements.json"),
 		"levels": {},
 	}
 	for region in db.campaign.get("regions", []):
@@ -42,6 +43,20 @@ static func new_sim(db: Dictionary, level_id: String, rng_seed := 1) -> SimWorld
 
 static func validate(db: Dictionary) -> PackedStringArray:
 	var errs := PackedStringArray()
+	const ACH_TYPES := ["win", "flawless", "no_abilities", "wave_kills", "kill", "all_towers", "all_branches", "region_stars", "region_won", "total_kills", "gold"]
+	var region_ids: Array = db.get("campaign", {}).get("regions", []).map(func(r): return r.id)
+	for id in db.get("achievements", {}):
+		if id.begins_with("_"):
+			continue
+		var a: Dictionary = db.achievements[id]
+		if a.get("type", "") not in ACH_TYPES:
+			errs.append("achievement %s: unknown type %s" % [id, a.get("type", "")])
+		if not a.has("name_key") or not a.has("desc_key"):
+			errs.append("achievement %s: needs name_key and desc_key" % id)
+		if a.get("type", "") == "kill" and not db.enemies.has(a.get("enemy", "")):
+			errs.append("achievement %s: unknown enemy" % id)
+		if str(a.get("type", "")).begins_with("region") and a.get("region", "") not in region_ids:
+			errs.append("achievement %s: unknown region" % id)
 	for id in db.towers:
 		var t: Dictionary = db.towers[id]
 		# Three tiers: either three levels, or two levels and a choice of branches for the third.

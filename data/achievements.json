@@ -1,0 +1,14 @@
+{
+  "_doc": "Local achievements, checked by src/core/achievements.gd. type: win | flawless | no_abilities | wave_kills (count) | kill (enemy) | all_towers | all_branches | region_stars (region, stars) | region_won (region) | total_kills (count) | gold (count). Saved in SaveGame.data.achievements as id -> unix time.",
+  "first_victory":  {"type": "win",          "name_key": "ach.first_victory.name",  "desc_key": "ach.first_victory.desc"},
+  "flawless":       {"type": "flawless",     "name_key": "ach.flawless.name",       "desc_key": "ach.flawless.desc"},
+  "no_abilities":   {"type": "no_abilities", "name_key": "ach.no_abilities.name",   "desc_key": "ach.no_abilities.desc"},
+  "wave_50":        {"type": "wave_kills", "count": 50, "name_key": "ach.wave_50.name", "desc_key": "ach.wave_50.desc"},
+  "warlord":        {"type": "kill", "enemy": "warlord", "name_key": "ach.warlord.name", "desc_key": "ach.warlord.desc"},
+  "all_towers":     {"type": "all_towers",   "name_key": "ach.all_towers.name",     "desc_key": "ach.all_towers.desc"},
+  "all_branches":   {"type": "all_branches", "name_key": "ach.all_branches.name",   "desc_key": "ach.all_branches.desc"},
+  "greenvale_gold": {"type": "region_stars", "region": "greenvale", "stars": 3, "name_key": "ach.greenvale_gold.name", "desc_key": "ach.greenvale_gold.desc"},
+  "ashen_cleared":  {"type": "region_won", "region": "ashen", "name_key": "ach.ashen_cleared.name", "desc_key": "ach.ashen_cleared.desc"},
+  "slayer":         {"type": "total_kills", "count": 1000, "name_key": "ach.slayer.name", "desc_key": "ach.slayer.desc"},
+  "treasury":       {"type": "gold", "count": 1000, "name_key": "ach.treasury.name", "desc_key": "ach.treasury.desc"}
+}

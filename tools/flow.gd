@@ -32,6 +32,13 @@ func _ready() -> void:
 	await _shot("credits")
 	await _click(_find_button(main, tr("menu.back")))
 	await _frames(2)
+	await _click(_find_button(main, tr("menu.achievements")))
+	await _frames(3)
+	var ach_count: int = (Game.db.achievements.keys().filter(func(id): return not id.begins_with("_"))).size()
+	_expect(_find_label(main, tr(Game.db.achievements.first_victory.name_key)) != null, "achievements page lists %d goals" % ach_count)
+	await _shot("achievements")
+	await _click(_find_button(main, tr("menu.back")))
+	await _frames(2)
 	_expect(Game.music.current == "menu", "menu music playing")
 	Game.save.data.seen_hints = {}
 	Game.save.data.seen_enemies = {}
@@ -146,6 +153,13 @@ func _ready() -> void:
 
 func _find_button(root: Node, text: String) -> Button:
 	for n in root.find_children("*", "Button", true, false):
+		if n.text == text and n.is_visible_in_tree():
+			return n
+	return null
+
+
+func _find_label(root: Node, text: String) -> Label:
+	for n in root.find_children("*", "Label", true, false):
 		if n.text == text and n.is_visible_in_tree():
 			return n
 	return null

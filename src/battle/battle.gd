@@ -15,6 +15,7 @@ var view: BattleView
 var cam: StrategyCamera
 var hud: Hud
 var sfx: Sfx
+var achievements: Achievements
 var input: BattleInput
 var speed := 1
 var paused := false
@@ -34,6 +35,9 @@ func _ready() -> void:
 	var level: Dictionary = Game.db.levels[level_id]
 	sim = DataLoader.new_sim(Game.db, level_id, randi())
 	sim.apply_perks(Game.db.get("perks", {}), Game.save.data.get("perks", {}))
+	achievements = Achievements.new(Game.db.get("achievements", {}), Game.save, Game.db.campaign.regions)
+	achievements.tower_defs = Game.db.towers
+	achievements.begin_battle(level_id)
 	field = TerrainField.new(level)
 	add_child(WorldBuilder.new().build(level, field))
 	view = BattleView.new()
@@ -119,8 +123,18 @@ func _notification(what: int) -> void:
 func _drain_events() -> void:
 	for ev in sim.events:
 		view._on_event(ev)
-		_on_event(ev)
+		_on_event(ev)  # records the result first, so region goals see this level's stars
+		for id in achievements.on_event(ev, sim):
+			hud.achievement(tr(Game.db.achievements[id].name_key))
+			sfx.play("wave_clear", -4.0)
+		if ev.t in ["victory", "defeat"]:
+			achievements.end_battle()
 	sim.events.clear()
+
+
+func _exit_tree() -> void:
+	if achievements:
+		achievements.end_battle()  # keeps the lifetime kill count when leaving mid-battle
 
 
 func _on_event(ev: Dictionary) -> void:

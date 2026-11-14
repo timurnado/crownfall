@@ -57,6 +57,7 @@ func _rebuild() -> void:
 		"settings": _settings(margins)
 		"credits": _credits(margins)
 		"shards": _shards(margins)
+		"achievements": _achievements(margins)
 		_: _title(margins)
 
 
@@ -144,6 +145,9 @@ func _title(parent: Control) -> void:
 	var settings := _menu_button(tr("menu.settings"))
 	settings.pressed.connect(func(): _go("settings"))
 	col.add_child(settings)
+	var ach := _menu_button(tr("menu.achievements"))
+	ach.pressed.connect(func(): _go("achievements"))
+	col.add_child(ach)
 	var credits := _menu_button(tr("menu.credits"))
 	credits.pressed.connect(func(): _go("credits"))
 	col.add_child(credits)
@@ -385,6 +389,47 @@ func _shards(parent: Control) -> void:
 		Game.save.refund_perks()
 		_rebuild())
 	v.add_child(refund)
+
+
+## Every achievement as a card: gold star and date once earned, a lock and (for
+## counting goals) progress until then.
+func _achievements(parent: Control) -> void:
+	var v := UiKit.vbox(14)
+	parent.add_child(v)
+	var ach := Achievements.new(Game.db.achievements, Game.save, Game.db.campaign.regions)
+	ach.tower_defs = Game.db.towers
+	var ids: Array = Game.db.achievements.keys().filter(func(id): return not id.begins_with("_"))
+	var head := _page_header(v, "menu.achievements")
+	head.add_child(UiKit.label(tr("ach.count") % [ach.unlocked_count(), ids.size()], 20, UiKit.DIM))
+	var grid := GridContainer.new()
+	grid.columns = 2 if UiKit.compact() else 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	v.add_child(UiKit.scroller(grid))
+	for id in ids:
+		var a: Dictionary = Game.db.achievements[id]
+		var got := ach.unlocked(id)
+		var card := UiKit.panel(12)
+		card.custom_minimum_size = Vector2(360, 0)
+		var row := UiKit.hbox(12)
+		card.add_child(row)
+		row.add_child(IconRect.new("star" if got else "lock", 30, UiKit.GOLD if got else UiKit.DIM))
+		var col := UiKit.vbox(2)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(UiKit.label(tr(a.name_key), 19, UiKit.GOLD if got else Color(0.85, 0.85, 0.85)))
+		var desc := UiKit.label(tr(a.desc_key), 14, UiKit.DIM)
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.custom_minimum_size.x = 280
+		col.add_child(desc)
+		var p: Array = ach.progress(id)
+		if got:
+			col.add_child(UiKit.label(Time.get_date_string_from_unix_time(int(Game.save.data.achievements[id])), 13, UiKit.DIM))
+		elif int(p[1]) > 0:
+			col.add_child(UiKit.label("%d / %d" % [p[0], p[1]], 13, UiKit.DIM))
+		row.add_child(col)
+		if not got:
+			card.modulate.a = 0.75
+		grid.add_child(card)
 
 
 static func _perk_text(pk: Dictionary, rank: int) -> String:

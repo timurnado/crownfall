@@ -24,8 +24,8 @@
 - [x] 2. Draw calls at the widest zoom below 120 (from 147): now 71–89 in a normal battle, ≤ 110 with 40 extra enemies (TECH.md)
 - [x] 3. 150-enemy crowd below 700k triangles on medium: 610k–664k at every zoom (`tools/crowd.tscn`, TECH.md)
 - [x] 4. Ashen Lands: volcanic biome, lava, 3 levels, unlocked by Greenvale 6 (GAME_DESIGN.md, `tests/test_ashen.gd`)
-- [ ] 5. Achievements (about ten, menu page, toast in battle, saved, tested)
-- [ ] 6. Ashen Lands boss proposal in GAME_DESIGN.md
+- [x] 5. Achievements: eleven, menu page, banner in battle, save v3 with migration (`tests/test_achievements.gd`, flow and demo check them)
+- [x] 6. Ashen Lands boss proposal in GAME_DESIGN.md (The Cinder Colossus; not implemented, needs owner decision on where it goes)
 
 ## Risk register
 

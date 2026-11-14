@@ -59,7 +59,35 @@ Rules stay generic: `multishot` (targets per volley) and `burn_dps`/`burn_durati
 | Cursed Beast | 75 % magic resist, immune to slow | physical damage |
 | The Warlord (boss) | 3200 HP, rallies escorts (+35 % speed), ends the level if he gets through | everything, saved abilities |
 
-Planned bosses: The Ancient Dragon (flying, Frostpeak), The Corrupted Guardian (Cursed Realm).
+Planned bosses: The Cinder Colossus (Ashen Lands, proposal below), The Ancient Dragon (flying, Frostpeak), The Corrupted Guardian (Cursed Realm).
+
+### Proposal: The Cinder Colossus (Ashen Lands boss, not implemented)
+
+The Ashen Lands end on the Warlord, which players already beat in Greenvale 6. A boss of their own would give
+the region a finale and a reason to build Frost Towers, which armour-heavy waves otherwise push out.
+
+- **Who:** a slow giant of cooled basalt with lava showing through cracks; it climbs out of the lava at the
+  start of the last wave. It looks like the region (crust and glow from `lava.gdshader`), and is generated
+  locally with TripoSR like the other enemies (3k faces, 750 at low detail). Its name in Turkish is Kül Devi.
+- **Numbers (starting point for the balance report):** 5200 HP, armour 55 %, magic resist 0, speed 1.1,
+  bounty 300. As with the Warlord, the level ends if it reaches the gate.
+- **Quench (the counter):** each frost hit cools the crust, lowering its armour by 10 points for 3 s, down
+  to a floor of 15 %. Frost Nova sets the floor at once for 4 s; frost still slows it, as it does other bosses.
+  This puts frost in front of the ballistas and gives players a reason to use it in the Ashen Lands.
+- **Molten core (the threat):** at 66 % and 33 % HP it sheds two Cinder Spawn, small, fast fire creatures
+  (resist 50 %, immune to burning, 1 life). Each split also puts out a heat aura for 6 s: towers within
+  5 m fire 25 % slower. This works like the Goblin Archer's suppression, so it reuses an existing rule.
+- **Fire does nothing:** burning from the Fire Bomb branch and Meteor damage are reduced by 80 % against it,
+  but Meteor still kills the spawn. This changes how a tier-3 choice plays out, not just numbers.
+- **Where:** either replace the Warlord in Ashen 3, or add Ashen 4 "Heart of the Mountain" as the region
+  finale and keep Ashen 3 as it is. The owner decides; adding Ashen 4 means one more level to balance and screenshot.
+- **Balance targets (as for every level):** winnable without abilities. A build without frost still wins
+  at one star, so frost helps but is not forced. Arcane-only and the best single type lose. Three stars
+  need quenching or saved abilities.
+- **Work if approved:** data-driven flags in `enemies.json` (`quench`, `split`, `heat_aura`, `fire_resist`)
+  checked by `DataLoader.validate`; a sim rule and test for each; the model, low-detail mesh and enemy card;
+  a boss intro hint; and new achievements ("Quenched": defeat it while it is quenched). Sound needs a
+  decision too, since the current effects were generated with a paid service.
 
 ## Abilities
 
@@ -111,7 +139,8 @@ Ashen 1 20/19, Ashen 2 20/17, Ashen 3 20/18; the best single type scores 8.8, 1.
 - World map with four regions (Greenvale, Ashen Lands, Frostpeak, Cursed Realm), ~30 levels, stars gate regions. Greenvale (6) and Ashen Lands (3) are playable; each region opens when the previous one's last level is won.
 - Tower unlocks through the campaign: Archer and Cannon first, then one new tower per level through Greenvale (see Waves).
 - Crown Shards (done for Greenvale): one shard per best star (18 in Greenvale), spent on three perks with three ranks each (cost 1/2/3, so 18 shards max everything): War Chest +10/25/40 start gold, Quick Casting −5/10/15 % ability cooldowns, Salvage +5/10/15 % sell refund. Refunds are free. Caps are validated in data (start gold ≤ 15 % of the leanest level, ≤ 20 % for the rest) and a test proves maxed perks alone lose every level. Later: shards from challenges.
-- Daily challenge (one seeded modifier), weekly defense (endless on one map with a leaderboard later), achievements, cosmetic tower skins.
+- Achievements (done, local only, no platform service yet): eleven goals in `data/achievements.json`, a menu page (gold star and date when earned, lock and progress until then) and a short banner in battle when one is earned. First Victory; Not a Scratch (win without losing a life); By Stone and Steel (win without casting an ability); Meat Grinder (50 kills in one wave); Kingslayer (defeat the Warlord); Master Builder (build every tower type); Both Paths (all four tier-3 branches); Pride of Greenvale (three stars on all six levels); Through the Fire (win all Ashen levels); Legion's Bane (1,000 kills in total); Royal Treasury (hold 1,000 gold at once). None gives a reward: they point players at the depth (branches, no-ability runs, three stars) without changing balance. Lifetime counters (kills, tower types and branches built) live in the save next to the unlock dates.
+- Daily challenge (one seeded modifier), weekly defense (endless on one map with a leaderboard later), cosmetic tower skins.
 - No energy, no wait timers, no notification spam.
 
 ## Monetization (Phase 5)

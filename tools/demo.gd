@@ -100,6 +100,11 @@ func _ready() -> void:
 	await _shot("11_result")
 	_expect(battle.sim.state == SimWorld.STATE_VICTORY, "level won (state=%s lives=%d)" % [battle.sim.state, battle.sim.lives])
 	_expect(Game.save.stars_for("greenvale_01") >= 1, "stars saved")
+	_expect(Game.save.data.achievements.has("first_victory"), "First Victory achievement earned")
+	var banner: Control = battle.hud.find_child("AchievementBanner", true, false)
+	if banner and banner.visible:
+		await _frames(30)
+		await _shot("12_achievement")
 	log_lines.append("final: state=%s lives=%d stars=%d kills=%d fps~%.1f" % [battle.sim.state, battle.sim.lives, battle.sim.stars(), battle.sim.stats.kills, Engine.get_frames_per_second()])
 	print("\n".join(log_lines))
 	get_tree().quit()

@@ -238,6 +238,52 @@ func toast(text: String, color := UiKit.GOLD) -> void:
 	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.6)
 
 
+## Achievement unlocked: a small banner under the top bar, queued if several
+## arrive together (each shows ~2.5 s).
+var _ach_queue: Array[String] = []
+var _ach_banner: PanelContainer
+
+
+func achievement(title: String) -> void:
+	_ach_queue.append(title)
+	if _ach_queue.size() == 1:
+		_show_next_achievement()
+
+
+func _show_next_achievement() -> void:
+	if _ach_queue.is_empty():
+		return
+	if _ach_banner == null:
+		_ach_banner = UiKit.panel(10)
+		_ach_banner.name = "AchievementBanner"
+		var row := UiKit.hbox(12)
+		row.add_child(IconRect.new("star", 34, UiKit.GOLD))
+		var col := UiKit.vbox(0)
+		col.add_child(UiKit.label(tr("ach.unlocked"), 14, UiKit.DIM))
+		var name_label := UiKit.label("", 21, UiKit.GOLD)
+		name_label.name = "Title"
+		col.add_child(name_label)
+		row.add_child(col)
+		_ach_banner.add_child(row)
+		_ach_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_ach_banner)
+		_ach_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		_ach_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_ach_banner.offset_top = 70
+	(_ach_banner.find_child("Title", true, false) as Label).text = _ach_queue[0]
+	_ach_banner.reset_size()
+	_ach_banner.modulate.a = 0.0
+	_ach_banner.visible = true
+	var tw := _ach_banner.create_tween()
+	tw.tween_property(_ach_banner, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(2.5)
+	tw.tween_property(_ach_banner, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(func():
+		_ach_banner.visible = false
+		_ach_queue.pop_front()
+		_show_next_achievement())
+
+
 func show_hint(text: String) -> void:
 	_tip_label.text = text
 	_tip.visible = true

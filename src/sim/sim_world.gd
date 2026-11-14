@@ -541,7 +541,7 @@ func _kill(e: SimEnemy) -> void:
 	gold += reward
 	stats.kills += 1
 	stats.gold_earned += reward
-	events.append({"t": "death", "uid": e.uid, "reward": reward, "pos": e.pos})
+	events.append({"t": "death", "uid": e.uid, "type": e.type_id, "reward": reward, "pos": e.pos})
 
 
 func _leak(e: SimEnemy) -> void:
