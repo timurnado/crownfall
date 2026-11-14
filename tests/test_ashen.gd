@@ -47,7 +47,7 @@ func test_levels_are_volcanic_and_armour_heavy() -> void:
 		check(armoured / total >= 0.6, "%s: %.0f %% of enemy health is armoured" % [id, armoured / total * 100.0])
 		for w in lv.waves:
 			for g in w.groups:
-				check(UnitModels.has_generated(g.enemy), "%s uses only existing enemy models (%s)" % [id, g.enemy])
+				check(UnitModels.has_model(g.enemy), "%s uses only existing enemy models (%s)" % [id, g.enemy])
 
 
 func test_each_ashen_level_winnable_and_losable() -> void:

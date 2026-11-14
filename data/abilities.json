@@ -5,6 +5,7 @@
     "radius": 4.5,
     "damage": 180,
     "damage_type": "magic",
+    "fire": true,
     "delay": 0.9
   },
   "frost_nova": {

@@ -55,6 +55,16 @@ static func has_generated(type_id: String) -> bool:
 	return ResourceLoader.exists(GLB_PATH % type_id)
 
 
+## Enemies drawn by a code-built stand-in until their generated model exists
+## (same vertex-colour format, so unit.gdshader animates them like the others).
+const CODED := ["cinder_colossus", "cinder_spawn"]
+
+
+## A model the game can draw with the unit shader: generated, or a coded stand-in.
+static func has_model(type_id: String) -> bool:
+	return has_generated(type_id) or type_id in CODED
+
+
 static func gait(type_id: String) -> Dictionary:
 	return GAIT.get(type_id, {})
 

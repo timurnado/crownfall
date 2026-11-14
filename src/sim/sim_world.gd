@@ -55,6 +55,7 @@ var _pending_spawns: Array[Dictionary] = []
 var _wave_time := 0.0
 var _pending_strikes: Array[Dictionary] = []
 var _by_uid: Dictionary = {}
+var _pending_splits: Array[SimEnemy] = []
 
 
 func _init(level_def: Dictionary, towers_def: Dictionary, enemies_def: Dictionary,
@@ -112,7 +113,7 @@ func start_wave() -> bool:
 	for g in level.waves[wave_index].groups:
 		var t: float = g.get("delay", 0.0)
 		for i in int(g.count):
-			_pending_spawns.append({"t": t + i * float(g.interval), "enemy": g.enemy, "route": g.route})
+			_pending_spawns.append({"t": t + i * float(g.interval), "enemy": g.enemy, "route": g.route, "start": float(g.get("start", 0.0))})
 	_pending_spawns.sort_custom(func(a, b): return a.t < b.t)
 	events.append({"t": "wave_start", "index": wave_index, "boss": level.waves[wave_index].get("boss", false)})
 	return true
@@ -207,6 +208,8 @@ func cast_ability(id: String, at: Vector2) -> bool:
 			for e in enemies:
 				if e.alive and e.pos.distance_to(at) <= float(a.radius):
 					e.freeze_time = maxf(e.freeze_time, float(a.boss_freeze if e.def.get("boss", false) else a.freeze))
+					if e.def.has("quench"):
+						e.quench_floor_time = maxf(e.quench_floor_time, float(e.def.quench.nova_duration))
 		"barrier":
 			barrier_points = int(a.absorb)
 			barrier_time = float(a.duration)
@@ -247,6 +250,7 @@ func step(dt: float) -> void:
 	_update_enemies(dt)
 	_update_towers(dt)
 	_update_projectiles(dt)
+	_do_splits()
 	_cleanup()
 	_check_end()
 
@@ -259,7 +263,7 @@ func _spawn(dt: float) -> void:
 	_wave_time += dt
 	while not _pending_spawns.is_empty() and _pending_spawns[0].t <= _wave_time:
 		var s: Dictionary = _pending_spawns.pop_front()
-		spawn_enemy(s.enemy, s.route)
+		spawn_enemy(s.enemy, s.route, s.start)
 
 
 func spawn_enemy(type_id: String, route_id: String, at_dist := 0.0) -> SimEnemy:
@@ -277,6 +281,7 @@ func spawn_enemy(type_id: String, route_id: String, at_dist := 0.0) -> SimEnemy:
 	e.shield = e.max_shield
 	e.lateral = _rng.randf_range(-0.9, 0.9)
 	e.skill_timer = _rng.randf_range(0.5, 1.5)
+	e.emerge_time = float(e.def.get("emerge", 0.0))
 	_place(e)
 	enemies.append(e)
 	_by_uid[e.uid] = e
@@ -308,6 +313,8 @@ func _update_enemies(dt: float) -> void:
 				continue
 		elif e.def.has("regen") and e.health < e.max_health:
 			e.health = minf(e.max_health, e.health + float(e.def.regen) * dt)
+		if e.burn_time > 0.0 or e.poison_time > 0.0:
+			_check_split(e)
 		if e.slow_time > 0.0:
 			e.slow_time -= dt
 			if e.slow_time <= 0.0:
@@ -316,6 +323,17 @@ func _update_enemies(dt: float) -> void:
 			e.haste_time -= dt
 			if e.haste_time <= 0.0:
 				e.haste = 0.0
+		if e.quench_time > 0.0:
+			e.quench_time -= dt
+			if e.quench_time <= 0.0:
+				e.quench_stacks = 0
+		e.quench_floor_time = maxf(0.0, e.quench_floor_time - dt)
+		if e.aura_time > 0.0:
+			e.aura_time -= dt
+			_heat_aura(e)
+		if e.emerge_time > 0.0:
+			e.emerge_time -= dt
+			continue
 		if e.freeze_time > 0.0:
 			e.freeze_time -= dt
 			continue
@@ -368,6 +386,34 @@ func _use_skill(e: SimEnemy) -> void:
 		events.append({"t": "rally", "uid": e.uid, "radius": r.radius})
 	else:
 		e.skill_timer = INF
+
+
+## Towers near a boss that just split fire slower (the same rule as suppression).
+func _heat_aura(e: SimEnemy) -> void:
+	var a: Dictionary = e.def.split.aura
+	for slot in towers:
+		var t: SimTower = towers[slot]
+		if t.pos.distance_to(e.pos) <= float(a.radius):
+			t.suppress_factor = maxf(t.suppress_factor if t.suppress_time > 0.0 else 0.0, float(a.factor))
+			t.suppress_time = maxf(t.suppress_time, 0.2)
+
+
+## Bosses with `split` shed minions as their health crosses each threshold.
+## Queued from damage_enemy and done here, so no list is changed mid-loop.
+func _do_splits() -> void:
+	for e in _pending_splits:
+		var sp: Dictionary = e.def.split
+		var at: Array = sp.at
+		while e.alive and e.splits_done < at.size() and e.health <= float(at[e.splits_done]) * e.max_health:
+			e.splits_done += 1
+			for i in int(sp.count):
+				var m := spawn_enemy(sp.spawn, e.route.id, maxf(0.0, e.dist - 1.0 - i * 1.5))
+				m.lateral = clampf(e.lateral + (i - 0.5) * 1.2, -0.9, 0.9)
+				_place(m)
+			if sp.has("aura"):
+				e.aura_time = float(sp.aura.duration)
+			events.append({"t": "split", "uid": e.uid, "pos": e.pos, "radius": float(sp.aura.radius) if sp.has("aura") else 0.0})
+	_pending_splits.clear()
 
 
 func _update_towers(dt: float) -> void:
@@ -488,6 +534,12 @@ func _impact(at: Vector2, target: SimEnemy, s: Dictionary, dmg_type: String, hit
 
 
 func _apply_hit(e: SimEnemy, s: Dictionary, dmg_type: String) -> void:
+	if s.has("slow") and e.def.has("quench"):
+		var q: Dictionary = e.def.quench
+		if e.quench_time <= 0.0:
+			e.quench_stacks = 0
+		e.quench_stacks = mini(e.quench_stacks + 1, ceili((float(e.def.armor) - float(q.floor)) / float(q.per_hit) - 0.0001))
+		e.quench_time = float(q.duration)
 	if s.has("slow") and not e.def.get("slow_immune", false):
 		var f := float(s.slow) * (1.0 - float(e.def.get("slow_resist", 0.0)))
 		if f >= e.slow_factor:
@@ -496,8 +548,9 @@ func _apply_hit(e: SimEnemy, s: Dictionary, dmg_type: String) -> void:
 	if s.has("poison_dps") and float(s.poison_dps) >= e.poison_dps * (1.0 if e.poison_time > 0.0 else 0.0):
 		e.poison_dps = float(s.poison_dps)
 		e.poison_time = float(s.poison_duration)
-	if s.has("burn_dps") and float(s.burn_dps) >= e.burn_dps * (1.0 if e.burn_time > 0.0 else 0.0):
-		e.burn_dps = float(s.burn_dps)
+	var burn := float(s.get("burn_dps", 0.0)) * (1.0 - float(e.def.get("fire_resist", 0.0)))
+	if s.has("burn_dps") and not e.def.get("burn_immune", false) and burn >= e.burn_dps * (1.0 if e.burn_time > 0.0 else 0.0):
+		e.burn_dps = burn
 		e.burn_time = float(s.burn_duration)
 	damage_enemy(e, float(s.damage), dmg_type, float(s.get("armor_pierce", 0.0)))
 
@@ -513,10 +566,17 @@ func damage_enemy(e: SimEnemy, amount: float, dmg_type: String, pierce := 0.0) -
 				var absorbed := minf(e.shield, amount)
 				e.shield -= absorbed
 				amount -= absorbed
-			amount *= 1.0 - float(e.def.armor) * (1.0 - pierce)
+			amount *= 1.0 - e.armor() * (1.0 - pierce)
 	e.health -= amount
 	if e.health <= 0.0:
 		_kill(e)
+	else:
+		_check_split(e)
+
+
+func _check_split(e: SimEnemy) -> void:
+	if e.def.has("split") and e.splits_done < e.def.split.at.size() 			and e.health <= float(e.def.split.at[e.splits_done]) * e.max_health and e not in _pending_splits:
+		_pending_splits.append(e)
 
 
 func _update_strikes(dt: float) -> void:
@@ -529,7 +589,8 @@ func _update_strikes(dt: float) -> void:
 			events.append({"t": "strike", "pos": st.pos, "radius": a.radius})
 			for e in enemies:
 				if e.alive and e.pos.distance_to(st.pos) <= float(a.radius) + float(e.def.radius):
-					damage_enemy(e, float(a.damage), a.damage_type)
+					var cut := float(e.def.get("fire_resist", 0.0)) if a.get("fire", false) else 0.0
+					damage_enemy(e, float(a.damage) * (1.0 - cut), a.damage_type)
 			_pending_strikes.remove_at(i)
 		i -= 1
 
@@ -541,6 +602,8 @@ func _kill(e: SimEnemy) -> void:
 	gold += reward
 	stats.kills += 1
 	stats.gold_earned += reward
+	if e.def.get("boss", false):
+		stats.boss_progress = e.progress()  # how far along its route the boss got (for balance)
 	events.append({"t": "death", "uid": e.uid, "type": e.type_id, "reward": reward, "pos": e.pos})
 
 

@@ -1,5 +1,5 @@
 {
-  "_doc": "armor / magic_resist are 0..1 fractions. shield absorbs physical and poison hits before health; magic bypasses it. leak = lives lost when it reaches the objective.",
+  "_doc": "armor / magic_resist are 0..1 fractions. shield absorbs physical and poison hits before health; magic bypasses it. leak = lives lost when it reaches the objective. Boss rules (any enemy may list them): quench {per_hit, duration, floor, nova_duration}: every hit that slows (frost) lowers armour by per_hit for duration, never below floor; Frost Nova sets the floor at once for nova_duration. split {at: health fractions, spawn, count, aura {radius, factor, duration}}: crossing each fraction sheds `count` of `spawn` and gives off a heat aura that slows the fire of towers within radius by factor. fire_resist: fraction cut from burning and from fire abilities (Meteor). burn_immune: never burns. emerge: seconds it stands rising at its spawn point before it walks. minion: only appears through a split, not in waves.",
   "goblin_runner": {"name_key": "enemy.goblin_runner", "health": 34,  "speed": 4.6, "armor": 0.0,  "magic_resist": 0.0, "reward": 5,  "leak": 1, "radius": 0.45},
   "orc_guard":     {"name_key": "enemy.orc_guard",     "health": 120, "speed": 2.4, "armor": 0.35, "magic_resist": 0.0, "reward": 13, "leak": 1, "radius": 0.6, "shield": 70},
   "stone_troll":   {"name_key": "enemy.stone_troll",   "health": 520, "speed": 1.5, "armor": 0.2,  "magic_resist": 0.2, "reward": 30, "leak": 2, "radius": 0.95, "regen": 10},
@@ -9,5 +9,10 @@
   "goblin_archer": {"name_key": "enemy.goblin_archer", "health": 55,  "speed": 2.8, "armor": 0.0,  "magic_resist": 0.0, "reward": 9,  "leak": 1, "radius": 0.45, "suppress": {"range": 9.0, "interval": 3.0, "factor": 0.35, "duration": 2.5}},
   "cursed_beast":  {"name_key": "enemy.cursed_beast",  "health": 260, "speed": 2.9, "armor": 0.0,  "magic_resist": 0.75, "reward": 24, "leak": 2, "radius": 0.75, "slow_immune": true},
   "warlord":       {"name_key": "enemy.warlord",       "health": 3200, "speed": 1.35, "armor": 0.4, "magic_resist": 0.25, "reward": 200, "leak": 20, "radius": 1.3, "boss": true, "slow_resist": 0.5,
-                    "rally": {"radius": 7.0, "interval": 6.0, "speed_bonus": 0.35, "duration": 3.0}}
+                    "rally": {"radius": 7.0, "interval": 6.0, "speed_bonus": 0.35, "duration": 3.0}},
+  "cinder_colossus": {"name_key": "enemy.cinder_colossus", "health": 5200, "speed": 1.1, "armor": 0.7, "magic_resist": 0.0, "reward": 300, "leak": 20, "radius": 1.5, "boss": true, "slow_resist": 0.5,
+                    "emerge": 2.5, "fire_resist": 0.8,
+                    "quench": {"per_hit": 0.15, "duration": 4.0, "floor": 0.15, "nova_duration": 4.0},
+                    "split": {"at": [0.66, 0.33], "spawn": "cinder_spawn", "count": 2, "aura": {"radius": 5.0, "factor": 0.25, "duration": 6.0}}},
+  "cinder_spawn":  {"name_key": "enemy.cinder_spawn",  "health": 90,  "speed": 4.0, "armor": 0.5,  "magic_resist": 0.5, "reward": 12, "leak": 1, "radius": 0.5, "burn_immune": true, "minion": true}
 }

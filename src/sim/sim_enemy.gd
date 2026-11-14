@@ -25,6 +25,28 @@ var burn_time := 0.0
 var haste := 0.0
 var haste_time := 0.0
 var skill_timer := 0.0
+var emerge_time := 0.0   # still rising at its spawn point (does not walk)
+var quench_stacks := 0   # frost hits cooling the crust (enemy def `quench`)
+var quench_time := 0.0
+var quench_floor_time := 0.0  # Frost Nova: armour held at the floor
+var splits_done := 0     # how many of def.split.at have been crossed
+var aura_time := 0.0     # heat aura after a split
+
+
+## Armour after quenching (see enemies.json `quench`).
+func armor() -> float:
+	var base := float(def.armor)
+	if not def.has("quench"):
+		return base
+	var q: Dictionary = def.quench
+	var fl := minf(base, float(q.floor))
+	if quench_floor_time > 0.0:
+		return fl
+	return maxf(fl, base - float(q.per_hit) * quench_stacks)
+
+
+func quenched() -> bool:
+	return quench_floor_time > 0.0 or (quench_time > 0.0 and quench_stacks > 0)
 
 
 func progress() -> float:

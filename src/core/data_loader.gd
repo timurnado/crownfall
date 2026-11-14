@@ -83,6 +83,29 @@ static func validate(db: Dictionary) -> PackedStringArray:
 		for key in ["health", "speed", "armor", "magic_resist", "reward", "leak", "radius"]:
 			if not e.has(key):
 				errs.append("enemy %s: missing %s" % [id, key])
+		if e.has("quench"):
+			for key in ["per_hit", "duration", "floor", "nova_duration"]:
+				if not e.quench.has(key):
+					errs.append("enemy %s: quench missing %s" % [id, key])
+			if float(e.quench.get("floor", 0.0)) > float(e.armor):
+				errs.append("enemy %s: quench floor above its armour" % id)
+		if e.has("split"):
+			var sp: Dictionary = e.split
+			if not db.enemies.has(sp.get("spawn", "")) or not db.enemies.get(sp.get("spawn", ""), {}).get("minion", false):
+				errs.append("enemy %s: split spawn must be a minion enemy" % id)
+			var prev := 1.0
+			for f in sp.get("at", []):
+				if float(f) <= 0.0 or float(f) >= prev:
+					errs.append("enemy %s: split thresholds must fall between 1 and 0" % id)
+				prev = float(f)
+			if int(sp.get("count", 0)) <= 0:
+				errs.append("enemy %s: split count must be > 0" % id)
+			if sp.has("aura"):
+				for key in ["radius", "factor", "duration"]:
+					if not sp.aura.has(key):
+						errs.append("enemy %s: split aura missing %s" % [id, key])
+		if not (0.0 <= float(e.get("fire_resist", 0.0)) and float(e.get("fire_resist", 0.0)) <= 1.0):
+			errs.append("enemy %s: fire_resist must be 0..1" % id)
 	# Crown Shard perks stay small: at most 15 % of the leanest level's start gold,
 	# 20 % off cooldowns, +20 % sell refund.
 	var min_gold := INF
@@ -116,8 +139,12 @@ static func validate(db: Dictionary) -> PackedStringArray:
 			for g in lv.waves[i].groups:
 				if not db.enemies.has(g.enemy):
 					errs.append("level %s wave %d: unknown enemy %s" % [id, i + 1, g.enemy])
+				if db.enemies.get(g.enemy, {}).get("minion", false):
+					errs.append("level %s wave %d: %s only appears through a split" % [id, i + 1, g.enemy])
 				if not routes.has(g.route):
 					errs.append("level %s wave %d: unknown route %s" % [id, i + 1, g.route])
+				elif float(g.get("start", 0.0)) < 0.0 or float(g.get("start", 0.0)) >= routes[g.route].length:
+					errs.append("level %s wave %d: start outside route %s" % [id, i + 1, g.route])
 				elif db.enemies.has(g.enemy) and routes[g.route].is_air != bool(db.enemies[g.enemy].get("flying", false)):
 					errs.append("level %s wave %d: %s on mismatched route %s" % [id, i + 1, g.enemy, g.route])
 		# Build slots must never sit on a ground route, the river, or each other.

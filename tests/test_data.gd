@@ -12,10 +12,10 @@ func test_six_towers_eight_enemies_and_a_boss() -> void:
 	for id in db().enemies:
 		if db().enemies[id].get("boss", false):
 			bosses += 1
-		else:
+		elif not db().enemies[id].get("minion", false):  # minions come only from a boss split
 			normal += 1
 	eq(normal, 8, "normal enemies")
-	check(bosses >= 1, "at least one boss")
+	check(bosses >= 2, "Warlord and Cinder Colossus")
 
 
 func test_every_enemy_has_a_counter() -> void:
