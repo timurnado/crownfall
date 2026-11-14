@@ -129,9 +129,6 @@ static func validate(db: Dictionary) -> PackedStringArray:
 		if lv.is_empty():
 			errs.append("level %s: failed to load" % id)
 			continue
-		var routes := {}
-		for rid in lv.routes:
-			routes[rid] = SimRoute.new(rid, lv.routes[rid].points, lv.routes[rid].get("air", false), true)
 		for tid in lv.towers:
 			if not db.towers.has(tid):
 				errs.append("level %s: unknown tower %s" % [id, tid])
@@ -141,6 +138,14 @@ static func validate(db: Dictionary) -> PackedStringArray:
 					errs.append("level %s wave %d: unknown enemy %s" % [id, i + 1, g.enemy])
 				if db.enemies.get(g.enemy, {}).get("minion", false):
 					errs.append("level %s wave %d: %s only appears through a split" % [id, i + 1, g.enemy])
+		if lv.get("mode", "") == "open_field":
+			errs.append_array(_validate_field(id, lv, db))
+			continue
+		var routes := {}
+		for rid in lv.routes:
+			routes[rid] = SimRoute.new(rid, lv.routes[rid].points, lv.routes[rid].get("air", false), true)
+		for i in lv.waves.size():
+			for g in lv.waves[i].groups:
 				if not routes.has(g.route):
 					errs.append("level %s wave %d: unknown route %s" % [id, i + 1, g.route])
 				elif float(g.get("start", 0.0)) < 0.0 or float(g.get("start", 0.0)) >= routes[g.route].length:
@@ -159,4 +164,60 @@ static func validate(db: Dictionary) -> PackedStringArray:
 			for b in range(a + 1, lv.build_slots.size()):
 				if p.distance_to(Vector2(lv.build_slots[b][0], lv.build_slots[b][1])) < 5.0:
 					errs.append("level %s: slots %d and %d overlap" % [id, a, b])
+	return errs
+
+
+## Open-field level checks: a whole grid of ~tower-sized cells, spawns on it
+## with an entry outside, goals on it, rocks only inside, and a way through.
+static func _validate_field(id: String, lv: Dictionary, db: Dictionary) -> PackedStringArray:
+	var errs := PackedStringArray()
+	var f: Dictionary = lv.get("field", {})
+	for key in ["rect", "cell", "gate", "spawns", "goals"]:
+		if not f.has(key):
+			errs.append("level %s: field missing %s" % [id, key])
+	if not errs.is_empty():
+		return errs
+	var cell := float(f.cell)
+	if cell < 3.0 or cell > 4.5:
+		errs.append("level %s: field cell %.1f m is not tower-sized (3-4.5)" % [id, cell])
+	var w := (float(f.rect[2]) - float(f.rect[0])) / cell
+	var h := (float(f.rect[3]) - float(f.rect[1])) / cell
+	if absf(w - roundf(w)) > 0.01 or absf(h - roundf(h)) > 0.01 or w < 4 or h < 4:
+		errs.append("level %s: field rect is not a whole grid of cells" % id)
+		return errs
+	var cols := roundi(w)
+	var rows := roundi(h)
+	var cells := []
+	for sid in f.spawns:
+		cells.append_array(f.spawns[sid].get("cells", []))
+		if f.spawns[sid].get("cells", []).is_empty() or not f.spawns[sid].has("entry"):
+			errs.append("level %s: spawn %s needs cells and an entry" % [id, sid])
+	cells.append_array(f.goals)
+	cells.append_array(f.get("blocked", []))
+	for c in cells:
+		if int(c[0]) < 0 or int(c[1]) < 0 or int(c[0]) >= cols or int(c[1]) >= rows:
+			errs.append("level %s: field cell %s off the grid" % [id, c])
+	if not errs.is_empty():
+		return errs
+	var ff := FlowField.new(f)
+	if not ff.still_open(-1, []):
+		errs.append("level %s: a spawn has no way to the gate" % id)
+	for b in f.get("blocked", []):
+		var i := ff.index(int(b[0]), int(b[1]))
+		for sid in ff.spawns:
+			if i in ff.spawns[sid].cells:
+				errs.append("level %s: spawn cell %s is blocked" % [id, b])
+		if i in ff.goals:
+			errs.append("level %s: goal cell %s is blocked" % [id, b])
+	for sid in ff.spawns:
+		if ff.contains(ff.spawns[sid].entry):
+			errs.append("level %s: spawn %s entry must lie outside the field (in the forest)" % [id, sid])
+	if ff.contains(ff.gate):
+		errs.append("level %s: the gate must lie outside the field" % id)
+	for i in lv.waves.size():
+		for g in lv.waves[i].groups:
+			if not f.spawns.has(g.get("route", "")):
+				errs.append("level %s wave %d: unknown spawn %s" % [id, i + 1, g.get("route", "")])
+			if g.has("start"):
+				errs.append("level %s wave %d: open-field groups start at their spawn" % [id, i + 1])
 	return errs

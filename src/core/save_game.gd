@@ -60,6 +60,15 @@ func stars_for(level_id: String) -> int:
 	return int(data.levels.get(level_id, {}).get("stars", 0))
 
 
+## The first level of the campaign `order` is always open; each later one opens
+## when the previous is won. A level already won stays open even if new levels
+## were put in front of it later (the two meadow levels before Greenvale 1), so
+## old saves keep every level they had reached.
+func is_open(order: Array, level_id: String) -> bool:
+	var i := order.find(level_id)
+	return i == 0 or (i > 0 and (stars_for(order[i - 1]) > 0 or stars_for(level_id) > 0))
+
+
 func reset_progress() -> void:
 	data.levels = {}
 	data.perks = {}

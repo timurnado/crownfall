@@ -9,6 +9,7 @@ var route: SimRoute
 var dist := 0.0
 var pos := Vector2.ZERO
 var lateral := 0.0  # sideways offset from the route centre line, so groups do not stack
+var jitter := Vector2.ZERO  # open field: a fixed offset instead (stays put when the path turns back)
 var health: float
 var max_health: float
 var shield := 0.0
@@ -51,3 +52,8 @@ func quenched() -> bool:
 
 func progress() -> float:
 	return dist / route.length
+
+
+## The point on the route's centre line (pos without the sideways offset).
+func centre() -> Vector2:
+	return route.position_at(dist)

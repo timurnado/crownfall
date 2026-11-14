@@ -1,11 +1,16 @@
 class_name SimRoute
 extends RefCounted
-## A fixed enemy route: a polyline on the ground plane, parameterised by distance.
+## An enemy route: a polyline on the ground plane, parameterised by distance.
+## Fixed routes come from level data; on open-field levels FlowField makes one
+## per enemy and replaces it when the maze changes. `base` is the distance
+## walked before this route began, so `dist` keeps counting up across reroutes
+## (position_at(base) is the first point, `length` includes `base`).
 
 var id: String
 var points: PackedVector2Array
 var is_air := false
 var length := 0.0
+var base := 0.0
 var _cum: PackedFloat32Array
 
 
@@ -16,10 +21,26 @@ func _init(route_id: String, pts: Array, air := false, smooth := false) -> void:
 	for p in pts:
 		raw.append(Vector2(p[0], p[1]))
 	points = _round_corners(raw, 2) if smooth else raw
+	_measure()
+
+
+## A route straight from points (corners rounded once), starting at `start_dist`.
+static func from_points(route_id: String, pts: PackedVector2Array, start_dist := 0.0, air := false) -> SimRoute:
+	var r := SimRoute.new(route_id, [], air)
+	r.points = _round_corners(pts, 1) if pts.size() > 2 else pts
+	r.base = start_dist
+	r._measure()
+	return r
+
+
+func _measure() -> void:
+	_cum.clear()
+	length = 0.0
 	_cum.append(0.0)
 	for i in range(1, points.size()):
 		length += points[i - 1].distance_to(points[i])
 		_cum.append(length)
+	length += base
 
 
 ## Chaikin corner cutting: keeps the end points, rounds every bend.
@@ -35,9 +56,10 @@ static func _round_corners(pts: PackedVector2Array, passes: int) -> PackedVector
 
 
 func position_at(dist: float) -> Vector2:
+	dist -= base
 	if dist <= 0.0:
 		return points[0]
-	if dist >= length:
+	if dist >= length - base:
 		return points[points.size() - 1]
 	var i := _segment_index(dist)
 	var seg := _cum[i + 1] - _cum[i]
@@ -45,7 +67,7 @@ func position_at(dist: float) -> Vector2:
 
 
 func direction_at(dist: float) -> Vector2:
-	var i := _segment_index(clampf(dist, 0.0, length - 0.001))
+	var i := _segment_index(clampf(dist - base, 0.0, length - base - 0.001))
 	return (points[i + 1] - points[i]).normalized()
 
 

@@ -1,5 +1,5 @@
 extends SceneTree
-## Minimal headless test runner:  godot --headless --path . -s tests/run_tests.gd
+## Minimal headless test runner:  godot --headless --path . -s tests/run_tests.gd [-- name ...]
 ## Runs every `test_*` method of every tests/test_*.gd script. Exit code = failures.
 
 func _init() -> void:
@@ -8,8 +8,11 @@ func _init() -> void:
 	var dir := DirAccess.open("res://tests")
 	var files := Array(dir.get_files())
 	files.sort()
+	var only := OS.get_cmdline_user_args()  # optional: -- test_open_field (file name parts)
 	for f in files:
 		if not (f.begins_with("test_") and f.ends_with(".gd")):
+			continue
+		if not only.is_empty() and not Array(only).any(func(o): return o in f):
 			continue
 		var script: GDScript = load("res://tests/" + f)
 		var inst: Object = script.new()

@@ -148,5 +148,13 @@
   "ach.slayer.name": "Ordu Kıran",
   "ach.slayer.desc": "Toplam 1.000 düşman yen.",
   "ach.treasury.name": "Kraliyet Hazinesi",
-  "ach.treasury.desc": "Bir savaşta aynı anda 1.000 altına sahip ol."
+  "ach.treasury.desc": "Bir savaşta aynı anda 1.000 altına sahip ol.",
+  "level.greenvale_meadow_01.name": "Yüksükotu Çayırı",
+  "level.greenvale_meadow_02.name": "Devedikeni Otlağı",
+  "hint.field": "Çayırda istediğin yere dokunup kule kur. Kuleleri dizerek düşmanların yolunu uzat.",
+  "hud.blocks_path": "Yolu tamamen kapatamazsın",
+  "hud.cell_occupied": "Orada bir düşman duruyor",
+  "hud.cell_fixed": "Buraya bir şey kurulamaz",
+  "level.open_field": "Açık arazi: her yere kurulur",
+  "hint.start_field": "Hazır mısın? Dalgayı başlat. Düşmanlar çayırı bulabildikleri en kısa yoldan geçip kale kapısına yürür."
 }

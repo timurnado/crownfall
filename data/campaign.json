@@ -4,6 +4,8 @@
       "id": "greenvale",
       "name_key": "region.greenvale",
       "levels": [
+        "greenvale_meadow_01",
+        "greenvale_meadow_02",
         "greenvale_01",
         "greenvale_02",
         "greenvale_03",

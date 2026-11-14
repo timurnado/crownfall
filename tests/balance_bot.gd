@@ -103,6 +103,13 @@ static func mono_plan(sim: SimWorld, tower_id: String) -> Array:
 
 
 static func auto_plan(sim: SimWorld, reach := 11.0, mix_order: Array = AUTO_MIX) -> Array:
+	if sim.maze:
+		var cells := maze_cells(sim, reach)
+		var mixed := mix_order.filter(func(id): return id in sim.level.towers)
+		var out := []
+		for k in cells.size():
+			out.append([cells[k], mixed[k % mixed.size()]])
+		return out
 	var pts: Array[Vector2] = []
 	for id in sim.routes:
 		var r: SimRoute = sim.routes[id]
@@ -125,3 +132,62 @@ static func auto_plan(sim: SimWorld, reach := 11.0, mix_order: Array = AUTO_MIX)
 	for k in scored.size():
 		plan.append([scored[k][1], mix[k % mix.size()]])
 	return plan
+
+
+## Open field: where to build, in order. Greedy: each tower goes on the legal
+## cell that lengthens the enemies' walk the most and covers the most of the
+## current walk within `reach` (score = metres of path in reach + 3 x metres
+## added). Cached per level, since only the tower types change between plans.
+static var _maze_cache := {}
+const MAZE_TOWERS := 26
+const MAZE_LENGTH_WEIGHT := 3.0
+
+static func maze_cells(sim: SimWorld, reach := 11.0) -> Array:
+	var key := "%s|%.1f" % [sim.level.id, reach]
+	if _maze_cache.has(key):
+		return _maze_cache[key]
+	var ff := FlowField.new(sim.level.field)
+	var cells := []
+	for k in MAZE_TOWERS:
+		var pts: Array[Vector2] = []
+		var on_path := {}
+		for id in ff.spawns:
+			var sc: Array = ff.spawns[id].cells
+			for c in ff.cells_from(sc[sc.size() / 2]):
+				on_path[c] = true
+			var r := ff.spawn_route(id)
+			var d := 0.0
+			while d < r.length:
+				var p := r.position_at(d)
+				if ff.contains(p):
+					pts.append(p)
+				d += 1.0
+		var cur := ff.total_path()
+		var best := -1
+		var best_score := -INF
+		for c in ff.size():
+			if not ff.buildable(c):
+				continue
+			var centre := ff.centre(c)
+			var cover := 0
+			for p in pts:
+				if p.distance_to(centre) <= reach:
+					cover += 1
+			if cover == 0:
+				continue
+			# Only a cell on the current shortest walk can lengthen it (or cut it off).
+			var added := 0.0
+			if on_path.has(c):
+				if not ff.still_open(c, []):
+					continue
+				added = ff.total_path(c) - cur
+			var score := cover + MAZE_LENGTH_WEIGHT * added
+			if score > best_score:
+				best_score = score
+				best = c
+		if best < 0:
+			break
+		ff.set_tower(best, true)
+		cells.append(best)
+	_maze_cache[key] = cells
+	return cells

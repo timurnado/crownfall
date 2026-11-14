@@ -148,5 +148,13 @@
   "ach.slayer.name": "Legion's Bane",
   "ach.slayer.desc": "Defeat 1,000 enemies in total.",
   "ach.treasury.name": "Royal Treasury",
-  "ach.treasury.desc": "Hold 1,000 gold at once during a battle."
+  "ach.treasury.desc": "Hold 1,000 gold at once during a battle.",
+  "level.greenvale_meadow_01.name": "Foxglove Meadow",
+  "level.greenvale_meadow_02.name": "Thistledown Commons",
+  "hint.field": "Tap anywhere on the meadow to build. Line towers up to make the enemies' path longer.",
+  "hud.blocks_path": "You can't close the path completely",
+  "hud.cell_occupied": "An enemy is standing there",
+  "hud.cell_fixed": "Nothing can be built here",
+  "level.open_field": "Open field: build anywhere",
+  "hint.start_field": "Ready? Tap Start wave. Enemies cross the meadow to the castle gate by the shortest way they can find."
 }

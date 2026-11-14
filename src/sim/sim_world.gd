@@ -38,6 +38,11 @@ var wave_index := -1  # index of the wave in progress / last started
 var time := 0.0
 var routes: Dictionary = {}
 var slots: PackedVector2Array
+## Open-field levels (level.mode "open_field"): the grid and flow field enemies
+## follow; every cell is a build slot (slot index = cell index). Null on road levels.
+var maze: FlowField
+var air_routes: Dictionary = {}  # open field: spawn id -> straight flight to the gate
+var _spawn_turn: Dictionary = {}  # open field: spawn id -> next entry cell (round robin)
 var towers: Dictionary = {}  # slot index -> SimTower
 var enemies: Array[SimEnemy] = []
 var projectiles: Array[Projectile] = []
@@ -69,10 +74,18 @@ func _init(level_def: Dictionary, towers_def: Dictionary, enemies_def: Dictionar
 	gold = int(level.start_gold)
 	lives = int(level.lives)
 	max_lives = lives
-	for id in level.routes:
+	for id in level.get("routes", {}):
 		var r: Dictionary = level.routes[id]
 		routes[id] = SimRoute.new(id, r.points, r.get("air", false), true)
-	for s in level.build_slots:
+	if is_open_field():
+		maze = FlowField.new(level.field)
+		for i in maze.size():
+			slots.append(maze.centre(i))
+		for id in maze.spawns:
+			routes[id] = maze.spawn_route(id)
+			air_routes[id] = SimRoute.from_points(id, PackedVector2Array([maze.spawns[id].entry, maze.gate]), 0.0, true)
+			_spawn_turn[id] = 0
+	for s in level.get("build_slots", []):
 		slots.append(Vector2(s[0], s[1]))
 	for id in level.get("abilities", []):
 		ability_cooldowns[id] = 0.0
@@ -94,6 +107,14 @@ func apply_perks(perk_defs: Dictionary, ranks: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------- commands
+
+func is_open_field() -> bool:
+	return level.get("mode", "") == "open_field"
+
+
+## Does a wave group fly? (On open fields a group names a spawn, not a route.)
+func group_is_air(g: Dictionary) -> bool:
+	return bool(enemy_defs[g.enemy].get("flying", false))
 
 func wave_count() -> int:
 	return level.waves.size()
@@ -125,7 +146,50 @@ func build_cost(type_id: String) -> int:
 
 func can_build(slot: int, type_id: String) -> bool:
 	return _playing() and slot >= 0 and slot < slots.size() and not towers.has(slot) \
-		and tower_defs.has(type_id) and type_id in level.towers and gold >= build_cost(type_id)
+		and tower_defs.has(type_id) and type_id in level.towers and gold >= build_cost(type_id) \
+		and block_reason(slot) == ""
+
+
+## Why a tower cannot stand on this slot whatever it costs: "" (it can),
+## "fixed" (rock, spawn or gate cell), "occupied" (an enemy stands there) or
+## "path" (it would leave a spawn or a walking enemy no way to the gate).
+## Always "" on road levels.
+func block_reason(slot: int) -> String:
+	if maze == null:
+		return ""
+	if not maze.buildable(slot):
+		return "fixed"
+	var reach: Array = []
+	for e in enemies:
+		if not e.alive or e.flying:
+			continue
+		for c in _cells_under(e):
+			if c == slot:
+				return "occupied"
+			reach.append(c)
+	return "" if maze.still_open(slot, reach) else "path"
+
+
+## Cells an enemy stands on (its centre line, its body, its radius around it).
+func _cells_under(e: SimEnemy) -> Array:
+	var out := []
+	var r := float(e.def.radius)
+	for p in [e.pos, e.centre(), e.pos + Vector2(r, 0), e.pos - Vector2(r, 0), e.pos + Vector2(0, r), e.pos - Vector2(0, r)]:
+		var c := maze.cell_at(p)
+		if c >= 0 and c not in out:
+			out.append(c)
+	return out
+
+
+## Open field: the field changed, so every route follows the new flow. Walkers
+## carry on from where they stand (their walked distance is kept).
+func _reroute() -> void:
+	for id in maze.spawns:
+		routes[id] = maze.spawn_route(id)
+	for e in enemies:
+		if e.alive and not e.flying:
+			e.route = maze.reroute(e.route.id, e.centre(), e.dist)
+	events.append({"t": "maze_changed", "version": maze.version})
 
 
 func build_tower(slot: int, type_id: String) -> bool:
@@ -141,6 +205,9 @@ func build_tower(slot: int, type_id: String) -> bool:
 	towers[slot] = t
 	stats.towers_built += 1
 	events.append({"t": "tower_built", "slot": slot})
+	if maze:
+		maze.set_tower(slot, true)
+		_reroute()
 	return true
 
 
@@ -182,6 +249,9 @@ func sell_tower(slot: int) -> bool:
 	gold += sell_value(slot)
 	towers.erase(slot)
 	events.append({"t": "tower_sold", "slot": slot})
+	if maze:
+		maze.set_tower(slot, false)
+		_reroute()
 	return true
 
 
@@ -272,9 +342,16 @@ func spawn_enemy(type_id: String, route_id: String, at_dist := 0.0) -> SimEnemy:
 	_next_uid += 1
 	e.type_id = type_id
 	e.def = enemy_defs[type_id]
-	e.route = routes[route_id]
-	e.dist = at_dist
 	e.flying = e.def.get("flying", false)
+	if maze and maze.spawns.has(route_id):
+		if e.flying:
+			e.route = air_routes[route_id]
+		else:
+			e.route = maze.spawn_route(route_id, _spawn_turn[route_id])
+			_spawn_turn[route_id] += 1
+	else:
+		e.route = routes[route_id]
+	e.dist = at_dist
 	e.max_health = float(e.def.health)
 	e.health = e.max_health
 	e.max_shield = float(e.def.get("shield", 0.0))
@@ -282,6 +359,8 @@ func spawn_enemy(type_id: String, route_id: String, at_dist := 0.0) -> SimEnemy:
 	e.lateral = _rng.randf_range(-0.9, 0.9)
 	e.skill_timer = _rng.randf_range(0.5, 1.5)
 	e.emerge_time = float(e.def.get("emerge", 0.0))
+	if maze and not e.flying:
+		e.jitter = Vector2(e.lateral, _rng.randf_range(-0.9, 0.9)) * 0.7
 	_place(e)
 	enemies.append(e)
 	_by_uid[e.uid] = e
@@ -290,6 +369,9 @@ func spawn_enemy(type_id: String, route_id: String, at_dist := 0.0) -> SimEnemy:
 
 
 func _place(e: SimEnemy) -> void:
+	if e.jitter != Vector2.ZERO:
+		e.pos = e.route.position_at(e.dist) + e.jitter
+		return
 	var dir := e.route.direction_at(e.dist)
 	e.pos = e.route.position_at(e.dist) + Vector2(-dir.y, dir.x) * e.lateral
 
@@ -408,6 +490,7 @@ func _do_splits() -> void:
 			e.splits_done += 1
 			for i in int(sp.count):
 				var m := spawn_enemy(sp.spawn, e.route.id, maxf(0.0, e.dist - 1.0 - i * 1.5))
+				m.route = e.route  # just behind it on its own way (open field: its own route)
 				m.lateral = clampf(e.lateral + (i - 0.5) * 1.2, -0.9, 0.9)
 				_place(m)
 			if sp.has("aura"):

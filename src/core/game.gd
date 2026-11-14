@@ -80,11 +80,9 @@ func level_order() -> Array:
 	return out
 
 
-## The first level is always open; each later one opens when the previous is won.
+## See SaveGame.is_open.
 func is_unlocked(level_id: String) -> bool:
-	var order := level_order()
-	var i := order.find(level_id)
-	return i == 0 or (i > 0 and save.stars_for(order[i - 1]) > 0)
+	return save.is_open(level_order(), level_id)
 
 
 func next_level(level_id: String) -> String:
