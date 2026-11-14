@@ -40,5 +40,21 @@ func _init() -> void:
 				best_mix = maxf(best_mix, sc)
 			else:
 				best_mono = maxf(best_mono, sc)
+		# tier-3 branches: the default mix with each branch, and "X only" with each branch
+		for id in ["archer", "cannon"]:
+			if id not in db.levels[level_id].towers:
+				continue
+			for bid in db.towers[id].branches:
+				var pref := {id: bid}
+				var line := "  %-14s" % ("mix " + bid)
+				for abilities in [true, false]:
+					var sim := DataLoader.new_sim(db, level_id)
+					var r := BalanceBot.play(sim, BalanceBot.auto_plan(sim), abilities, 1800.0, pref)
+					var n := sim.towers.values().filter(func(tw): return tw.branch == bid).size()
+					line += "  %s %-8s w%2d lives %2d (%d %s)" % ["abil" if abilities else "none", r.state, r.wave, r.lives, n, bid]
+				print(line + "  score %5.2f" % BalanceBot.score(db, level_id, func(s): return BalanceBot.auto_plan(s), pref))
+				var mono := BalanceBot.score(db, level_id, func(s): return BalanceBot.mono_plan(s, id), pref)
+				print("  %-14s score %5.2f" % [id + " only " + bid, mono])
+				best_mono = maxf(best_mono, mono)
 		print("  best mix %.2f vs best single type %.2f  %s" % [best_mix, best_mono, "OK" if best_mix > best_mono else "SINGLE TYPE TOO STRONG"])
 	quit()

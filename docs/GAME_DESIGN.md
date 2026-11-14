@@ -34,7 +34,16 @@ Rules that keep it simple: towers only on build slots (routes can never be block
 | Venom | poison cloud | no | Stone Troll (regen), high-HP ground | Harpy, fast runners |
 
 Targeting modes per tower: first, last, strongest, closest. Support towers (frost, venom) automatically prefer enemies not yet affected.
-Later (after core is stable): a two-way branch at tier 3 for Archer and Cannon only.
+Tier 3 of Archer and Cannon is a choice between two branches (data: `branches` in `data/towers.json`; the tower panel shows both with price and a one-line description; each branch has its own model and projectile):
+
+| Branch | Cost | What it does |
+|---|---|---|
+| Archer → Marksman | 140 | range 17, 74 damage, 35 % armour pierce, one shot per 1.3 s (open deck with a turning arbalest) |
+| Archer → Arrow Volley | 130 | range 12, 14 damage to three targets at once every 0.5 s (three archer balconies) |
+| Cannon → Mortar | 230 | range 18, 170 damage in a 5.5 m blast every 3.4 s, shells lobbed high (squat mortar) |
+| Cannon → Fire Bomb | 210 | range 12, 80 damage in 3.8 m, then burns for 22/s over 4 s; fire ignores armour, does not stop regeneration (bronze barrel, braziers) |
+
+Rules stay generic: `multishot` (targets per volley) and `burn_dps`/`burn_duration` work for any tower that lists them. Tests: both branches build, cost and refund correctly, a save from before branches loads unchanged (branches exist only inside a battle), the bot wins a level with each branch in play, and no single tower type with either branch beats the best mixed defence.
 
 ## Enemies
 

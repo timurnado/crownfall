@@ -218,8 +218,8 @@ func build_selected(type_id: String) -> void:
 		sfx.play("error")
 
 
-func upgrade_selected() -> void:
-	if _slot >= 0 and sim.upgrade_tower(_slot):
+func upgrade_selected(branch := "") -> void:
+	if _slot >= 0 and sim.upgrade_tower(_slot, branch):
 		select_slot(_slot)
 	else:
 		sfx.play("error")

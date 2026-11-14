@@ -44,12 +44,23 @@ static func validate(db: Dictionary) -> PackedStringArray:
 	var errs := PackedStringArray()
 	for id in db.towers:
 		var t: Dictionary = db.towers[id]
-		if t.get("levels", []).size() != 3:
-			errs.append("tower %s: expected 3 levels" % id)
-		for lv in t.get("levels", []):
+		# Three tiers: either three levels, or two levels and a choice of branches for the third.
+		var branches: Dictionary = t.get("branches", {})
+		var want := 2 if not branches.is_empty() else 3
+		if t.get("levels", []).size() != want:
+			errs.append("tower %s: expected %d levels" % [id, want])
+		if not branches.is_empty() and branches.size() != 2:
+			errs.append("tower %s: expected two branches" % id)
+		var blocks: Array = t.get("levels", []).duplicate()
+		blocks.append_array(branches.values())
+		for lv in blocks:
 			for key in ["cost", "damage", "range", "cooldown", "projectile_speed"]:
 				if not lv.has(key):
 					errs.append("tower %s: level missing %s" % [id, key])
+		for bid in branches:
+			for key in ["name_key", "desc_key"]:
+				if not branches[bid].has(key):
+					errs.append("tower %s branch %s: missing %s" % [id, bid, key])
 		if t.get("damage_type", "") not in ["physical", "magic", "poison"]:
 			errs.append("tower %s: bad damage_type" % id)
 	for id in db.enemies:

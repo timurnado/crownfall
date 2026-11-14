@@ -1,13 +1,13 @@
 # Roadmap, status and risks
 
-## Status (2026-11-13)
+## Status (2026-11-14)
 
 | Phase | State |
 |---|---|
 | 0 Research + design | Done: `TECH.md`, `GAME_DESIGN.md`, `ASSET_PIPELINE.md`, this file |
 | 1 Foundation | Done: project, data layer, sim, save, input, camera, tests, tooling. Not done: device export presets + Codemagic workflow |
 | 2 Vertical slice (Greenvale 1) | Playable end to end on desktop/software renderer: 6 towers, 8 enemies + boss, 10 waves, abilities, upgrades, sell, targeting modes, HUD, save; main menu with campaign, settings (sound, music, language, graphics quality, reset) and credits; menu, battle and boss music; build menu with tower names and prices, hit flash and topple deaths, result screen with stats, confirm before leaving or restarting; new-enemy cards with a turning 3D portrait, what it does and what counters it; first-play hints (tap a plot, build, start, upgrade, flyers, abilities, boss) that show once and close when done. Towers are hand-modelled in code after the concept sheet (`TowerKit`) with the world's PBR materials; castle, bridge and village houses are hand-modelled (`Structures`); camera glides after a swipe and double tap zooms toward a point; chimney smoke and circling birds (`Ambient`); trees are procedural with branches and leaf-card clusters (`Trees`); all nine enemies use generated 3D models (TripoSR, decimated to 1.5k faces, 3k for the boss) walking procedurally in `unit.gdshader` (legs, arms, bob, harpy wings), one batched draw call per type, with code-drawn weapons (spear, staff, bow, knife, great axe); ground detail (grass tufts, pebbles, slope outcrops) and river flow with bank foam; effects for arrows (streaks), cannon (debris, smoke), frost (shards), venom (splash, cloud), meteor (fire trail) and a camera shake when the boss arrives; first look on a real GPU (RTX 4060) with measured frame times and draw calls in `TECH.md`; 23 generated sound effects + ambience are wired in but have not been listened to or mixed by a human; never run on a phone |
-| 3 Core game | Greenvale complete (6 levels): 2 Millbrook Ford, 3 Thornwood Pass, 4 Hollowmere Bend, 5 Briarwatch Fork, 6 Crownfield Gate; levels unlock in order; towers unlock through the campaign (Archer + Cannon first, one new tower per level); Crown Shards (one per best star) buy three small capped perks (start gold, ability cooldown, sell refund), save v2 with migration; every level is proven winnable and losable, and a mixed defence beats every single-tower strategy on every level (tests). Not done: two-branch tier 3 for Archer and Cannon |
+| 3 Core game | Greenvale complete (6 levels): 2 Millbrook Ford, 3 Thornwood Pass, 4 Hollowmere Bend, 5 Briarwatch Fork, 6 Crownfield Gate; levels unlock in order; towers unlock through the campaign (Archer + Cannon first, one new tower per level); Crown Shards (one per best star) buy three small capped perks (start gold, ability cooldown, sell refund), save v2 with migration; every level is proven winnable and losable, and a mixed defence beats every single-tower strategy on every level (tests); two-branch tier 3 for Archer (Marksman / Arrow Volley) and Cannon (Mortar / Fire Bomb) with own models, projectiles and tests |
 | 4–5 | Not started |
 
 ## Next milestones
@@ -16,7 +16,16 @@
 2. **Audio pass**: listen to and replace weak takes of the generated SFX, add music, mix on device.
 3. **Art pass 1**: towers done. TripoSR bodies were tried first (`TowerModels.use_glb`) but read as soft, low-detail blobs, so the six towers are now modelled in code after the concept sheet (`src/battle/tower_kit.gd`): crisp silhouettes, real stone/slate/wood/copper, aiming heads, tier growth and banners. Enemies done for now (TripoSR + procedural walk + code-drawn weapons); a rigged hero-quality pass remains for later. Structures done (`src/world/structures.gd`): castle with battered curtain walls, crenellations, conical slate roofs, gatehouse with arch, portcullis and machicolations, keep with bartizans; three-arch rubble bridge with dressed arch rings and cutwaters; three house types (thatched stone cottage, jettied timber-framed house with tile roof, thatched barn) facing the road. Trees done (`src/world/trees.gd`): branching trunks with leaf clusters at the tips, conifers with whorls of dense needle sprays, edge-on cards faded in the shader, instances chunked for culling. Possible later: LOD impostors for far zoom.
 4. **Feel pass**: human playtests of Greenvale 1–6, rebalance (the bot's numbers are the starting point, see `tools/balance_report.gd`).
-5. Phase 3 content: two-branch tier 3 for Archer and Cannon; the next region (Ashen Lands).
+5. Phase 3 content: the next region (Ashen Lands).
+
+### Work plan of 2026-11-14 (autonomous session; resume from the first unchecked item)
+
+- [x] 1. Two-branch tier 3 for Archer and Cannon
+- [ ] 2. Draw calls at the widest zoom below 120 (from 147)
+- [ ] 3. 150-enemy crowd below 700k triangles on medium (enemy LOD meshes, `tools/crowd` load test)
+- [ ] 4. Ashen Lands: volcanic biome, lava, 3 levels, unlocked by Greenvale 6
+- [ ] 5. Achievements (about ten, menu page, toast in battle, saved, tested)
+- [ ] 6. Ashen Lands boss proposal in GAME_DESIGN.md
 
 ## Risk register
 

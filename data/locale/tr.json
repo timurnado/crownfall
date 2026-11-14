@@ -106,5 +106,14 @@
   "perk.quick_casting.desc": "Yetenek bekleme süresi -%%%d",
   "perk.salvage.name": "Hurdacı",
   "perk.salvage.desc": "Satış iadesi +%%%d",
-  "hud.new_tower": "Yeni kule: %s"
+  "hud.new_tower": "Yeni kule: %s",
+  "branch.marksman.name": "Keskin Nişancı",
+  "branch.marksman.desc": "Çok uzun menzil, ağır tek atış, yavaş.",
+  "branch.volley.name": "Ok Yağmuru",
+  "branch.volley.desc": "Aynı anda üç hedefe atar.",
+  "branch.mortar.name": "Havan",
+  "branch.mortar.desc": "Çok uzun menzil, geniş patlama, yavaş dolum.",
+  "branch.firebomb.name": "Ateş Topu",
+  "branch.firebomb.desc": "Düşmanları yakar; ateş zırhı deler.",
+  "hud.choose_branch": "Bir uzmanlık seç"
 }

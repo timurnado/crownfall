@@ -256,7 +256,7 @@ func _sync_enemies(delta: float) -> void:
 			n.flash = 0.09
 		n.hp = hp
 		n.flash = maxf(0.0, float(n.flash) - delta)
-		var status := 3.0 if frozen else (1.0 if e.slow_time > 0.0 else (2.0 if e.poison_time > 0.0 else 0.0))
+		var status := 3.0 if frozen else (1.0 if e.slow_time > 0.0 else (4.0 if e.burn_time > 0.0 else (2.0 if e.poison_time > 0.0 else 0.0)))
 		_batch(n.type).put(e.uid, xf, Color(n.phase, n.walk, status, 1.0 if n.flash > 0.0 else 0.0))
 		var boss: bool = e.def.get("boss", false)
 		if e.health < e.max_health or e.shield < e.max_shield or boss:
@@ -406,7 +406,7 @@ func _rebuild_tower(slot: int) -> void:
 	if _towers.has(slot):
 		_towers[slot].queue_free()
 	var t: SimTower = sim.towers[slot]
-	var node := TowerModels.build(t.type_id, t.level)
+	var node := TowerModels.build(t.type_id, t.level, t.branch)
 	node.position = slot_world_pos(slot) + Vector3(0, 0.25, 0)
 	node.rotation.y = fposmod(slot * 1.7, TAU) if t.type_id in ["archer", "venom"] else 0.0
 	add_child(node)
@@ -414,7 +414,7 @@ func _rebuild_tower(slot: int) -> void:
 	node.set_meta("popping", true)
 	_merge_tower_bodies()  # drops the old body of this slot, if any
 	node.scale = Vector3(1, 0.3, 1)
-	var tw := create_tween()
+	var tw := node.create_tween()  # dies with the node if it is rebuilt again mid-pop
 	tw.tween_property(node, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(func():
 		node.set_meta("popping", false)
@@ -470,7 +470,7 @@ func _muzzle(slot: int) -> Vector3:
 	var t: SimTower = sim.towers.get(slot)
 	if t == null:
 		return slot_world_pos(slot) + Vector3(0, 4, 0)
-	return slot_world_pos(slot) + Vector3(0, TowerModels.muzzle_height(t.type_id, t.level), 0)
+	return slot_world_pos(slot) + Vector3(0, TowerModels.muzzle_height(t.type_id, t.level, t.branch), 0)
 
 
 func _on_shot(ev: Dictionary) -> void:
@@ -487,14 +487,18 @@ func _on_shot(ev: Dictionary) -> void:
 	var node := _acquire(ev.kind)
 	node.position = from
 	var arc := 0.0
-	if ev.kind in ["shell", "vial"]:
+	if ev.kind in ["shell", "vial", "fireball"]:
 		arc = 3.5
+	elif ev.kind == "mortar":
+		arc = 11.0  # lobbed high over walls and trees
 	elif ev.kind == "frost":
 		arc = 1.2
 	_projectiles[ev.proj] = {"node": node, "start": from, "end_y": to.y, "kind": ev.kind, "arc": arc,
 		"total": Vector2(from.x, from.z).distance_to(Vector2(to.x, to.z))}
-	if ev.kind == "shell":
-		puff(from, Color(0.8, 0.78, 0.74), 8, 3.5, 0.4)
+	if ev.kind in ["shell", "mortar"]:
+		puff(from, Color(0.8, 0.78, 0.74), 12 if ev.kind == "mortar" else 8, 3.5, 0.55 if ev.kind == "mortar" else 0.4)
+	elif ev.kind == "fireball":
+		puff(from, Color(1.0, 0.55, 0.2), 8, 3.0, 0.4)
 
 
 func _on_hit(ev: Dictionary) -> void:
@@ -505,6 +509,19 @@ func _on_hit(ev: Dictionary) -> void:
 			puff(c, Color(1.0, 0.62, 0.22), 12, 7.0, 0.9)
 			debris(c, Color(0.36, 0.29, 0.22), 14, 11.0, 0.45)
 			smoke(c + Vector3(0, 0.8, 0), Color(0.5, 0.48, 0.45), 6, 3.4, 1.8)
+		"mortar":
+			ring(c, ev.splash, Color(1.0, 0.68, 0.28), 0.45)
+			puff(c, Color(1.0, 0.6, 0.2), 18, 9.0, 1.2)
+			debris(c, Color(0.34, 0.27, 0.2), 20, 14.0, 0.55)
+			smoke(c + Vector3(0, 1.0, 0), Color(0.46, 0.44, 0.41), 8, 4.4, 2.2)
+			_flash(c + Vector3(0, 2, 0), Color(1.0, 0.65, 0.3), 14.0)
+		"fireball":
+			ring(c, ev.splash, Color(1.0, 0.45, 0.12), 0.4)
+			fire_burst(c, 1.7)
+			shards(c, Color(1.0, 0.6, 0.15), 12, 7.0, 0.6)
+			smoke(c + Vector3(0, 0.8, 0), Color(0.3, 0.26, 0.22), 5, 3.0, 1.6)
+		"snipe":
+			puff(c + Vector3(0, 0.5, 0), Color(0.9, 0.85, 0.7), 6, 3.0, 0.3)
 		"frost":
 			ring(c, ev.splash, Color(0.6, 0.88, 1.0), 0.4)
 			shards(c, Color(0.75, 0.94, 1.0), 16, 9.0, 1.0)
@@ -562,9 +579,20 @@ func _acquire(kind: String) -> Node3D:
 			mi.mesh = MeshKit.box(Vector3(0.14, 0.14, 2.4))
 			mi.material_override = MeshKit.plain(Color(0.4, 0.3, 0.2), 0.7)
 			mi.add_child(_streak(1.0, 4.5, 0.16))
+		"snipe":
+			mi.mesh = MeshKit.box(Vector3(0.09, 0.09, 1.6))
+			mi.material_override = MeshKit.plain(Color(0.9, 0.85, 0.7), 0.8)
+			mi.add_child(_streak(0.6, 6.5, 0.12))
 		"shell":
 			mi.mesh = MeshKit.sphere(0.34, 8)
 			mi.material_override = MeshKit.plain(Color(0.1, 0.1, 0.11), 0.4, 0.8)
+		"mortar":
+			mi.mesh = MeshKit.sphere(0.5, 10)
+			mi.material_override = MeshKit.plain(Color(0.1, 0.1, 0.11), 0.4, 0.8)
+		"fireball":
+			mi.mesh = MeshKit.sphere(0.38, 8)
+			mi.material_override = MeshKit.plain(Color(1.0, 0.36, 0.06), 0.5, 0.0, 1.4)
+			mi.add_child(_fire_trail())
 		"frost":
 			mi.mesh = MeshKit.sphere(0.32, 8)
 			mi.material_override = MeshKit.plain(Color(0.6, 0.88, 1.0), 0.2, 0.0, 2.0)
@@ -768,6 +796,51 @@ func shards(center: Vector3, color: Color, amount: int, speed: float, size: floa
 	p.scale_amount_min = size * 0.6
 	p.scale_amount_max = size * 1.2
 	p.scale_amount_curve = _curve([[0.0, 1.0], [0.6, 0.9], [1.0, 0.0]])
+
+
+## A burst of flame quads (fire bomb hits): additive, rising, short.
+func fire_burst(center: Vector3, size: float) -> void:
+	if _fx_count >= MAX_FX:
+		return
+	var p := _particles(center + Vector3(0, 0.5, 0), 22, 0.8, "fire", _quad())
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 1.2 * size
+	p.direction = Vector3.UP
+	p.spread = 30.0
+	p.initial_velocity_min = 1.5
+	p.initial_velocity_max = 4.0
+	p.gravity = Vector3(0, 3.0, 0)
+	p.angle_max = 360.0
+	p.scale_amount_min = 1.4 * size
+	p.scale_amount_max = 2.4 * size
+	p.scale_amount_curve = _curve([[0.0, 0.6], [1.0, 1.0]])
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.95, 0.45, 0.1, 0.8))
+	ramp.add_point(0.4, Color(0.8, 0.22, 0.04, 0.6))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.15, 0.08, 0.05, 0.0))
+	p.color_ramp = ramp
+
+
+## Small flame trail behind a fire bomb in flight (pooled with the projectile).
+func _fire_trail() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.mesh = _quad()
+	p.material_override = _fx_material("fire")
+	p.amount = 18
+	p.lifetime = 0.35
+	p.local_coords = false
+	p.gravity = Vector3(0, 1.5, 0)
+	p.initial_velocity_max = 0.5
+	p.angle_max = 360.0
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 0.9
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.5, 0.12, 0.8))
+	ramp.set_color(ramp.get_point_count() - 1, Color(0.3, 0.12, 0.05, 0.0))
+	p.color_ramp = ramp
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.emitting = true
+	return p
 
 
 ## Fire and smoke streaming off the falling meteor (a world-space trail).

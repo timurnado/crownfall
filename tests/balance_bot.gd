@@ -5,8 +5,9 @@ extends RefCounted
 
 ## plan: ordered list of [slot, tower_type]. After the plan is built the bot
 ## upgrades the cheapest affordable tower. `use_abilities` casts on the densest
-## enemy cluster whenever ready.
-static func play(sim: SimWorld, plan: Array, use_abilities := false, max_seconds := 1800.0) -> Dictionary:
+## enemy cluster whenever ready. `branches` picks the tier-3 branch per tower
+## type (tower id -> branch id); towers not listed take their first branch.
+static func play(sim: SimWorld, plan: Array, use_abilities := false, max_seconds := 1800.0, branches := {}) -> Dictionary:
 	var dt := 1.0 / 30.0
 	var next := 0
 	var wave_lives := []
@@ -24,11 +25,13 @@ static func play(sim: SimWorld, plan: Array, use_abilities := false, max_seconds
 			var best := -1
 			var best_cost := 1 << 30
 			for slot in sim.towers:
-				if sim.towers[slot].can_upgrade() and sim.towers[slot].upgrade_cost() < best_cost:
-					best_cost = sim.towers[slot].upgrade_cost()
+				var tw: SimTower = sim.towers[slot]
+				var br := branch_for(tw, branches)
+				if tw.can_upgrade() and tw.upgrade_cost(br) < best_cost:
+					best_cost = tw.upgrade_cost(br)
 					best = slot
 			if best >= 0:
-				sim.upgrade_tower(best)
+				sim.upgrade_tower(best, branch_for(sim.towers[best], branches))
 		if sim.state == SimWorld.STATE_BUILD:
 			wave_lives.append(sim.lives)
 			sim.start_wave()
@@ -47,6 +50,12 @@ static func play(sim: SimWorld, plan: Array, use_abilities := false, max_seconds
 		t += dt
 	return {"state": sim.state, "lives": sim.lives, "stars": sim.stars(), "wave": sim.wave_index + 1,
 		"time": t, "gold": sim.gold, "kills": sim.stats.kills, "wave_lives": wave_lives}
+
+static func branch_for(tw: SimTower, branches: Dictionary) -> String:
+	if not tw.needs_branch():
+		return ""
+	return String(branches.get(tw.type_id, tw.branch_ids()[0]))
+
 
 ## Mixed defence a thoughtful new player could find: archers early, a cannon at
 ## the junction, frost + ballista for armour, arcane for shields, venom for trolls.
@@ -76,11 +85,11 @@ const MIX_SWARM := ["archer", "cannon", "frost", "cannon", "archer", "venom", "a
 
 ## One number per strategy for comparisons: lives left with abilities plus lives
 ## left without; a loss counts the fraction of waves survived instead.
-static func score(db: Dictionary, level_id: String, plan_for: Callable) -> float:
+static func score(db: Dictionary, level_id: String, plan_for: Callable, branches := {}) -> float:
 	var total := 0.0
 	for abilities in [true, false]:
 		var sim := DataLoader.new_sim(db, level_id)
-		var r := play(sim, plan_for.call(sim), abilities)
+		var r := play(sim, plan_for.call(sim), abilities, 1800.0, branches)
 		total += float(r.lives) if r.state == SimWorld.STATE_VICTORY else float(r.wave - 1) / sim.wave_count()
 	return total
 

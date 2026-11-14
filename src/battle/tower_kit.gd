@@ -29,12 +29,23 @@ static func _mats() -> Dictionary:
 			"ice_glow": MeshKit.plain(Color(0.55, 0.85, 1.0), 0.2, 0.0, 2.0),
 			"arcane": MeshKit.plain(Color(0.55, 0.28, 1.0), 0.2, 0.0, 2.4),
 			"venom": MeshKit.plain(Color(0.3, 0.75, 0.15), 0.1, 0.0, 0.9),
+			"bronze": MeshKit.plain(Color(0.55, 0.36, 0.2), 0.4, 0.9),
+			"ember": MeshKit.plain(Color(1.0, 0.32, 0.04), 0.5, 0.0, 1.8),
 		}
 	return _m
 
 
-static func muzzle_height(type_id: String, level: int) -> float:
+## Banner colour of each tier-3 branch (the base tower's accent otherwise).
+const BRANCH_ACCENT := {"marksman": Color(0.2, 0.38, 0.22), "volley": Color(0.62, 0.16, 0.14),
+	"mortar": Color(0.62, 0.48, 0.18), "firebomb": Color(0.86, 0.36, 0.1)}
+const MARKSMAN_LIFT := 1.5
+
+
+static func muzzle_height(type_id: String, level: int, branch := "") -> float:
 	var k: float = TIER_SCALE[clampi(level, 0, 2)]
+	match branch:
+		"marksman": return (4.6 + MARKSMAN_LIFT + 1.2) * k
+		"mortar": return 4.2 * k
 	match type_id:
 		"archer": return 5.3 * k
 		"ballista": return 3.4 * k
@@ -44,23 +55,37 @@ static func muzzle_height(type_id: String, level: int) -> float:
 		_: return 6.6 * k
 
 
-static func build(type_id: String, level: int) -> Node3D:
+## `branch` is the chosen tier-3 specialisation ("" for none); it changes the
+## silhouette so a Marksman, a Volley tower, a Mortar and a Fire Bomb read apart.
+static func build(type_id: String, level: int, branch := "") -> Node3D:
 	var k: float = TIER_SCALE[clampi(level, 0, 2)]
 	var body := MeshKit.Assembly.new()
 	var head := MeshKit.Assembly.new()
 	var head_y := 0.0
 	match type_id:
-		"archer": _archer(body, level)
+		"archer":
+			if branch == "marksman":
+				head_y = _archer(body, level, MARKSMAN_LIFT, false)
+				_marksman_head(head)
+			else:
+				_archer(body, level)
+				if branch == "volley":
+					_volley_bays(body)
 		"ballista":
 			head_y = _ballista_base(body)
 			_ballista_head(head, level)
 		"cannon":
 			head_y = _cannon_base(body, level)
-			_cannon_head(head, level)
+			match branch:
+				"mortar": _mortar_head(head)
+				"firebomb":
+					_cannon_head(head, level, true)
+					_braziers(body)
+				_: _cannon_head(head, level)
 		"frost": _frost(body, level)
 		"arcane": _arcane(body, level)
 		"venom": _venom(body, level)
-	_banners(body, type_id, level)
+	_banners(body, type_id, level, branch)
 	var root := Node3D.new()
 	var bi := body.instance()
 	bi.name = "Body"
@@ -98,11 +123,11 @@ static func _slit(a: MeshKit.Assembly, face_deg: float, dist: float, y: float, w
 	a.add(MeshKit.box(Vector3(w, h, 0.12)), Transform3D(b, b * Vector3(0, y, dist)), mat)
 
 
-static func _banners(a: MeshKit.Assembly, type_id: String, level: int) -> void:
+static func _banners(a: MeshKit.Assembly, type_id: String, level: int, branch := "") -> void:
 	if level < 1:
 		return
 	var m := _mats()
-	var cloth := MeshKit.plain(Color(TowerModels.ACCENT[type_id]).darkened(0.15), 0.9)
+	var cloth := MeshKit.plain(Color(BRANCH_ACCENT.get(branch, TowerModels.ACCENT[type_id])).darkened(0.15), 0.9)
 	var poles := [Vector2(-1.85, 1.1)] if level == 1 else [Vector2(-1.85, 1.1), Vector2(1.85, 1.1)]
 	for p in poles:
 		a.add(MeshKit.cyl(0.06, 0.06, 3.4, 6), MeshKit.at(Vector3(p.x, 1.7, p.y)), m.beam)
@@ -113,27 +138,46 @@ static func _banners(a: MeshKit.Assembly, type_id: String, level: int) -> void:
 
 # --------------------------------------------------------------- archer
 
-static func _archer(a: MeshKit.Assembly, level: int) -> void:
+## `lift` makes the shaft taller (Marksman); without a roof the hoarding becomes
+## an open fighting deck. Returns the deck height (where a head sits).
+static func _archer(a: MeshKit.Assembly, level: int, lift := 0.0, roof := true) -> float:
 	var m := _mats()
+	var top := 4.4 + lift
 	# battered plinth, tapering shaft, string course
-	_square(a, [Vector2(1.45, 0.0), Vector2(1.3, 0.7), Vector2(1.12, 0.7), Vector2(1.0, 4.4)], m.stone)
-	_square(a, [Vector2(1.12, 4.25), Vector2(1.12, 4.45)], m.stone_light)
+	_square(a, [Vector2(1.45, 0.0), Vector2(1.3, 0.7), Vector2(1.12, 0.7), Vector2(1.0, top)], m.stone)
+	_square(a, [Vector2(1.12, top - 0.15), Vector2(1.12, top + 0.05)], m.stone_light)
 	# corner quoins (lighter stones up the edges)
 	for cx in [-1.0, 1.0]:
 		for cz in [-1.0, 1.0]:
-			for i in 6:
+			for i in 6 + int(lift / 0.58):
 				var y := 0.9 + i * 0.58
-				var half := lerpf(1.1, 1.0, y / 4.4)
+				var half := lerpf(1.1, 1.0, y / top)
 				var big := i % 2 == 0
 				a.add(MeshKit.box(Vector3(0.42 if big else 0.26, 0.26, 0.26 if big else 0.42)), MeshKit.at(Vector3(cx * (half - 0.08), y, cz * (half - 0.08))), m.stone_light)
 	# slits, door
 	for f in [0.0, 90.0, 180.0, 270.0]:
 		_slit(a, f, 1.03, 2.5, 0.16, 0.75, m.slit)
 	_slit(a, 0.0, 1.06, 3.7, 0.16, 0.6, m.slit)
+	if lift > 0.0:
+		for f in [90.0, 270.0]:
+			_slit(a, f, 1.0, 3.7 + lift * 0.6, 0.16, 0.6, m.slit)
 	_slit(a, 0.0, 1.32, 0.95, 0.75, 1.3, m.beam)
 	a.add(MeshKit.box(Vector3(0.95, 0.18, 0.2)), MeshKit.at(Vector3(0, 1.66, 1.3)), m.stone_light)
+	var hy := top + 0.05
+	if not roof:
+		# open deck: corbelled stone platform with a crenellated parapet
+		_square(a, [Vector2(1.0, hy - 0.4), Vector2(1.4, hy), Vector2(1.4, hy + 0.55)], m.stone_light)
+		_square(a, [Vector2(1.22, hy + 0.55), Vector2(1.22, hy + 0.15)], m.stone)
+		_square(a, [Vector2(1.22, hy + 0.15), Vector2(0.01, hy + 0.15)], m.beam)
+		for f in [0.0, 90.0, 180.0, 270.0]:
+			var b := Basis(Vector3.UP, deg_to_rad(f))
+			for sx in [-0.9, 0.0, 0.9]:
+				a.add(MeshKit.box(Vector3(0.48, 0.5, 0.26)), Transform3D(b, b * Vector3(sx, hy + 0.8, 1.27)), m.stone_light)
+		# lookout pole with a pennant
+		a.add(MeshKit.cyl(0.05, 0.05, 2.4, 6), MeshKit.at(Vector3(-1.1, hy + 1.7, -1.1)), m.beam)
+		a.add(MeshKit.box(Vector3(0.04, 0.5, 0.9)), MeshKit.at(Vector3(-1.1, hy + 2.6, -0.62)), MeshKit.plain(Color(BRANCH_ACCENT.marksman), 0.9))
+		return hy + 0.15
 	# timber hoarding: floor, posts, plank skirt, rails
-	var hy := 4.45
 	var hh := 1.35
 	_square(a, [Vector2(1.42, hy), Vector2(1.42, hy + 0.14)], m.beam)
 	_square(a, [Vector2(1.36, hy + 0.14), Vector2(1.36, hy + 0.7)], m.wood)
@@ -151,6 +195,45 @@ static func _archer(a: MeshKit.Assembly, level: int) -> void:
 	var ry := hy + hh
 	_square(a, [Vector2(1.72, ry - 0.05), Vector2(1.6, ry + 0.25), Vector2(0.05, ry + 2.3 + level * 0.25)], m.slate)
 	a.add(MeshKit.cyl(0.03, 0.07, 0.8, 6), MeshKit.at(Vector3(0, ry + 2.6 + level * 0.25, 0)), m.iron)
+	return hy
+
+
+## Arrow Volley: three timber archer bays cantilevered out of the shaft, each
+## with its own little slate roof and a rack of arrows.
+static func _volley_bays(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	var hy := 2.9  # below the hoarding, so they read as separate balconies
+	for f in [0.0, 120.0, 240.0]:
+		var b := Basis(Vector3.UP, deg_to_rad(f + 45.0))
+		var c := b * Vector3(0, 0, 1.55)
+		a.add(MeshKit.box(Vector3(1.0, 0.12, 0.9)), Transform3D(b, c + Vector3(0, hy, 0)), m.beam)
+		a.add(MeshKit.box(Vector3(1.0, 0.6, 0.08)), Transform3D(b, c + b * Vector3(0, 0, 0.42) + Vector3(0, hy + 0.36, 0)), m.wood)
+		for sx in [-0.45, 0.45]:
+			a.add(MeshKit.box(Vector3(0.1, 1.2, 0.1)), Transform3D(b, c + b * Vector3(sx, 0, 0.4) + Vector3(0, hy + 0.6, 0)), m.beam)
+		a.add(MeshKit.box(Vector3(0.1, 0.9, 0.1)), Transform3D(b * Basis(Vector3.RIGHT, deg_to_rad(-40)), c + b * Vector3(0, 0, -0.1) + Vector3(0, hy - 0.4, 0)), m.beam)
+		a.add(MeshKit.cyl(0.85, 0.05, 0.7, 4), Transform3D(b * Basis(Vector3.UP, PI * 0.25), c + Vector3(0, hy + 1.55, 0)), m.slate)
+		for i in 4:  # arrow rack
+			a.add(MeshKit.cyl(0.02, 0.02, 0.7, 4), Transform3D(b * Basis(Vector3.FORWARD, deg_to_rad(8 * (i - 1.5))), c + b * Vector3(-0.2 + i * 0.12, 0, 0.3) + Vector3(0, hy + 0.55, 0)), m.rope)
+
+
+## Marksman: a long-armed arbalest on a turntable (turned toward the target).
+static func _marksman_head(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	a.add(MeshKit.cyl(0.55, 0.6, 0.18, 14), MeshKit.at(Vector3(0, 0.09, 0)), m.beam)
+	a.add(MeshKit.box(Vector3(0.22, 0.9, 0.22)), MeshKit.at(Vector3(0, 0.6, -0.1)), m.wood)
+	var y := 1.1
+	a.add(MeshKit.box(Vector3(0.18, 0.16, 2.6)), MeshKit.at(Vector3(0, y, 0.3), Vector3(-5, 0, 0)), m.wood)
+	var front := Vector3(0, y + 0.1, 1.5)
+	var tips: Array[Vector3] = []
+	for side in [-1.0, 1.0]:
+		var pts := PackedVector3Array([front, front + Vector3(side * 0.7, 0.04, -0.15), front + Vector3(side * 1.3, 0.08, -0.55)])
+		a.add(MeshKit.tube(pts, PackedFloat32Array([0.08, 0.065, 0.045]), 6), Transform3D.IDENTITY, m.beam)
+		tips.append(pts[2])
+	var nock := front + Vector3(0, 0.04, -1.0)
+	for tp in tips:
+		a.add(MeshKit.tube(PackedVector3Array([tp, nock]), PackedFloat32Array([0.018, 0.018]), 4), Transform3D.IDENTITY, m.rope)
+	a.add(MeshKit.cyl(0.035, 0.035, 1.9, 5), MeshKit.at(nock + Vector3(0, 0.03, 0.95), Vector3(90, 0, 0)), m.wood)
+	a.add(MeshKit.cyl(0.0, 0.07, 0.22, 5), MeshKit.at(nock + Vector3(0, 0.03, 1.95), Vector3(90, 0, 0)), m.iron)
 
 
 # --------------------------------------------------------------- ballista
@@ -220,8 +303,9 @@ static func _cannon_base(a: MeshKit.Assembly, level: int) -> float:
 	return 2.82
 
 
-static func _cannon_head(a: MeshKit.Assembly, level: int) -> void:
+static func _cannon_head(a: MeshKit.Assembly, level: int, fire := false) -> void:
 	var m := _mats()
+	var metal: Material = m.bronze if fire else m.iron
 	var s := 1.0 + level * 0.14
 	# carriage: two cheeks, axle, spoked wheels
 	for sx in [-0.38, 0.38]:
@@ -233,12 +317,44 @@ static func _cannon_head(a: MeshKit.Assembly, level: int) -> void:
 	var prof := PackedVector2Array([Vector2(0.0, -0.75), Vector2(0.2, -0.72), Vector2(0.3, -0.6), Vector2(0.3, -0.45),
 		Vector2(0.34, -0.42), Vector2(0.34, -0.3), Vector2(0.27, -0.25), Vector2(0.22, 1.15), Vector2(0.27, 1.2), Vector2(0.27, 1.35), Vector2(0.18, 1.35)])
 	var barrel := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(80)).scaled(Vector3.ONE * s), Vector3(0, 0.72, 0.15))
-	a.add(MeshKit.lathe(prof, 14), barrel, m.iron)
+	a.add(MeshKit.lathe(prof, 14), barrel, metal)
+	if fire:  # embers glowing in the muzzle, fire pots on the carriage
+		a.add(MeshKit.cyl(0.17, 0.17, 0.05, 12), Transform3D(barrel.basis, barrel * Vector3(0, 1.33, 0)), m.ember)
+		for p in [Vector3(0.8, 0.2, -0.7), Vector3(0.62, 0.2, -0.85)]:
+			a.add(MeshKit.sphere(0.15, 8), MeshKit.at(p), m.copper)
+			a.add(MeshKit.sphere(0.05, 6), MeshKit.at(p + Vector3(0, 0.15, 0)), m.ember)
 	a.add(MeshKit.sphere(0.12, 8), Transform3D(Basis(), barrel * Vector3(0, -0.85, 0)), m.iron)
 	a.add(MeshKit.cyl(0.07, 0.07, 0.95 * s, 8), MeshKit.at(Vector3(0, 0.62, 0.15), Vector3(0, 0, 90)), m.iron)
 	# shot pile
 	for p in [Vector3(-0.85, 0.12, -0.75), Vector3(-0.62, 0.12, -0.8), Vector3(-0.74, 0.3, -0.76)]:
 		a.add(MeshKit.sphere(0.13, 8), MeshKit.at(p), m.iron)
+
+
+## Mortar: a squat, wide-mouthed iron tube on a heavy timber bed, aimed high.
+static func _mortar_head(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	a.add(MeshKit.box(Vector3(1.5, 0.35, 1.7)), MeshKit.at(Vector3(0, 0.18, 0)), m.beam)
+	for sx in [-0.62, 0.62]:
+		a.add(MeshKit.box(Vector3(0.18, 0.75, 1.3)), MeshKit.at(Vector3(sx, 0.7, 0)), m.wood)
+	a.add(MeshKit.cyl(0.09, 0.09, 1.5, 8), MeshKit.at(Vector3(0, 0.85, -0.1), Vector3(0, 0, 90)), m.iron)
+	var prof := PackedVector2Array([Vector2(0.0, -0.55), Vector2(0.42, -0.5), Vector2(0.5, -0.3), Vector2(0.5, -0.1),
+		Vector2(0.44, 0.0), Vector2(0.44, 0.75), Vector2(0.56, 0.82), Vector2(0.56, 1.0), Vector2(0.4, 1.0), Vector2(0.4, 0.4)])
+	var tube := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(38)), Vector3(0, 0.95, -0.1))
+	a.add(MeshKit.lathe(prof, 16, 0.0, false), tube, m.iron)
+	for y in [0.15, 0.5]:
+		a.add(MeshKit.cyl(0.47, 0.47, 0.08, 16), Transform3D(tube.basis, tube * Vector3(0, y, 0)), m.stone_dark)
+	for p in [Vector3(-0.55, 0.5, 0.75), Vector3(-0.2, 0.5, 0.82), Vector3(-0.38, 0.72, 0.78)]:
+		a.add(MeshKit.sphere(0.2, 8), MeshKit.at(p), m.iron)
+
+
+## Fire Bomb: braziers burning on the parapet.
+static func _braziers(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	for i in [1, 4, 6]:
+		var ang: float = (i + 0.5) * TAU / 8.0
+		var p := Vector3(cos(ang) * 1.55, 3.8, sin(ang) * 1.55)
+		a.add(MeshKit.cyl(0.12, 0.2, 0.18, 8), MeshKit.at(p), m.iron)
+		a.add(MeshKit.blob(0.17, 0.3, float(i), 6, 1.3), MeshKit.at(p + Vector3(0, 0.15, 0)), m.ember)
 
 
 # --------------------------------------------------------------- frost

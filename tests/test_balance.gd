@@ -65,5 +65,10 @@ func test_mixed_defence_beats_every_single_type() -> void:
 		for mix in [BalanceBot.AUTO_MIX, BalanceBot.MIX_ARMOR, BalanceBot.MIX_SWARM]:
 			best_mix = maxf(best_mix, BalanceBot.score(db(), level_id, func(s): return BalanceBot.auto_plan(s, 11.0, mix)))
 		for id in db().levels[level_id].towers:
-			var mono := BalanceBot.score(db(), level_id, func(s): return BalanceBot.mono_plan(s, id))
-			check(mono < best_mix, "%s: %s only scores %.2f, best mix %.2f" % [level_id, id, mono, best_mix])
+			# towers with tier-3 branches are tried with each branch
+			var prefs: Array = [{}]
+			if db().towers[id].has("branches"):
+				prefs = db().towers[id].branches.keys().map(func(bid): return {id: bid})
+			for pref in prefs:
+				var mono := BalanceBot.score(db(), level_id, func(s): return BalanceBot.mono_plan(s, id), pref)
+				check(mono < best_mix, "%s: %s only %s scores %.2f, best mix %.2f" % [level_id, id, pref, mono, best_mix])

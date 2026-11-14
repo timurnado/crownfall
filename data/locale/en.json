@@ -106,5 +106,14 @@
   "perk.quick_casting.desc": "Ability cooldowns -%d%%",
   "perk.salvage.name": "Salvage",
   "perk.salvage.desc": "Sell refund +%d%%",
-  "hud.new_tower": "New tower: %s"
+  "hud.new_tower": "New tower: %s",
+  "branch.marksman.name": "Marksman",
+  "branch.marksman.desc": "Very long range, heavy single shots, slow.",
+  "branch.volley.name": "Arrow Volley",
+  "branch.volley.desc": "Shoots three targets at once.",
+  "branch.mortar.name": "Mortar",
+  "branch.mortar.desc": "Huge range and blast, slow to reload.",
+  "branch.firebomb.name": "Fire Bomb",
+  "branch.firebomb.desc": "Leaves enemies burning; fire ignores armour.",
+  "hud.choose_branch": "Choose a specialisation"
 }

@@ -63,9 +63,9 @@ static func _glb_scale(type_id: String, level: int) -> float:
 	return float(_glb_body(type_id).scale) * float(TIER_SCALE[clampi(level, 0, 2)])
 
 
-static func muzzle_height(type_id: String, level: int) -> float:
+static func muzzle_height(type_id: String, level: int, branch := "") -> float:
 	if not use_glb:
-		return TowerKit.muzzle_height(type_id, level)
+		return TowerKit.muzzle_height(type_id, level, branch)
 	if has_glb(type_id):
 		var h: float = float(_glb_body(type_id).height) * _glb_scale(type_id, level)
 		if ATTACH.has(type_id) and type_id != "venom":
@@ -80,9 +80,9 @@ static func muzzle_height(type_id: String, level: int) -> float:
 		_: return 4.6 + level * 0.5
 
 
-static func build(type_id: String, level: int) -> Node3D:
+static func build(type_id: String, level: int, branch := "") -> Node3D:
 	if not use_glb:
-		return TowerKit.build(type_id, level)
+		return TowerKit.build(type_id, level, branch)
 	if has_glb(type_id):
 		return _build_glb(type_id, level)
 	var root := Node3D.new()

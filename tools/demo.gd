@@ -63,9 +63,11 @@ func _ready() -> void:
 			next += 1
 		if next >= plan.size():
 			for slot in battle.sim.towers:
-				if battle.sim.can_upgrade(slot):
+				var tw: SimTower = battle.sim.towers[slot]
+				var br: String = String(tw.branch_ids()[slot % 2]) if tw.needs_branch() else ""
+				if battle.sim.can_upgrade(slot, br):
 					battle.select_slot(slot)
-					battle.upgrade_selected()
+					battle.upgrade_selected(br)
 					break
 		battle.deselect()
 		if battle.sim.state == SimWorld.STATE_BUILD:

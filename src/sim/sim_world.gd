@@ -143,22 +143,29 @@ func build_tower(slot: int, type_id: String) -> bool:
 	return true
 
 
-func can_upgrade(slot: int) -> bool:
+## `branch_id` is required when the next tier is a branch choice (see SimTower.needs_branch).
+func can_upgrade(slot: int, branch_id := "") -> bool:
 	if not _playing() or not towers.has(slot):
 		return false
 	var t: SimTower = towers[slot]
-	return t.can_upgrade() and gold >= t.upgrade_cost()
+	if not t.can_upgrade():
+		return false
+	if t.needs_branch() and branch_id not in t.branch_ids():
+		return false
+	return gold >= t.upgrade_cost(branch_id)
 
 
-func upgrade_tower(slot: int) -> bool:
-	if not can_upgrade(slot):
+func upgrade_tower(slot: int, branch_id := "") -> bool:
+	if not can_upgrade(slot, branch_id):
 		return false
 	var t: SimTower = towers[slot]
-	var cost := t.upgrade_cost()
+	var cost := t.upgrade_cost(branch_id)
 	gold -= cost
 	t.invested += cost
+	if t.needs_branch():
+		t.branch = branch_id
 	t.level += 1
-	events.append({"t": "tower_upgraded", "slot": slot})
+	events.append({"t": "tower_upgraded", "slot": slot, "branch": t.branch})
 	return true
 
 
@@ -287,6 +294,12 @@ func _update_enemies(dt: float) -> void:
 		if not e.alive:
 			continue
 		# status effects
+		if e.burn_time > 0.0:
+			e.burn_time -= dt
+			e.health -= e.burn_dps * dt
+			if e.health <= 0.0:
+				_kill(e)
+				continue
 		if e.poison_time > 0.0:
 			e.poison_time -= dt
 			e.health -= e.poison_dps * dt
@@ -367,23 +380,30 @@ func _update_towers(dt: float) -> void:
 		t.cooldown -= dt * (1.0 - t.suppress_factor)
 		if t.cooldown > 0.0:
 			continue
-		var target := _pick_target(t)
-		if target == null:
+		var s := t.stats()
+		var targets := _pick_targets(t, int(s.get("multishot", 1)))
+		if targets.is_empty():
 			t.cooldown = 0.0
 			continue
-		var s := t.stats()
 		t.cooldown = float(s.cooldown)
-		t.target_uid = target.uid
-		_fire(t, target, s)
+		t.target_uid = targets[0].uid
+		for target in targets:
+			_fire(t, target, s)
 
 
 func _pick_target(t: SimTower) -> SimEnemy:
+	var best := _pick_targets(t, 1)
+	return null if best.is_empty() else best[0]
+
+
+## The `count` best targets in range by the tower's targeting mode (best first).
+func _pick_targets(t: SimTower, count: int) -> Array[SimEnemy]:
 	var s := t.stats()
 	var rng2: float = float(s.range) * float(s.range)
 	var hits_air: bool = t.def.targets_air
 	var wants_fresh := s.has("poison_dps") or s.has("slow")
-	var best: SimEnemy = null
-	var best_score := -INF
+	var picked: Array[SimEnemy] = []
+	var scores: Array[float] = []
 	for e in enemies:
 		if not e.alive or (e.flying and not hits_air):
 			continue
@@ -401,22 +421,30 @@ func _pick_target(t: SimTower) -> SimEnemy:
 			var affected := (s.has("poison_dps") and e.poison_time > 0.4) or (s.has("slow") and e.slow_time > 0.4)
 			if not affected:
 				score += 1000.0
-		if score > best_score:
-			best_score = score
-			best = e
-	return best
+		# keep the `count` highest scores, sorted, without sorting every enemy
+		if picked.size() < count or score > scores[picked.size() - 1]:
+			var i := picked.size()
+			while i > 0 and scores[i - 1] < score:
+				i -= 1
+			picked.insert(i, e)
+			scores.insert(i, score)
+			if picked.size() > count:
+				picked.pop_back()
+				scores.pop_back()
+	return picked
 
 
 func _fire(t: SimTower, target: SimEnemy, s: Dictionary) -> void:
 	var speed := float(s.projectile_speed)
+	var kind := t.projectile()
 	if speed <= 0.0:  # hitscan (beam)
-		events.append({"t": "shot", "slot": t.slot, "kind": t.def.projectile, "target": target.uid, "to": target.pos})
-		_impact(target.pos, target, s, t.def.damage_type, t.def.targets_air, t.def.projectile)
+		events.append({"t": "shot", "slot": t.slot, "kind": kind, "target": target.uid, "to": target.pos})
+		_impact(target.pos, target, s, t.def.damage_type, t.def.targets_air, kind)
 		return
 	var p := Projectile.new()
 	p.uid = _next_uid
 	_next_uid += 1
-	p.kind = t.def.projectile
+	p.kind = kind
 	p.pos = t.pos
 	p.target_uid = target.uid
 	p.target_pos = target.pos
@@ -468,6 +496,9 @@ func _apply_hit(e: SimEnemy, s: Dictionary, dmg_type: String) -> void:
 	if s.has("poison_dps") and float(s.poison_dps) >= e.poison_dps * (1.0 if e.poison_time > 0.0 else 0.0):
 		e.poison_dps = float(s.poison_dps)
 		e.poison_time = float(s.poison_duration)
+	if s.has("burn_dps") and float(s.burn_dps) >= e.burn_dps * (1.0 if e.burn_time > 0.0 else 0.0):
+		e.burn_dps = float(s.burn_dps)
+		e.burn_time = float(s.burn_duration)
 	damage_enemy(e, float(s.damage), dmg_type, float(s.get("armor_pierce", 0.0)))
 
 

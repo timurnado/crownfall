@@ -7,7 +7,7 @@ extends Control
 signal start_wave
 signal build_chosen(type_id: String)
 signal build_confirmed(type_id: String)
-signal upgrade_pressed
+signal upgrade_pressed(branch: String)  # "" for a plain tier, else the chosen branch id
 signal sell_pressed
 signal target_mode_pressed
 signal ability_pressed(id: String)
@@ -35,7 +35,8 @@ var _overlay: ColorRect
 var _ability_btns: Dictionary = {}
 var _build_btns: Dictionary = {}
 var _pending_build := ""
-var _upgrade_btn: Button
+var _upgrade_btn: Button          # first upgrade button of the open tower panel (tools/demo checks it)
+var _upgrade_btns: Array[Button] = []
 var _toast_tween: Tween
 var _wave_box: VBoxContainer
 var _tip: PanelContainer
@@ -206,8 +207,9 @@ func refresh(sim: SimWorld, speed: int) -> void:
 		var b: Button = _build_btns[id]
 		if is_instance_valid(b):
 			b.disabled = sim.gold < sim.build_cost(id)
-	if _upgrade_btn and is_instance_valid(_upgrade_btn) and _upgrade_btn.has_meta("slot"):
-		_upgrade_btn.disabled = not sim.can_upgrade(_upgrade_btn.get_meta("slot"))
+	for b in _upgrade_btns:
+		if is_instance_valid(b) and b.has_meta("slot"):
+			b.disabled = not sim.can_upgrade(b.get_meta("slot"), b.get_meta("branch", ""))
 
 
 func set_wave_preview(sim: SimWorld) -> void:
@@ -262,6 +264,7 @@ func _open_panel() -> void:
 		c.queue_free()
 	_build_btns.clear()
 	_upgrade_btn = null
+	_upgrade_btns.clear()
 	_context.visible = true
 	_context.reset_size()
 	_set_bottom_bar(false)
@@ -353,18 +356,45 @@ func show_tower(sim: SimWorld, slot: int) -> void:
 	_open_panel()
 	var t: SimTower = sim.towers[slot]
 	var s := t.stats()
-	_panel_header(tr(t.def.name_key), "%s   %s %d   %s %.0f   %s %.1f/s" % [tr("hud.level") % (t.level + 1),
-		tr("hud.damage"), int(s.damage), tr("hud.range"), float(s.range), tr("hud.rate"), 1.0 / float(s.cooldown)])
+	var title := tr(t.def.name_key)
+	if t.branch != "":
+		title += "  ·  " + tr(t.def.branches[t.branch].name_key)
+	_panel_header(title, "%s   %s %d%s   %s %.0f   %s %.1f/s" % [tr("hud.level") % (t.level + 1),
+		tr("hud.damage"), int(s.damage), " ×%d" % int(s.multishot) if s.has("multishot") else "",
+		tr("hud.range"), float(s.range), tr("hud.rate"), 1.0 / float(s.cooldown)])
+	if t.needs_branch():
+		# Tier 3 is a choice: one card per branch with its price and what it does.
+		_context_body.add_child(UiKit.label(tr("hud.choose_branch"), 15, UiKit.GOLD))
+		var choice := UiKit.hbox(10)
+		for bid in t.branch_ids():
+			var bd: Dictionary = t.def.branches[bid]
+			var col := UiKit.vbox(4)
+			var b := UiKit.button("%s  %d" % [tr(bd.name_key), int(bd.cost)], Vector2(236, 52), true)
+			b.set_meta("slot", slot)
+			b.set_meta("branch", bid)
+			b.disabled = not sim.can_upgrade(slot, bid)
+			b.pressed.connect(func(): upgrade_pressed.emit(bid))
+			col.add_child(b)
+			var d := UiKit.label(tr(bd.desc_key), 14, UiKit.DIM)
+			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			d.custom_minimum_size.x = 236
+			col.add_child(d)
+			choice.add_child(col)
+			_upgrade_btns.append(b)
+		_upgrade_btn = _upgrade_btns[0]
+		_context_body.add_child(choice)
 	var row := UiKit.hbox(8)
-	_upgrade_btn = UiKit.button("", Vector2(170, 52), true)
-	if t.can_upgrade():
-		_upgrade_btn.text = "%s  %d" % [tr("hud.upgrade"), t.upgrade_cost()]
-		_upgrade_btn.set_meta("slot", slot)
-		_upgrade_btn.pressed.connect(func(): upgrade_pressed.emit())
-	else:
-		_upgrade_btn.text = tr("hud.max")
-		_upgrade_btn.disabled = true
-	row.add_child(_upgrade_btn)
+	if not t.needs_branch():
+		_upgrade_btn = UiKit.button("", Vector2(170, 52), true)
+		if t.can_upgrade():
+			_upgrade_btn.text = "%s  %d" % [tr("hud.upgrade"), t.upgrade_cost()]
+			_upgrade_btn.set_meta("slot", slot)
+			_upgrade_btn.pressed.connect(func(): upgrade_pressed.emit(""))
+		else:
+			_upgrade_btn.text = tr("hud.max")
+			_upgrade_btn.disabled = true
+		_upgrade_btns.append(_upgrade_btn)
+		row.add_child(_upgrade_btn)
 	var mode := UiKit.button("%s: %s" % [tr("hud.target"), tr("hud.target." + t.target_mode)], Vector2(170, 52))
 	mode.pressed.connect(func(): target_mode_pressed.emit())
 	row.add_child(mode)

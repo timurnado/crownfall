@@ -1,6 +1,7 @@
 extends Node3D
 ## Dev tool: renders all tower types and tiers on a strip of terrain under the
 ## game's lighting.  tools/shot.sh res://tools/preview_towers.tscn -- out=/tmp/t.png [raw=1] [cam=close|game]
+## ids=archer,archer:marksman,... (a `:branch` suffix shows that tier-3 branch)
 
 const IDS := ["archer", "ballista", "cannon", "frost", "arcane", "venom"]
 
@@ -37,10 +38,13 @@ func _ready() -> void:
 			pad.position = Vector3(x, 0, z)
 			add_child(pad)
 			var node: Node3D
+			var spec: PackedStringArray = String(ids[i]).split(":")
 			if args.get("raw", "0") == "1":
-				node = load("res://assets/models/towers/%s.glb" % ids[i]).instantiate()
+				node = load("res://assets/models/towers/%s.glb" % spec[0]).instantiate()
+			elif spec.size() > 1:
+				node = TowerModels.build(spec[0], 2, spec[1])
 			else:
-				node = TowerModels.build(ids[i], tiers[t])
+				node = TowerModels.build(spec[0], tiers[t])
 			node.position = Vector3(x, 0.25, z)
 			add_child(node)
 	var cam := Camera3D.new()
