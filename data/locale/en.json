@@ -115,5 +115,8 @@
   "branch.mortar.desc": "Huge range and blast, slow to reload.",
   "branch.firebomb.name": "Fire Bomb",
   "branch.firebomb.desc": "Leaves enemies burning; fire ignores armour.",
-  "hud.choose_branch": "Choose a specialisation"
+  "hud.choose_branch": "Choose a specialisation",
+  "level.ashen_01.name": "Cinder Road",
+  "level.ashen_02.name": "The Molten Ford",
+  "level.ashen_03.name": "Warlord's Forge"
 }

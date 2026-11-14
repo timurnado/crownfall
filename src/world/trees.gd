@@ -126,3 +126,35 @@ static func shrub(seed_value: int, leaf_mat: Material) -> ArrayMesh:
 		_cluster(st, rng, c, 0.7, centre, 1.2, 9, 0.4)
 	st.index()
 	return MeshKit.Assembly.new().add(st.commit(), Transform3D.IDENTITY, leaf_mat).bake()
+
+
+## A fire-killed tree for the Ashen Lands: charred trunk, bare forked branches,
+## sometimes a snapped top. No leaf cards, so it is cheap and casts thin shadows.
+static func burnt(seed_value: int, bark: Material) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var a := MeshKit.Assembly.new()
+	var trunk_h := rng.randf_range(4.0, 6.0)
+	var snapped := rng.randf() < 0.35
+	if snapped:
+		trunk_h *= 0.6
+	var lean := Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
+	var trunk := PackedVector3Array([Vector3.ZERO, lean * 0.2 + Vector3.UP * trunk_h * 0.35, lean * 0.6 + Vector3.UP * trunk_h * 0.75, lean + Vector3.UP * trunk_h])
+	a.add(MeshKit.tube(trunk, PackedFloat32Array([0.42, 0.28, 0.2, 0.08 if not snapped else 0.17]), 7), Transform3D.IDENTITY, bark)
+	var n := rng.randi_range(4, 6) if not snapped else rng.randi_range(1, 3)
+	var phase := rng.randf() * TAU
+	for i in n:
+		var ang := phase + i * TAU / n + rng.randf_range(-0.4, 0.4)
+		var out := Vector3(cos(ang), 0, sin(ang))
+		var f := rng.randf_range(0.45, 0.9)
+		var start := lean * f + Vector3.UP * trunk_h * f
+		var l := rng.randf_range(1.6, 2.8)
+		var p1 := start + out * l * 0.4 + Vector3.UP * l * 0.3
+		var p2 := start + out * l * 0.8 + Vector3.UP * l * 0.6
+		var p3 := start + out * l + Vector3.UP * l * 0.95
+		a.add(MeshKit.tube(PackedVector3Array([start, p1, p2, p3]), PackedFloat32Array([0.13, 0.09, 0.06, 0.02]), 5), Transform3D.IDENTITY, bark)
+		# one twig forking off each branch
+		var side := out.cross(Vector3.UP).normalized() * (1.0 if rng.randf() < 0.5 else -1.0)
+		var q := p1.lerp(p2, 0.5)
+		a.add(MeshKit.tube(PackedVector3Array([q, q + (side * 0.5 + out * 0.3 + Vector3.UP * 0.5) * l * 0.5]), PackedFloat32Array([0.05, 0.015]), 4), Transform3D.IDENTITY, bark)
+	return a.bake()

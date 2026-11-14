@@ -14,6 +14,13 @@ uniform sampler2D road_nrm : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform vec3 grass_tint : source_color = vec3(0.78, 0.92, 0.62);
 uniform float water_y = -1.5;
+// Per-biome colour (WorldBuilder.BIOMES) and, in the Ashen Lands, the glow of
+// lava on the river bed and lower banks.
+uniform vec3 forest_tint : source_color = vec3(1.0);
+uniform vec3 rock_tint : source_color = vec3(1.0);
+uniform vec3 dirt_tint : source_color = vec3(1.0);
+uniform vec3 road_tint : source_color = vec3(0.92, 0.88, 0.82);
+uniform float lava_glow = 0.0;
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -31,10 +38,10 @@ void fragment() {
 	vec3 grass = texture(grass_tex, uv * 0.16).rgb * grass_tint;
 	grass = mix(grass, texture(grass_tex, uv * 0.047).rgb * grass_tint, 0.45);
 	grass *= mix(0.72, 1.18, macro);
-	vec3 forest = texture(forest_tex, uv * 0.14).rgb * mix(0.75, 1.05, macro2);
-	vec3 rock = texture(rock_tex, uv * 0.09).rgb * mix(0.8, 1.1, macro2);
-	vec3 road = texture(road_tex, uv * 0.22).rgb * vec3(0.92, 0.88, 0.82);
-	vec3 dirt = texture(dirt_tex, uv * 0.15).rgb;
+	vec3 forest = texture(forest_tex, uv * 0.14).rgb * mix(0.75, 1.05, macro2) * forest_tint;
+	vec3 rock = texture(rock_tex, uv * 0.09).rgb * mix(0.8, 1.1, macro2) * rock_tint;
+	vec3 road = texture(road_tex, uv * 0.22).rgb * road_tint;
+	vec3 dirt = texture(dirt_tex, uv * 0.15).rgb * dirt_tint;
 	vec3 pebble = texture(pebble_tex, uv * 0.2).rgb * 0.8;
 
 	float slope = 1.0 - wnrm.y;
@@ -51,7 +58,14 @@ void fragment() {
 	col = mix(col, dirt, w_shoulder * (1.0 - w_bed * 0.6));
 	col = mix(col, road, w_paved);
 	// Wet darkening near and under the water line.
-	col *= mix(1.0, 0.55, smoothstep(water_y + 0.7, water_y - 0.2, wpos.y));
+	float low = smoothstep(water_y + 0.7, water_y - 0.2, wpos.y);
+	col *= mix(1.0, 0.55, low);
+	// Lava: scorched banks glow in cracks just above the flow.
+	// (a wide, soft band: a tight one shows the terrain triangles' zigzag contour)
+	float near_lava = smoothstep(water_y + 2.6, water_y - 0.6, wpos.y) * lava_glow;
+	// veins only on gentle ground: on the steep bank the top-down pattern streaks
+	float vein = smoothstep(0.66, 0.82, texture(macro_noise, uv * 0.31 + 0.13).r) * near_lava * near_lava * smoothstep(0.75, 0.92, wnrm.y);
+	EMISSION = vec3(1.0, 0.33, 0.06) * (vein * 0.8 + near_lava * near_lava * 0.18);
 
 	vec3 n_grass = texture(grass_nrm, uv * 0.16).rgb;
 	vec3 n_rock = texture(rock_nrm, uv * 0.09).rgb;

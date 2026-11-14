@@ -87,9 +87,28 @@ Balance rule (tested on every level by `test_mixed_defence_beats_every_single_ty
 
 Greenvale 1 "Riverwatch Crossing": two ground entrances (west road over the bridge, north road) that merge before the castle, one air route. 18 build slots, 10 waves, Warlord finale.
 
+### Ashen Lands (region 2, opens when Greenvale 6 is won)
+
+Volcanic biome (`WorldBuilder.BIOMES.ashen`): ash and basalt ground (Poly Haven CC0), a lava flow with
+glowing cracks instead of the river (`lava.gdshader`, banks glow where they meet it), burnt bare trees,
+embers rising off the lava, smoky orange light and thick fog; no birds, shrubs or grass. Every tower is
+available; no new enemies. The waves lean on armour: Orc Guards, Siege Brutes and Stone Trolls carry at least
+60 % of each level's enemy health (tested). Cursed Beasts (75 % magic resist) come every other wave from
+wave 3, so an all-Arcane answer to armour fails (it loses every Ashen level in the balance report).
+
+| Level | Layout | Slots | Waves | Start gold |
+|---|---|---|---|---|
+| Ashen 1 "Cinder Road" | west and north roads merge, then one bridge over the lava to the castle | 16 | 12 | 560 |
+| Ashen 2 "The Molten Ford" | lava runs north-south; the west road crosses it and joins the east road | 17 | 16 | 470 |
+| Ashen 3 "Warlord's Forge" | three roads (north and east over two bridges) merge; Warlord finale | 18 | 18 | 620 |
+
+Slots from `tools/design_slots.py`, then pushed at least 11 m from the lava line where that keeps them off
+the road; houses keep 13 m (`house_river_clear`). Balance report (lives left with / without abilities, best mix):
+Ashen 1 20/19, Ashen 2 20/17, Ashen 3 20/18; the best single type scores 8.8, 1.1 and 1.0 against 39, 37 and 38.
+
 ## Progression and retention (Phase 3–4)
 
-- World map with four regions (Greenvale, Ashen Lands, Frostpeak, Cursed Realm), ~30 levels, stars gate regions.
+- World map with four regions (Greenvale, Ashen Lands, Frostpeak, Cursed Realm), ~30 levels, stars gate regions. Greenvale (6) and Ashen Lands (3) are playable; each region opens when the previous one's last level is won.
 - Tower unlocks through the campaign: Archer and Cannon first, then one new tower per level through Greenvale (see Waves).
 - Crown Shards (done for Greenvale): one shard per best star (18 in Greenvale), spent on three perks with three ranks each (cost 1/2/3, so 18 shards max everything): War Chest +10/25/40 start gold, Quick Casting −5/10/15 % ability cooldowns, Salvage +5/10/15 % sell refund. Refunds are free. Caps are validated in data (start gold ≤ 15 % of the leanest level, ≤ 20 % for the rest) and a test proves maxed perks alone lose every level. Later: shards from challenges.
 - Daily challenge (one seeded modifier), weekly defense (endless on one map with a leaderboard later), achievements, cosmetic tower skins.

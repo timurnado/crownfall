@@ -17,6 +17,9 @@
 | `assets/textures/polyhaven/castle_albedo.jpg`, `castle_normal.jpg` | Poly Haven `castle_wall_slates` (polyhaven.com/a/castle_wall_slates) | CC0 1.0 | 1k JPG, unmodified (2026-11-13) |
 | `assets/textures/polyhaven/rubble_albedo.jpg`, `rubble_normal.jpg` | Poly Haven `rustic_stone_wall_02` (polyhaven.com/a/rustic_stone_wall_02) | CC0 1.0 | 1k JPG, unmodified (2026-11-13) |
 | `assets/textures/polyhaven/tiles_albedo.jpg`, `tiles_normal.jpg` | Poly Haven `clay_roof_tiles_02` (polyhaven.com/a/clay_roof_tiles_02) | CC0 1.0 | 1k JPG, unmodified (2026-11-13) |
+| `assets/textures/polyhaven/ash_albedo.jpg`, `ash_normal.jpg` | Poly Haven `burned_ground_01` (polyhaven.com/a/burned_ground_01), by Rob Tuytel | CC0 1.0 | 1k JPG (diff, nor_gl), unmodified (2026-11-14); Ashen Lands ground |
+| `assets/textures/polyhaven/basalt_albedo.jpg`, `basalt_normal.jpg` | Poly Haven `dark_rock` (polyhaven.com/a/dark_rock), by Amal Kumar | CC0 1.0 | 1k JPG (diff, nor_gl), unmodified (2026-11-14); Ashen slopes, forest floor, rocks |
+| `assets/textures/polyhaven/scorched_albedo.jpg`, `scorched_normal.jpg` | Poly Haven `dry_ground_rocks` (polyhaven.com/a/dry_ground_rocks), by Rob Tuytel | CC0 1.0 | 1k JPG (diff, nor_gl), unmodified (2026-11-14); Ashen road shoulders, tinted grey in the shader |
 | `assets/textures/polyhaven/leafcard_broadleaf.png` | Poly Haven model `tree_small_02` (leaves diffuse + alpha maps) | CC0 1.0 | cropped, alpha merged, 512 px |
 | `assets/textures/polyhaven/leafcard_fir_spray.png` | composited from `leafcard_fir.png` (five rotated twigs in a fan) | CC0 1.0 (derived) | 512 px, denser conifer branch card |
 | `assets/textures/polyhaven/leafcard_fir.png` | Poly Haven model `fir_tree_01` (twig diffuse + alpha) | CC0 1.0 | cropped, alpha merged, 512 px |

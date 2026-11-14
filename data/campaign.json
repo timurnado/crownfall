@@ -15,8 +15,11 @@
     {
       "id": "ashen",
       "name_key": "region.ashen",
-      "levels": [],
-      "locked": true
+      "levels": [
+        "ashen_01",
+        "ashen_02",
+        "ashen_03"
+      ]
     },
     {
       "id": "frostpeak",

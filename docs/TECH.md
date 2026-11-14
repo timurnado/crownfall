@@ -149,6 +149,11 @@ Triangles / draw calls far / default / near, medium, 1920×1080 (before: ~1.02M�
 | Greenvale 6 | 656k / 109 | 626k / 103 | 638k / 94 |
 
 Low on Greenvale 6: 401k / 418k / 441k, 84–94 draws. Frame time on the RTX 4060 stays ~5 ms.
+
+Ashen Lands (no leaf cards, so much lighter): Ashen 1 / 3 medium 283k–313k triangles, 82–95 draws; low
+196k–263k, 64–75 draws; with 150 extra enemies (Ashen 3, medium) 383k–439k, 87–97 draws. The lava is one
+opaque plane with emission (no screen reads, seamless `NoiseTexture2D` for the crust); embers are one GPU
+emitter.
 "high" exceeds the phone triangle budget on purpose: it is the desktop default; phones default to medium.
 
 Software Vulkan (Mesa lavapipe, used for screenshots on the Linux machine) renders sRGB textures and vertex

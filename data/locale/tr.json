@@ -115,5 +115,8 @@
   "branch.mortar.desc": "Çok uzun menzil, geniş patlama, yavaş dolum.",
   "branch.firebomb.name": "Ateş Topu",
   "branch.firebomb.desc": "Düşmanları yakar; ateş zırhı deler.",
-  "hud.choose_branch": "Bir uzmanlık seç"
+  "hud.choose_branch": "Bir uzmanlık seç",
+  "level.ashen_01.name": "Kor Yolu",
+  "level.ashen_02.name": "Erimiş Geçit",
+  "level.ashen_03.name": "Savaş Beyi'nin Ocağı"
 }

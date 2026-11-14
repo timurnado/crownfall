@@ -14,6 +14,21 @@ const BIOMES := {
 		"sky_top": Color(0.30, 0.47, 0.72), "sky_horizon": Color(0.72, 0.80, 0.86), "fog": Color(0.66, 0.76, 0.82), "fog_density": 0.00045,
 		"ambient": 0.55,
 	},
+	# Volcanic: ash and basalt ground, a lava flow instead of the river, burnt bare
+	# trees, smoky orange light and thick fog. Optional keys (defaults = greenvale):
+	# textures (terrain slot -> texture), forest/dirt/road/ground_rock tints, lava, tree_kind, shrubs, tufts,
+	# birds, embers, rock_tex, rock_tint, bark_tint.
+	"ashen": {
+		"grass_tint": Color(0.5, 0.52, 0.56), "leaf_tint": Color(0.6, 0.7, 0.62), "pine_tint": Color(0.6, 0.72, 0.72),
+		"pine_ratio": 0.0, "trees": 300, "rocks": 150, "outcrops": 52,
+		"sun_color": Color(1.0, 0.8, 0.64), "sun_energy": 1.5, "sun_rot": Vector3(-40, 28, 0),
+		"sky_top": Color(0.2, 0.17, 0.17), "sky_horizon": Color(0.5, 0.4, 0.36), "fog": Color(0.42, 0.36, 0.34), "fog_density": 0.0012,
+		"ambient": 0.5,
+		"textures": {"grass": "ash", "forest": "basalt", "rock": "basalt", "dirt": "scorched", "pebbles": "basalt"},
+		"forest_tint": Color(1.2, 1.15, 1.12), "dirt_tint": Color(0.5, 0.47, 0.45), "ground_rock_tint": Color(1.25, 1.2, 1.15), "road_tint": Color(0.7, 0.66, 0.62),
+		"lava": true, "house_river_clear": 13.0, "tree_kind": "burnt", "shrubs": false, "tufts": false, "birds": false, "embers": true,
+		"rock_tex": "basalt", "rock_tint": Color(1.3, 1.25, 1.2), "bark_tint": Color(0.26, 0.23, 0.21),
+	},
 }
 
 ## Graphics quality (set by Game from the settings): scales vegetation density,
@@ -55,7 +70,10 @@ func build(level_def: Dictionary, terrain_field: TerrainField) -> Node3D:
 	ambient.name = "Ambient"
 	root.add_child(ambient)
 	_village(root, ambient)
-	ambient.add_birds(Vector3(field.objective.x * 0.5, 0, field.objective.y * 0.5), 5, rng)
+	if biome.get("birds", true):
+		ambient.add_birds(Vector3(field.objective.x * 0.5, 0, field.objective.y * 0.5), 5, rng)
+	if biome.get("embers", false) and field.river != null:
+		ambient.add_embers(field.river.points, field.half + 20.0)
 	_vegetation(root)
 	_rocks(root)
 	_ground_detail(root)
@@ -179,10 +197,17 @@ func _terrain_material() -> ShaderMaterial:
 		return _terrain_mat
 	var m := ShaderMaterial.new()
 	m.shader = load("res://src/world/terrain.gdshader")
+	var tex: Dictionary = biome.get("textures", {})
 	for pair in [["grass_tex", "grass"], ["forest_tex", "forest"], ["rock_tex", "rock"], ["road_tex", "road"], ["dirt_tex", "dirt"], ["pebble_tex", "pebbles"]]:
-		m.set_shader_parameter(pair[0], load(MeshKit.TEX % [pair[1], "albedo"]))
+		m.set_shader_parameter(pair[0], load(MeshKit.TEX % [tex.get(pair[1], pair[1]), "albedo"]))
 	for pair in [["grass_nrm", "grass"], ["rock_nrm", "rock"], ["road_nrm", "road"]]:
-		m.set_shader_parameter(pair[0], load(MeshKit.TEX % [pair[1], "normal"]))
+		m.set_shader_parameter(pair[0], load(MeshKit.TEX % [tex.get(pair[1], pair[1]), "normal"]))
+	for key in ["forest_tint", "dirt_tint", "road_tint"]:
+		if biome.has(key):
+			m.set_shader_parameter(key, biome[key])
+	if biome.has("ground_rock_tint"):
+		m.set_shader_parameter("rock_tint", biome.ground_rock_tint)
+	m.set_shader_parameter("lava_glow", 1.0 if biome.get("lava", false) else 0.0)
 	m.set_shader_parameter("macro_noise", load("res://assets/textures/macro_noise.png"))
 	m.set_shader_parameter("grass_tint", biome.grass_tint)
 	m.set_shader_parameter("water_y", TerrainField.WATER_Y)
@@ -194,8 +219,24 @@ func _water() -> MeshInstance3D:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(field.size * 2.0, field.size * 2.0)
 	var m := ShaderMaterial.new()
-	m.shader = load("res://src/world/water.gdshader")
-	m.set_shader_parameter("ripple", load("res://assets/textures/water_ripple.png"))
+	var lava: bool = biome.get("lava", false)
+	m.shader = load("res://src/world/lava.gdshader" if lava else "res://src/world/water.gdshader")
+	if lava:
+		# seamless: the crust pattern tiles every ~10 m (macro_noise.png is not made to tile that tight)
+		var nt := NoiseTexture2D.new()
+		nt.width = 256
+		nt.height = 256
+		nt.seamless = true
+		nt.generate_mipmaps = true
+		var fn := FastNoiseLite.new()
+		fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		fn.frequency = 0.012
+		fn.fractal_octaves = 3
+		fn.seed = int(level.world.seed)
+		nt.noise = fn
+		m.set_shader_parameter("noise_tex", nt)
+	else:
+		m.set_shader_parameter("ripple", load("res://assets/textures/water_ripple.png"))
 	var extent := field.half + 30.0
 	var t0 := Time.get_ticks_usec()
 	m.set_shader_parameter("flow_map", GroundDetail.flow_map(field, extent))
@@ -203,7 +244,7 @@ func _water() -> MeshInstance3D:
 	flow_map_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	plane.material = m
 	var mi := MeshInstance3D.new()
-	mi.name = "Water"
+	mi.name = "Lava" if lava else "Water"
 	mi.mesh = plane
 	mi.position.y = TerrainField.WATER_Y
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -227,12 +268,14 @@ func _clear_of_gameplay(p: Vector2, road: float, river: float, slot: float, obje
 func _vegetation(root: Node3D) -> void:
 	var leaf_mat := _leaf_material("leafcard_broadleaf", biome.leaf_tint, 0.1)
 	var pine_mat := _leaf_material("leafcard_fir_spray", biome.pine_tint, 0.05)
-	var bark := MeshKit.pbr("bark", 0.5, Color(0.7, 0.62, 0.55))
+	var bark := MeshKit.pbr("bark", 0.5, biome.get("bark_tint", Color(0.7, 0.62, 0.55)))
+	var burnt: bool = biome.get("tree_kind", "") == "burnt"
 	var kinds: Array[Mesh] = []
 	for v in 3:
-		kinds.append(Trees.broadleaf(100 + v * 17, leaf_mat, bark))
-	for v in 2:
-		kinds.append(Trees.conifer(200 + v * 13, pine_mat, bark))
+		kinds.append(Trees.burnt(400 + v * 23, bark) if burnt else Trees.broadleaf(100 + v * 17, leaf_mat, bark))
+	if not burnt:
+		for v in 2:
+			kinds.append(Trees.conifer(200 + v * 13, pine_mat, bark))
 	var xforms: Array = [[], [], [], [], []]
 	var want: int = int(float(biome.trees) * float(QUALITY[quality].trees))
 	var tries := 0
@@ -251,13 +294,15 @@ func _vegetation(root: Node3D) -> void:
 		if h < 0.4 or h > 26.0 or field.normal(p.x, p.y).y < 0.86:
 			continue
 		var pine: bool = rng.randf() < float(biome.pine_ratio) + clampf((h - 6.0) * 0.06, 0.0, 0.6)
-		var kind: int = (3 + rng.randi() % 2) if pine else rng.randi() % 3
+		var kind: int = (3 + rng.randi() % 2) if pine and not burnt else rng.randi() % 3
 		var s := rng.randf_range(0.8, 1.35)
 		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.15), s)), Vector3(p.x, h - 0.15, p.y))
 		xforms[kind].append(xf)
 		placed += 1
 	for kind in kinds.size():
 		_multimesh_ring(root, kinds[kind], xforms[kind], "Trees%d" % kind)
+	if not biome.get("shrubs", true):
+		return
 	# Low shrubs soften meadow edges and river banks.
 	var shrub := Trees.shrub(300, leaf_mat)
 	var shrubs := []
@@ -280,7 +325,7 @@ func _leaf_material(tex: String, tint: Color, wind: float) -> ShaderMaterial:
 
 
 func _rocks(root: Node3D) -> void:
-	var mat := MeshKit.pbr("wall", 0.55, Color(0.8, 0.8, 0.78))
+	var mat := MeshKit.pbr(biome.get("rock_tex", "wall"), 0.55, biome.get("rock_tint", Color(0.8, 0.8, 0.78)))
 	# One rock shape for all (one draw call): random tilt, spin and uneven
 	# scale already make every instance look different.
 	var rock := MeshKit.Assembly.new().add(MeshKit.blob(1.0, 0.55, 40.0, 7, 0.7), Transform3D.IDENTITY, mat).bake()
@@ -323,14 +368,14 @@ func _rocks(root: Node3D) -> void:
 ## MultiMesh without shadows: one draw call apiece.
 func _ground_detail(root: Node3D) -> void:
 	var q: Dictionary = GroundDetail.QUALITY[quality]
-	if q.tufts > 0:
+	if q.tufts > 0 and biome.get("tufts", true):
 		var tuft := GroundDetail.tuft_mesh()
 		tuft.surface_set_material(0, GroundDetail.tuft_material(biome))
 		var mmi := _multimesh(tuft, GroundDetail.tufts(field, rng, q.tufts, _houses), "GrassTufts")
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mmi)
 	if q.pebbles > 0:
-		var pebble := MeshKit.Assembly.new().add(MeshKit.blob(1.0, 0.35, 77.0, 4, 0.8), Transform3D.IDENTITY, MeshKit.pbr("wall", 0.55, Color(0.72, 0.7, 0.66))).bake()
+		var pebble := MeshKit.Assembly.new().add(MeshKit.blob(1.0, 0.35, 77.0, 4, 0.8), Transform3D.IDENTITY, MeshKit.pbr(biome.get("rock_tex", "wall"), 0.55, biome.get("rock_tint", Color(0.72, 0.7, 0.66)))).bake()
 		var mmi := _multimesh(pebble, GroundDetail.pebbles(field, rng, q.pebbles, _houses), "Pebbles")
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mmi)
@@ -434,7 +479,7 @@ func _village(root: Node3D, ambient: Ambient) -> void:
 		var p := Vector2(rng.randf_range(-field.half + 8, field.half - 8), rng.randf_range(-field.half + 8, field.half - 8))
 		var rd := field.road_distance(p)
 		# Cluster the hamlet within reach of the castle, set back from the road.
-		if rd < 7.5 or rd > 13.0 or field.objective.distance_to(p) > 70.0 or not _clear_of_gameplay(p, 7.5, 9.0, 7.0, 0.0):
+		if rd < 7.5 or rd > 13.0 or field.objective.distance_to(p) > 70.0 or not _clear_of_gameplay(p, 7.5, float(biome.get("house_river_clear", 9.0)), 7.0, 0.0):
 			continue
 		if field.objective.distance_to(p) < 30.0 or field.normal(p.x, p.y).y < 0.97:
 			continue

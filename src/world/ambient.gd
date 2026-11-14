@@ -3,7 +3,8 @@ extends Node3D
 ## Small signs of life that make the battlefield feel inhabited: smoke from
 ## village chimneys and a few birds wheeling high over the valley. Purely
 ## visual and cheap: one particle emitter for every chimney together and one
-## MultiMesh for every bird (wings flap in bird.gdshader), so two draw calls.
+## MultiMesh for every bird (wings flap in bird.gdshader), so two draw calls;
+## in the Ashen Lands embers rise off the lava instead of birds.
 
 var _birds: Array = []  # [centre, radius, speed, phase, height, scale]
 var _bird_mm: MultiMesh
@@ -74,6 +75,67 @@ static func smoke_from(points: PackedVector3Array) -> GPUParticles3D:
 	p.draw_pass_1 = quad
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return p
+
+
+## Ashen Lands: sparks drifting up off the lava flow, one GPU emitter (one draw
+## call) seeded at points along the river line inside `reach` of the centre.
+func add_embers(river: PackedVector2Array, reach: float) -> void:
+	var pts := PackedVector3Array()
+	for i in river.size() - 1:
+		var a := river[i]
+		var b := river[i + 1]
+		var steps := maxi(1, int(a.distance_to(b) / 4.0))
+		for s in steps:
+			var p := a.lerp(b, float(s) / steps)
+			if absf(p.x) < reach and absf(p.y) < reach:
+				pts.append(Vector3(p.x, TerrainField.WATER_Y + 0.2, p.y))
+	if pts.is_empty():
+		return
+	var p := GPUParticles3D.new()
+	p.name = "Embers"
+	p.amount = mini(4 * pts.size(), 400)
+	p.lifetime = 3.5
+	p.preprocess = 3.5
+	var box := AABB(pts[0], Vector3.ZERO)
+	var img := Image.create(pts.size(), 1, false, Image.FORMAT_RGBF)
+	for i in pts.size():
+		img.set_pixel(i, 0, Color(pts[i].x, pts[i].y, pts[i].z))
+		box = box.expand(pts[i])
+	p.visibility_aabb = box.grow(4.0).merge(AABB(box.position + Vector3(0, 10, 0), box.size))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	pm.emission_point_texture = ImageTexture.create_from_image(img)
+	pm.emission_point_count = pts.size()
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 25.0
+	pm.initial_velocity_min = 0.8
+	pm.initial_velocity_max = 2.2
+	pm.gravity = Vector3(0.25, 0.3, 0.1)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.6
+	pm.scale_min = 0.6
+	pm.scale_max = 1.2
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 0.75, 0.3, 1.0))
+	fade.set_color(fade.get_point_count() - 1, Color(0.9, 0.25, 0.05, 0.0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = fade
+	pm.color_ramp = gt
+	p.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.14, 0.14)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.45, 0.1)
+	mat.emission_energy_multiplier = 2.5
+	quad.material = mat
+	p.draw_pass_1 = quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
 
 
 func add_birds(centre: Vector3, count: int, rng: RandomNumberGenerator) -> void:
