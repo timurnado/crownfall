@@ -49,10 +49,10 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 | Item | Budget | Vertical slice today |
 |---|---|---|
 | Triangles in view | ≤ 700k | medium 615k–655k, low 395k–450k, high ~830k–900k (desktop only); foliage dominates, ground detail adds ~75k on medium. 150 enemies add ~450k (see below) |
-| Draw calls (incl. shadow pass) | ≤ 150 | medium 92–147, low 87–126; 150 enemies add only ~10–40 (one batch per type) |
+| Draw calls (incl. shadow pass) | ≤ 120 | medium 71–89, low 68–78 (18 towers + a wave); 40 extra enemies: medium ≤ 110 (2026-11-14, see below) |
 | Active enemies | 150 | sim cost is linear, ~2.7k range checks per tick at 18 towers |
 | Textures | ≤ 120 MB VRAM | 20 × 1k maps + 3 leaf atlases, ASTC on device |
-| Particles/FX | ≤ 48 concurrent | hard cap in `BattleView`; a cannon hit uses 4 (ring, flash, debris, smoke), frost/venom 3; shared particle materials |
+| Particles/FX | one draw per effect look | `FxBatch`: every live particle of a look in one MultiMesh (cap 256 each), CPU-simulated; floating texts capped at 12 |
 | Shadows | 1 directional, 2 splits, 2048 | as budgeted |
 
 ### Measured on a real GPU (2026-11-13)
@@ -87,6 +87,42 @@ triangles (far / default / near). Stress test `crowd=150` (150 extra enemies of 
 medium 123–183 draw calls but ~1.04M triangles, because every unit is drawn twice (shadow pass); on low units
 cast no shadows (630k–930k). A real wave peaks well below 150; if one gets there on a phone, the next steps
 are a cheaper shadow mesh for units or a unit-shadow toggle on medium.
+
+#### Draw-call pass of 2026-11-14 (budget lowered from 150 to 120)
+
+Godot's counter (`RENDER_TOTAL_DRAW_CALLS_IN_FRAME`) moves with the number of drawn *objects* per pass
+(main + shadow), not with surfaces inside one mesh: folding tints or trunks into fewer surfaces measured
+identical. So the work was cutting nodes and MultiMeshes:
+- every effect (puff, debris, smoke, shards, fire, rings) is one CPU-simulated MultiMesh per look
+  (`FxBatch`) and every projectile kind (plus its streak) one MultiMesh; before, each hit added 2–4 particle
+  nodes and each arrow a node. Instance colours need `vertex_color_is_srgb` to match the old particles.
+- chimney smoke: one GPU emitter for all chimneys (emission points); birds: one MultiMesh, wings flapped in
+  `bird.gdshader`.
+- tints of one texture or plain colour share a material with the tint baked as vertex colour
+  (`MeshKit._base`); pixel-identical on towers (mean difference 0.12/255).
+- rocks: one shape in one MultiMesh (random tilt and uneven scale keep them varied) instead of three.
+- turning tower heads of settled towers: one MultiMesh per head look (`BattleView._batch_heads`), the
+  aimed instance's transform is updated on each shot.
+- trees outside the battlefield cast no shadow on low and medium (`QUALITY.outer_shadows`); they stand
+  beyond where the camera looks closely, the battlefield trees keep theirs. A/B screenshots at the widest
+  zoom show no visible difference.
+- fixed: selling a tower now rebakes the merged tower bodies (the sold body stayed visible before).
+
+`tools/perf.tscn` now builds only the towers the level unlocks (all 18 slots filled), waits in real time
+(vsync off makes frames ~1 ms) and takes `crowd=`, `views=`, `hide=Prefix,...` and `list=1` (prints every
+visible geometry node with its surface count and shadow flag) for this kind of hunt.
+
+Draw calls far / default / near, 18 towers + a wave, 1920×1080, medium (before → after):
+
+| Level | Normal battle | +40 enemies (`crowd=40`) |
+|---|---|---|
+| Greenvale 1 | 145 / 120 / 90 → 86 / 82 / 73 | 143 → 103 / 99 / 91 |
+| Greenvale 3 | — → 89 / 84 / 74 | 124 → 110 / 103 / 93 |
+| Greenvale 6 | 148 → 85 / 80 / 71 | 159 / 152 → 106 / 100 / 97 |
+
+Low: 77 / 78 / 68 (Greenvale 1). High: 107 / 102 / 87 draws but ~800k triangles (desktop preset, over the
+phone triangle budget on purpose). Triangles on medium: 507k–581k in a normal battle, 650k–722k with 40
+extra enemies (step "crowd" below brings enemy triangles down).
 "high" exceeds the phone triangle budget on purpose: it is the desktop default; phones default to medium.
 
 Software Vulkan (Mesa lavapipe, used for screenshots on the Linux machine) renders sRGB textures and vertex

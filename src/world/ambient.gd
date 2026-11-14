@@ -2,20 +2,41 @@ class_name Ambient
 extends Node3D
 ## Small signs of life that make the battlefield feel inhabited: smoke from
 ## village chimneys and a few birds wheeling high over the valley. Purely
-## visual and cheap (one particle emitter per chimney, a handful of birds).
+## visual and cheap: one particle emitter for every chimney together and one
+## MultiMesh for every bird (wings flap in bird.gdshader), so two draw calls.
 
-var _birds: Array = []  # [node, centre, radius, speed, phase, height, wing]
+var _birds: Array = []  # [centre, radius, speed, phase, height, scale]
+var _bird_mm: MultiMesh
+var _chimneys := PackedVector3Array()
 var _t := 0.0
 
 
-static func smoke(at: Vector3) -> GPUParticles3D:
+## Call while building; the shared emitter is made when the node enters the tree.
+func add_chimney(at: Vector3) -> void:
+	_chimneys.append(at)
+
+
+func _ready() -> void:
+	if not _chimneys.is_empty():
+		add_child(smoke_from(_chimneys))
+
+
+## Chimney smoke for every point in one GPU emitter (emission points).
+static func smoke_from(points: PackedVector3Array) -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 10
+	p.amount = 10 * points.size()
 	p.lifetime = 6.0
 	p.preprocess = 6.0
-	p.position = at
-	p.visibility_aabb = AABB(Vector3(-6, -1, -6), Vector3(12, 14, 12))
+	var box := AABB(points[0], Vector3.ZERO)
+	var img := Image.create(points.size(), 1, false, Image.FORMAT_RGBF)
+	for i in points.size():
+		img.set_pixel(i, 0, Color(points[i].x, points[i].y, points[i].z))
+		box = box.expand(points[i])
+	p.visibility_aabb = box.grow(6.0).merge(AABB(box.position + Vector3(0, 12, 0), box.size))
 	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_POINTS
+	pm.emission_point_texture = ImageTexture.create_from_image(img)
+	pm.emission_point_count = points.size()
 	pm.direction = Vector3(0.25, 1, 0.1)
 	pm.spread = 12.0
 	pm.initial_velocity_min = 0.6
@@ -56,46 +77,45 @@ static func smoke(at: Vector3) -> GPUParticles3D:
 
 
 func add_birds(centre: Vector3, count: int, rng: RandomNumberGenerator) -> void:
-	var body := MeshKit.plain(Color(0.12, 0.11, 0.1), 0.9)
+	var a := MeshKit.Assembly.new()
+	var none := MeshKit.plain(Color.WHITE)
+	a.add(MeshKit.box(Vector3(0.18, 0.12, 0.55)), Transform3D.IDENTITY, none)
+	for side in [-1.0, 1.0]:
+		a.add(MeshKit.box(Vector3(0.9, 0.04, 0.32)), MeshKit.at(Vector3(side * 0.48, 0, 0.02)), none)
+	var mesh := a.bake()
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://src/world/bird.gdshader")
+	mesh.surface_set_material(0, mat)
+	_bird_mm = MultiMesh.new()
+	_bird_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_bird_mm.use_custom_data = true
+	_bird_mm.mesh = mesh
+	_bird_mm.instance_count = count
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Birds"
+	mmi.multimesh = _bird_mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # high up: a speck, not worth a shadow draw
+	add_child(mmi)
 	for i in count:
-		var bird := Node3D.new()
-		var torso := MeshInstance3D.new()
-		torso.mesh = MeshKit.box(Vector3(0.18, 0.12, 0.55))
-		torso.material_override = body
-		torso.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # high up: a speck, not worth a shadow draw
-		bird.add_child(torso)
-		var wings := Node3D.new()
-		bird.add_child(wings)
-		for side in [-1.0, 1.0]:
-			var w := MeshInstance3D.new()
-			w.mesh = MeshKit.box(Vector3(0.9, 0.04, 0.32))
-			w.material_override = body
-			w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			w.position = Vector3(side * 0.48, 0, 0.02)
-			var hinge := Node3D.new()
-			hinge.name = "L" if side < 0 else "R"
-			hinge.add_child(w)
-			wings.add_child(hinge)
-		bird.scale = Vector3.ONE * rng.randf_range(1.0, 1.4)
-		add_child(bird)
-		_birds.append([bird, centre + Vector3(rng.randf_range(-25, 25), 0, rng.randf_range(-25, 25)), rng.randf_range(14.0, 30.0),
-			rng.randf_range(0.12, 0.22) * (1.0 if i % 2 == 0 else -1.0), rng.randf() * TAU, rng.randf_range(24.0, 34.0), wings])
+		_birds.append([centre + Vector3(rng.randf_range(-25, 25), 0, rng.randf_range(-25, 25)), rng.randf_range(14.0, 30.0),
+			rng.randf_range(0.12, 0.22) * (1.0 if i % 2 == 0 else -1.0), rng.randf() * TAU, rng.randf_range(24.0, 34.0), rng.randf_range(1.0, 1.4)])
+	_process(0.0)
+	# The flock wheels inside a known volume: a fixed bound avoids recomputing it.
+	_bird_mm.custom_aabb = AABB(centre + Vector3(-60, 18, -60), Vector3(120, 22, 120))
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	for b in _birds:
-		var node: Node3D = b[0]
-		var c: Vector3 = b[1]
-		var r: float = b[2]
-		var w: float = b[3]
-		var a: float = b[4] + _t * w
-		var pos := c + Vector3(cos(a) * r, b[5] + sin(_t * 0.5 + b[4]) * 1.5, sin(a) * r)
+	for i in _birds.size():
+		var b: Array = _birds[i]
+		var c: Vector3 = b[0]
+		var r: float = b[1]
+		var w: float = b[2]
+		var a: float = b[3] + _t * w
+		var pos := c + Vector3(cos(a) * r, b[4] + sin(_t * 0.5 + b[3]) * 1.5, sin(a) * r)
 		var vel := Vector3(-sin(a), 0, cos(a)) * signf(w)
-		node.position = pos
-		node.basis = Basis.looking_at(vel, Vector3.UP).rotated(vel, -signf(w) * 0.35)
+		var basis := Basis.looking_at(vel, Vector3.UP).rotated(vel, -signf(w) * 0.35).scaled(Vector3.ONE * float(b[5]))
+		_bird_mm.set_instance_transform(i, Transform3D(basis, pos))
 		# flap for a while, then glide
-		var flap := sin(_t * 9.0 + b[4] * 3.0) * (0.55 if fmod(_t + b[4], 5.0) < 2.2 else 0.08)
-		var wings: Node3D = b[6]
-		wings.get_node("L").rotation.z = -flap
-		wings.get_node("R").rotation.z = flap
+		var flap := sin(_t * 9.0 + b[3] * 3.0) * (0.55 if fmod(_t + b[3], 5.0) < 2.2 else 0.08)
+		_bird_mm.set_instance_custom_data(i, Color(flap, 0, 0, 0))

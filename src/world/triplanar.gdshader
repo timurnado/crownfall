@@ -1,6 +1,7 @@
 shader_type spatial;
 // Object-space triplanar PBR for blockout structures (stone, wood, slate):
-// no UVs or tangents needed, texture sticks to the object.
+// no UVs or tangents needed, texture sticks to the object. Vertex colour (linear)
+// multiplies the tint, so tints of one texture can share a surface (MeshKit._base).
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -24,7 +25,7 @@ void fragment() {
 	vec2 ux = opos.zy * tex_scale;
 	vec2 uy = opos.xz * tex_scale;
 	vec2 uz = opos.xy * tex_scale;
-	ALBEDO = (texture(albedo_tex, ux).rgb * w.x + texture(albedo_tex, uy).rgb * w.y + texture(albedo_tex, uz).rgb * w.z) * tint;
+	ALBEDO = (texture(albedo_tex, ux).rgb * w.x + texture(albedo_tex, uy).rgb * w.y + texture(albedo_tex, uz).rgb * w.z) * tint * COLOR.rgb;
 	// UDN blend: perturb the geometric normal with each projection's tangent-space detail.
 	vec2 tx = (texture(normal_tex, ux).xy * 2.0 - 1.0) * normal_strength;
 	vec2 ty = (texture(normal_tex, uy).xy * 2.0 - 1.0) * normal_strength;

@@ -6,7 +6,8 @@ extends Node3D
 const FLY_ALTITUDE := 6.5
 ## Units are drawn larger than life so they stay readable from the strategy camera.
 const UNIT_SCALE := 1.6
-const MAX_FX := 48
+## Floating texts and beams are nodes (a draw call each); keep few at once.
+const MAX_FX := 12
 
 var sim: SimWorld
 var field: TerrainField
@@ -21,10 +22,15 @@ var _towers: Dictionary = {}      # slot -> Node3D
 ## all towers together instead of per tower (towers rarely change).
 var _tower_bodies: MeshInstance3D
 var _merge_queued := false
+## Turning heads (ballista, cannon...) of settled towers: one MultiMesh per head
+## look ("type|level|branch") instead of a node each. slot -> [look, index].
+var _head_batches := {}
+var _head_of := {}
 var _merge_generation := 0
 var last_merge_ms := 0.0  ## for tools/perf.gd
-var _projectiles: Dictionary = {} # uid -> {node, start, total, arc, kind}
-var _pools: Dictionary = {}
+var _projectiles: Dictionary = {} # uid -> {kind, start, end_y, arc, total, pos, basis, trail}
+var _proj_batches: Dictionary = {}  # projectile look (and look + ":streak") -> MultiMeshInstance3D
+var _fx: Dictionary = {}            # effect look -> FxBatch
 var _range_ring: MeshInstance3D
 var _select_ring: MeshInstance3D
 var _air_hint: MeshInstance3D
@@ -311,27 +317,52 @@ func _batch(type_id: String) -> UnitBatch:
 
 func _sync_projectiles() -> void:
 	var live := {}
+	var lists := {}
+	var now := Time.get_ticks_msec() * 0.001
 	for p in sim.projectiles:
 		live[p.uid] = true
 		var rec: Dictionary = _projectiles.get(p.uid, {})
 		if rec.is_empty():
 			continue
-		var node: Node3D = rec.node
 		var target: SimEnemy = sim.enemy_by_uid(p.target_uid)
 		if target != null:
 			rec.end_y = enemy_world_pos(target).y + UnitModels.height(target.type_id) * 0.55
 		var remaining := p.pos.distance_to(p.target_pos)
 		var f := clampf(1.0 - remaining / maxf(rec.total, 0.01), 0.0, 1.0)
 		var pos := Vector3(p.pos.x, lerpf(rec.start.y, rec.end_y, f) + sin(f * PI) * rec.arc, p.pos.y)
-		var step := pos - node.position
-		# look_at fails when the step is (almost) vertical, e.g. at the top of a lob.
+		var step: Vector3 = pos - rec.pos
+		# Keep the last heading when the step is (almost) vertical, e.g. at the top of a lob.
 		if step.length_squared() > 0.0001 and absf(step.normalized().y) < 0.995:
-			node.look_at_from_position(pos, pos + step, Vector3.UP)
-		node.position = pos
+			rec.basis = Basis.looking_at(step, Vector3.UP)
+		rec.pos = pos
+		if not lists.has(rec.kind):
+			lists[rec.kind] = []
+		lists[rec.kind].append(Transform3D(rec.basis, pos))
+		if rec.kind == "fireball" and now - float(rec.trail) > 0.025:
+			rec.trail = now
+			_fx_batch("fire").emit(pos, Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.6), randf_range(-0.4, 0.4)), 0.35, randf_range(0.25, 0.45), FIRE_TRAIL)
 	for uid in _projectiles.keys():
 		if not live.has(uid):
-			_release(_projectiles[uid].kind, _projectiles[uid].node)
 			_projectiles.erase(uid)
+	for kind in _proj_batches:
+		var base := String(kind).get_slice(":", 0)
+		_fill(_proj_batches[kind], lists.get(base, []))
+	for kind in lists:
+		if not _proj_batches.has(kind):
+			_proj_batch(kind)
+			_fill(_proj_batches[kind], lists[kind])
+			if _proj_batches.has(kind + ":streak"):
+				_fill(_proj_batches[kind + ":streak"], lists[kind])
+
+
+func _fill(mmi: MultiMeshInstance3D, xforms: Array) -> void:
+	var mm := mmi.multimesh
+	if xforms.size() > mm.instance_count:
+		mm.instance_count = maxi(16, xforms.size() * 2)
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+	mm.visible_instance_count = xforms.size()
+	mmi.visible = not xforms.is_empty()
 
 
 # ------------------------------------------------------------------ events
@@ -358,6 +389,7 @@ func _on_event(ev: Dictionary) -> void:
 			if _towers.has(ev.slot):
 				_towers[ev.slot].queue_free()
 				_towers.erase(ev.slot)
+				_merge_tower_bodies()
 			puff(slot_world_pos(ev.slot) + Vector3(0, 1.0, 0), Color(0.75, 0.7, 0.62), 14, 3.0, 0.4)
 		"shot": _on_shot(ev)
 		"hit": _on_hit(ev)
@@ -446,6 +478,7 @@ func _start_tower_merge() -> void:
 			continue
 		parts.append([body.mesh, node.transform * body.transform])
 		bodies.append(body)
+	_batch_heads()
 	var gen := _merge_generation
 	WorkerThreadPool.add_task(func():
 		var t0 := Time.get_ticks_usec()
@@ -454,6 +487,48 @@ func _start_tower_merge() -> void:
 			merge.add(part[0], part[1])
 		var mesh := merge.bake()
 		_finish_tower_merge.call_deferred(gen, mesh, bodies, (Time.get_ticks_usec() - t0) / 1000.0))
+
+
+func _batch_heads() -> void:
+	var groups := {}
+	for slot in _towers:
+		var node: Node3D = _towers[slot]
+		var head := node.get_node_or_null("Head") as MeshInstance3D
+		if head == null or node.get_meta("popping", false) or node.is_queued_for_deletion():
+			continue
+		var t: SimTower = sim.towers[slot]
+		var look := "%s|%d|%s" % [t.type_id, t.level, t.branch]
+		if not groups.has(look):
+			groups[look] = []
+		groups[look].append(slot)
+	for look in _head_batches.keys():
+		if not groups.has(look):
+			_head_batches[look].queue_free()
+			_head_batches.erase(look)
+	_head_of.clear()
+	for look in groups:
+		var slots: Array = groups[look]
+		var first := _towers[slots[0]].get_node("Head") as MeshInstance3D
+		if not _head_batches.has(look):
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Heads_" + look.replace("|", "_")
+			mmi.multimesh = MultiMesh.new()
+			mmi.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			mmi.multimesh.mesh = first.mesh
+			add_child(mmi)
+			_head_batches[look] = mmi
+		var mm: MultiMesh = _head_batches[look].multimesh
+		mm.instance_count = slots.size()
+		for i in slots.size():
+			_head_of[slots[i]] = [look, i]
+			var head := _towers[slots[i]].get_node("Head") as MeshInstance3D
+			head.visible = false
+			mm.set_instance_transform(i, _head_xform(slots[i]))
+
+
+func _head_xform(slot: int) -> Transform3D:
+	var node: Node3D = _towers[slot]
+	return node.transform * (node.get_node("Head") as Node3D).transform
 
 
 func _finish_tower_merge(gen: int, mesh: ArrayMesh, bodies: Array[MeshInstance3D], ms: float) -> void:
@@ -481,11 +556,12 @@ func _on_shot(ev: Dictionary) -> void:
 		var head: Node3D = _towers[ev.slot].get_node_or_null("Head")
 		if head:
 			head.rotation.y = atan2(to.x - from.x, to.z - from.z) - _towers[ev.slot].rotation.y
+			if _head_of.has(ev.slot):
+				var at: Array = _head_of[ev.slot]
+				(_head_batches[at[0]] as MultiMeshInstance3D).multimesh.set_instance_transform(at[1], _head_xform(ev.slot))
 	if not ev.has("proj"):  # hitscan beam
 		_beam(from, to, Color(0.8, 0.5, 1.0))
 		return
-	var node := _acquire(ev.kind)
-	node.position = from
 	var arc := 0.0
 	if ev.kind in ["shell", "vial", "fireball"]:
 		arc = 3.5
@@ -493,7 +569,9 @@ func _on_shot(ev: Dictionary) -> void:
 		arc = 11.0  # lobbed high over walls and trees
 	elif ev.kind == "frost":
 		arc = 1.2
-	_projectiles[ev.proj] = {"node": node, "start": from, "end_y": to.y, "kind": ev.kind, "arc": arc,
+	var flat := Vector3(to.x - from.x, 0, to.z - from.z)
+	_projectiles[ev.proj] = {"start": from, "end_y": to.y, "kind": ev.kind, "arc": arc, "pos": from, "trail": 0.0,
+		"basis": Basis.looking_at(flat, Vector3.UP) if flat.length_squared() > 0.0001 else Basis.IDENTITY,
 		"total": Vector2(from.x, from.z).distance_to(Vector2(to.x, to.z))}
 	if ev.kind in ["shell", "mortar"]:
 		puff(from, Color(0.8, 0.78, 0.74), 12 if ev.kind == "mortar" else 8, 3.5, 0.55 if ev.kind == "mortar" else 0.4)
@@ -560,115 +638,127 @@ func _on_ability(ev: Dictionary) -> void:
 			ring(_barrier.position, 7.5, Color(0.5, 0.85, 1.0), 0.8)
 
 
-# ------------------------------------------------------------------ pooled projectiles
+# ------------------------------------------------------------------ projectile looks
 
-func _acquire(kind: String) -> Node3D:
-	var pool: Array = _pools.get(kind, [])
-	if not pool.is_empty():
-		var n: Node3D = pool.pop_back()
-		n.visible = true
-		return n
-	var mi := MeshInstance3D.new()
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+## One MultiMesh per projectile look (plus one for its speed streaks), filled
+## every frame from the live projectiles: a draw call per kind in flight, not per shot.
+func _proj_batch(kind: String) -> void:
+	var mesh: Mesh
+	var mat: Material
+	var streak := []
 	match kind:
 		"arrow":
-			mi.mesh = MeshKit.box(Vector3(0.07, 0.07, 1.1))
-			mi.material_override = MeshKit.plain(Color(0.85, 0.8, 0.65), 0.8)
-			mi.add_child(_streak(0.4, 3.2, 0.09))
-		"bolt":
-			mi.mesh = MeshKit.box(Vector3(0.14, 0.14, 2.4))
-			mi.material_override = MeshKit.plain(Color(0.4, 0.3, 0.2), 0.7)
-			mi.add_child(_streak(1.0, 4.5, 0.16))
+			mesh = MeshKit.box(Vector3(0.07, 0.07, 1.1))
+			mat = MeshKit.plain(Color(0.85, 0.8, 0.65), 0.8)
+			streak = [0.4, 3.2, 0.09]
 		"snipe":
-			mi.mesh = MeshKit.box(Vector3(0.09, 0.09, 1.6))
-			mi.material_override = MeshKit.plain(Color(0.9, 0.85, 0.7), 0.8)
-			mi.add_child(_streak(0.6, 6.5, 0.12))
+			mesh = MeshKit.box(Vector3(0.09, 0.09, 1.6))
+			mat = MeshKit.plain(Color(0.9, 0.85, 0.7), 0.8)
+			streak = [0.6, 6.5, 0.12]
+		"bolt":
+			mesh = MeshKit.box(Vector3(0.14, 0.14, 2.4))
+			mat = MeshKit.plain(Color(0.4, 0.3, 0.2), 0.7)
+			streak = [1.0, 4.5, 0.16]
 		"shell":
-			mi.mesh = MeshKit.sphere(0.34, 8)
-			mi.material_override = MeshKit.plain(Color(0.1, 0.1, 0.11), 0.4, 0.8)
+			mesh = MeshKit.sphere(0.34, 8)
+			mat = MeshKit.plain(Color(0.1, 0.1, 0.11), 0.4, 0.8)
 		"mortar":
-			mi.mesh = MeshKit.sphere(0.5, 10)
-			mi.material_override = MeshKit.plain(Color(0.1, 0.1, 0.11), 0.4, 0.8)
+			mesh = MeshKit.sphere(0.5, 10)
+			mat = MeshKit.plain(Color(0.1, 0.1, 0.11), 0.4, 0.8)
 		"fireball":
-			mi.mesh = MeshKit.sphere(0.38, 8)
-			mi.material_override = MeshKit.plain(Color(1.0, 0.36, 0.06), 0.5, 0.0, 1.4)
-			mi.add_child(_fire_trail())
+			mesh = MeshKit.sphere(0.38, 8)
+			mat = MeshKit.plain(Color(1.0, 0.36, 0.06), 0.5, 0.0, 1.4)
 		"frost":
-			mi.mesh = MeshKit.sphere(0.32, 8)
-			mi.material_override = MeshKit.plain(Color(0.6, 0.88, 1.0), 0.2, 0.0, 2.0)
+			mesh = MeshKit.sphere(0.32, 8)
+			mat = MeshKit.plain(Color(0.6, 0.88, 1.0), 0.2, 0.0, 2.0)
 		_:
-			mi.mesh = MeshKit.sphere(0.28, 8)
-			mi.material_override = MeshKit.plain(Color(0.45, 0.9, 0.25), 0.3, 0.0, 1.5)
-	add_child(mi)
-	return mi
+			mesh = MeshKit.sphere(0.28, 8)
+			mat = MeshKit.plain(Color(0.45, 0.9, 0.25), 0.3, 0.0, 1.5)
+	_proj_batches[kind] = _instances(kind, mesh, mat)
+	if not streak.is_empty():
+		_proj_batches[kind + ":streak"] = _instances(kind + "_streak", _streak(streak[0], streak[1], streak[2]), _fx_material("streak"))
 
 
-func _release(kind: String, node: Node3D) -> void:
-	node.visible = false
-	if not _pools.has(kind):
-		_pools[kind] = []
-	_pools[kind].append(node)
+func _instances(node_name: String, mesh: Mesh, mat: Material) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = 16
+	mm.visible_instance_count = 0
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Shots_" + node_name
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-300, -50, -300), Vector3(600, 200, 600))
+	add_child(mmi)
+	return mmi
 
 
 # ------------------------------------------------------------------ effects
+# Every particle effect goes through a few shared FxBatch MultiMeshes (one per
+# look), so the draw-call count does not grow with the number of hits.
+
+const FIRE_RAMP := [[0.0, Color(0.95, 0.45, 0.1, 0.8)], [0.4, Color(0.8, 0.22, 0.04, 0.6)], [1.0, Color(0.15, 0.08, 0.05, 0.0)]]
+const FIRE_TRAIL := [[0.0, Color(1.0, 0.5, 0.12, 0.8)], [1.0, Color(0.3, 0.12, 0.05, 0.0)]]
+
+
+func _fx_batch(look: String) -> FxBatch:
+	if _fx.has(look):
+		return _fx[look]
+	var b: FxBatch
+	match look:
+		"puff":
+			b = FxBatch.new(MeshKit.sphere(0.5, 4), _fx_material("puff"), FxBatch.Orient.TUMBLE, 384)
+			b.gravity = Vector3(0, -6.0, 0)
+			b.damping = 3.0
+		"debris":
+			b = FxBatch.new(MeshKit.box(Vector3.ONE), _fx_material("debris"), FxBatch.Orient.TUMBLE)
+			b.gravity = Vector3(0, -24.0, 0)
+		"smoke":
+			b = FxBatch.new(_quad(), _fx_material("smoke"), FxBatch.Orient.BILLBOARD)
+			b.gravity = Vector3(0, 0.9, 0)
+			b.damping = 0.75
+		"shard":
+			b = FxBatch.new(MeshKit.box(Vector3(0.12, 0.6, 0.12)), _fx_material("shard"), FxBatch.Orient.ALONG_VELOCITY)
+			b.gravity = Vector3(0, -14.0, 0)
+		"fire":
+			b = FxBatch.new(_quad(), _fx_material("fire"), FxBatch.Orient.BILLBOARD)
+			b.gravity = Vector3(0, 3.0, 0)
+		_:  # "ring": flat annulus on the ground, growing and fading
+			b = FxBatch.new(_ring_mesh, _fx_material("ring"), FxBatch.Orient.FLAT, 64)
+			b.ease_out = true
+	b.name = "Fx_" + look
+	add_child(b)
+	_fx[look] = b
+	return b
+
+
+## A random direction within `spread` degrees of straight up.
+static func _cone(spread_deg: float) -> Vector3:
+	var a := deg_to_rad(spread_deg) * sqrt(randf())
+	var phi := randf() * TAU
+	return Vector3(sin(a) * cos(phi), cos(a), sin(a) * sin(phi))
+
+
+static func _in_sphere(r: float) -> Vector3:
+	return Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).limit_length(1.0) * r
+
 
 func ring(center: Vector3, radius: float, color: Color, time: float, expand := true) -> void:
-	if _fx_count >= MAX_FX:
-		return
-	_fx_count += 1
-	var mi := MeshInstance3D.new()
-	mi.mesh = _ring_mesh
-	mi.material_override = _flat_material(Color(color.r, color.g, color.b, 0.85))
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = center
-	mi.scale = Vector3.ONE * radius * (0.15 if expand else 1.0)
-	add_child(mi)
-	var tw := create_tween().set_parallel()
-	if expand:
-		tw.tween_property(mi, "scale", Vector3.ONE * radius, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(mi, "transparency", 1.0, time).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(func(): mi.queue_free(); _fx_count -= 1)
+	# alpha eases in (stays strong, then fades), as the old tween did
+	_fx_batch("ring").emit(center, Vector3.ZERO, time, radius, [[0.0, Color(color, 0.85)], [0.5, Color(color, 0.74)], [0.8, Color(color, 0.42)], [1.0, Color(color, 0.0)]], 0.15 if expand else 1.0, 1.0)
 
 
 func puff(center: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
-	if _fx_count >= MAX_FX:
-		return
-	_fx_count += 1
-	var p := CPUParticles3D.new()
-	var mesh := MeshKit.sphere(0.5, 4)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = color
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	p.mesh = mesh
-	p.material_override = mat
-	p.amount = amount
-	p.lifetime = 0.6
-	p.one_shot = true
-	p.explosiveness = 0.92
-	p.direction = Vector3.UP
-	p.spread = 75.0
-	p.initial_velocity_min = speed * 0.4
-	p.initial_velocity_max = speed
-	p.gravity = Vector3(0, -6.0, 0)
-	p.damping_min = 2.0
-	p.damping_max = 4.0
-	p.scale_amount_min = size * 0.6
-	p.scale_amount_max = size * 1.2
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 0.9))
-	fade.set_color(1, Color(1, 1, 1, 0.0))
-	p.color_ramp = fade
-	p.position = center
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
-	p.emitting = true
-	get_tree().create_timer(0.9, false).timeout.connect(func(): p.queue_free(); _fx_count -= 1)
+	var ramp := [[0.0, Color(color, color.a * 0.9)], [1.0, Color(color, 0.0)]]
+	var b := _fx_batch("puff")
+	for i in amount:
+		b.emit(center, _cone(75.0) * randf_range(0.4, 1.0) * speed, 0.6, size * randf_range(0.6, 1.2), ramp)
 
 
 ## A fading speed streak behind a projectile (+Z is behind after look_at).
-func _streak(from_z: float, length: float, width: float) -> MeshInstance3D:
+func _streak(from_z: float, length: float, width: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for axis in [Vector3.RIGHT, Vector3.UP]:  # two crossed ribbons: visible from any side
@@ -676,11 +766,7 @@ func _streak(from_z: float, length: float, width: float) -> MeshInstance3D:
 		for v in [[-a, from_z, 0.6], [a, from_z, 0.6], [Vector3.ZERO, from_z + length, 0.0]]:
 			st.set_color(Color(1.0, 0.95, 0.8, v[2]))
 			st.add_vertex(v[0] + Vector3(0, 0, v[1]))
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = _fx_material("streak")
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
+	return st.commit()
 
 
 ## Shared particle materials; the particle colour comes in as vertex colour.
@@ -691,6 +777,8 @@ func _fx_material(kind: String) -> Material:
 		return _fx_mats[kind]
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
+	# FxBatch colours arrive per instance as sRGB values (CPUParticles converted them for us)
+	m.vertex_color_is_srgb = kind not in ["streak", "fire_particles"]
 	match kind:
 		"streak":
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -701,32 +789,26 @@ func _fx_material(kind: String) -> Material:
 			m.roughness = 0.9
 		"shard":
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		"smoke", "fire":
+		"smoke", "fire", "fire_particles":
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.albedo_texture = load("res://assets/textures/smoke_puff.png")
-			m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-			if kind == "fire":
+			# FxBatch quads face the camera as billboards; the meteor's own particles spin too
+			m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES if kind == "fire_particles" else BaseMaterial3D.BILLBOARD_ENABLED
+			m.billboard_keep_scale = true
+			if kind != "smoke":
 				m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		"puff":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		"ring":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.no_depth_test = true
+			m.disable_fog = true
 	_fx_mats[kind] = m
 	return m
-
-
-func _particles(center: Vector3, amount: int, lifetime: float, kind: String, mesh: Mesh) -> CPUParticles3D:
-	_fx_count += 1
-	var p := CPUParticles3D.new()
-	p.mesh = mesh
-	p.material_override = _fx_material(kind)
-	p.amount = amount
-	p.lifetime = lifetime
-	p.one_shot = true
-	p.explosiveness = 0.9
-	p.position = center
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(p)
-	p.emitting = true
-	get_tree().create_timer(lifetime + 0.3, false).timeout.connect(func(): p.queue_free(); _fx_count -= 1)
-	return p
 
 
 static func _curve(points: Array) -> Curve:
@@ -738,116 +820,39 @@ static func _curve(points: Array) -> Curve:
 
 ## Chunks of earth and stone thrown out and falling back (lit, tumbling).
 func debris(center: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
-	if _fx_count >= MAX_FX:
-		return
-	var p := _particles(center, amount, 0.9, "debris", MeshKit.box(Vector3.ONE))
-	p.color = color
-	p.direction = Vector3.UP
-	p.spread = 50.0
-	p.initial_velocity_min = speed * 0.5
-	p.initial_velocity_max = speed
-	p.gravity = Vector3(0, -24.0, 0)
-	p.angular_velocity_min = -400.0
-	p.angular_velocity_max = 400.0
-	p.particle_flag_rotate_y = true
-	p.scale_amount_min = size * 0.5
-	p.scale_amount_max = size * 1.3
-	p.scale_amount_curve = _curve([[0.0, 1.0], [0.8, 1.0], [1.0, 0.0]])
+	var b := _fx_batch("debris")
+	for i in amount:
+		b.emit(center, _cone(50.0) * randf_range(0.5, 1.0) * speed, 0.9, size * randf_range(0.5, 1.3), [[0.0, color]], 1.0, 1.0, randf_range(-7.0, 7.0), 0.8)
 
 
 ## Slow, rising, spreading smoke that lingers after the blast.
 func smoke(center: Vector3, color: Color, amount: int, size: float, lifetime: float) -> void:
-	if _fx_count >= MAX_FX:
-		return
-	var p := _particles(center, amount, lifetime, "smoke", _quad())
-	p.explosiveness = 0.75
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 0.6
-	p.direction = Vector3.UP
-	p.spread = 40.0
-	p.initial_velocity_min = 0.6
-	p.initial_velocity_max = 1.6
-	p.gravity = Vector3(0, 0.9, 0)
-	p.damping_min = 0.5
-	p.damping_max = 1.0
-	p.angle_max = 360.0
-	p.scale_amount_min = size * 0.7
-	p.scale_amount_max = size * 1.1
-	p.scale_amount_curve = _curve([[0.0, 0.5], [1.0, 1.0]])
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(color, 0.0))
-	ramp.add_point(0.15, Color(color, 0.7))
-	ramp.set_color(ramp.get_point_count() - 1, Color(color, 0.0))
-	p.color_ramp = ramp
+	var ramp := [[0.0, Color(color, 0.0)], [0.15, Color(color, 0.7)], [1.0, Color(color, 0.0)]]
+	var b := _fx_batch("smoke")
+	for i in amount:
+		b.emit(center + _in_sphere(0.6), _cone(40.0) * randf_range(0.6, 1.6), lifetime * randf_range(0.85, 1.0), size * randf_range(0.7, 1.1), ramp, 0.5, 1.0)
 
 
 ## Bright splinters flying outward (ice, venom droplets), stretched along their flight.
 func shards(center: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
-	if _fx_count >= MAX_FX:
-		return
-	var p := _particles(center, amount, 0.55, "shard", MeshKit.box(Vector3(0.12, 0.6, 0.12)))
-	p.color = color
-	p.direction = Vector3.UP
-	p.spread = 80.0
-	p.initial_velocity_min = speed * 0.5
-	p.initial_velocity_max = speed
-	p.gravity = Vector3(0, -14.0, 0)
-	p.particle_flag_align_y = true
-	p.scale_amount_min = size * 0.6
-	p.scale_amount_max = size * 1.2
-	p.scale_amount_curve = _curve([[0.0, 1.0], [0.6, 0.9], [1.0, 0.0]])
+	var b := _fx_batch("shard")
+	for i in amount:
+		b.emit(center, _cone(80.0) * randf_range(0.5, 1.0) * speed, 0.55, size * randf_range(0.6, 1.2), [[0.0, color]], 1.0, 0.9, 0.0, 0.6)
 
 
 ## A burst of flame quads (fire bomb hits): additive, rising, short.
 func fire_burst(center: Vector3, size: float) -> void:
-	if _fx_count >= MAX_FX:
-		return
-	var p := _particles(center + Vector3(0, 0.5, 0), 22, 0.8, "fire", _quad())
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 1.2 * size
-	p.direction = Vector3.UP
-	p.spread = 30.0
-	p.initial_velocity_min = 1.5
-	p.initial_velocity_max = 4.0
-	p.gravity = Vector3(0, 3.0, 0)
-	p.angle_max = 360.0
-	p.scale_amount_min = 1.4 * size
-	p.scale_amount_max = 2.4 * size
-	p.scale_amount_curve = _curve([[0.0, 0.6], [1.0, 1.0]])
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.95, 0.45, 0.1, 0.8))
-	ramp.add_point(0.4, Color(0.8, 0.22, 0.04, 0.6))
-	ramp.set_color(ramp.get_point_count() - 1, Color(0.15, 0.08, 0.05, 0.0))
-	p.color_ramp = ramp
-
-
-## Small flame trail behind a fire bomb in flight (pooled with the projectile).
-func _fire_trail() -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	p.mesh = _quad()
-	p.material_override = _fx_material("fire")
-	p.amount = 18
-	p.lifetime = 0.35
-	p.local_coords = false
-	p.gravity = Vector3(0, 1.5, 0)
-	p.initial_velocity_max = 0.5
-	p.angle_max = 360.0
-	p.scale_amount_min = 0.5
-	p.scale_amount_max = 0.9
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.5, 0.12, 0.8))
-	ramp.set_color(ramp.get_point_count() - 1, Color(0.3, 0.12, 0.05, 0.0))
-	p.color_ramp = ramp
-	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.emitting = true
-	return p
+	var b := _fx_batch("fire")
+	for i in 22:
+		b.emit(center + Vector3(0, 0.5, 0) + _in_sphere(1.2 * size), _cone(30.0) * randf_range(1.5, 4.0), 0.8 * randf_range(0.8, 1.0),
+			size * randf_range(1.4, 2.4), FIRE_RAMP, 0.6, 1.0)
 
 
 ## Fire and smoke streaming off the falling meteor (a world-space trail).
 func _meteor_tail() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.mesh = _quad()
-	p.material_override = _fx_material("fire")
+	p.material_override = _fx_material("fire_particles")
 	p.amount = 72
 	p.lifetime = 0.7
 	p.local_coords = false

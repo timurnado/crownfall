@@ -20,9 +20,10 @@ const BIOMES := {
 ## shadow range and glow. "low" | "medium" | "high".
 static var quality := "high"
 const QUALITY := {
-	"low": {"trees": 0.55, "shrubs": 0.5, "shadow_distance": 120.0, "glow": false},
-	"medium": {"trees": 0.8, "shrubs": 0.75, "shadow_distance": 160.0, "glow": true},
-	"high": {"trees": 1.0, "shrubs": 1.0, "shadow_distance": 190.0, "glow": true},
+	# outer_shadows: trees outside the battlefield cast shadows (a shadow draw per side and species)
+	"low": {"trees": 0.55, "shrubs": 0.5, "shadow_distance": 120.0, "glow": false, "outer_shadows": false},
+	"medium": {"trees": 0.8, "shrubs": 0.75, "shadow_distance": 160.0, "glow": true, "outer_shadows": false},
+	"high": {"trees": 1.0, "shrubs": 1.0, "shadow_distance": 190.0, "glow": true, "outer_shadows": true},
 }
 
 var field: TerrainField
@@ -278,10 +279,10 @@ func _leaf_material(tex: String, tint: Color, wind: float) -> ShaderMaterial:
 
 func _rocks(root: Node3D) -> void:
 	var mat := MeshKit.pbr("wall", 0.55, Color(0.8, 0.8, 0.78))
-	var kinds: Array[Mesh] = []
-	for v in 3:
-		kinds.append(MeshKit.Assembly.new().add(MeshKit.blob(1.0, 0.55, 40.0 + v * 3.7, 7, 0.7), Transform3D.IDENTITY, mat).bake())
-	var xforms: Array = [[], [], []]
+	# One rock shape for all (one draw call): random tilt, spin and uneven
+	# scale already make every instance look different.
+	var rock := MeshKit.Assembly.new().add(MeshKit.blob(1.0, 0.55, 40.0, 7, 0.7), Transform3D.IDENTITY, mat).bake()
+	var xforms: Array = []
 	for i in int(biome.rocks) * 4:
 		var p := Vector2(rng.randf_range(-field.half, field.half), rng.randf_range(-field.half, field.half))
 		var by_river := field.river_distance(p) < 7.5
@@ -291,7 +292,7 @@ func _rocks(root: Node3D) -> void:
 			continue
 		var s := rng.randf_range(0.35, 1.3) * (1.25 if by_river else 1.0)
 		var b := Basis.from_euler(Vector3(rng.randf() * 0.5, rng.randf() * TAU, rng.randf() * 0.5)).scaled(Vector3(s, s * rng.randf_range(0.6, 1.0), s * rng.randf_range(0.8, 1.2)))
-		xforms[i % 3].append(Transform3D(b, Vector3(p.x, field.height(p.x, p.y) - 0.1 * s, p.y)))
+		xforms.append(Transform3D(b, Vector3(p.x, field.height(p.x, p.y) - 0.1 * s, p.y)))
 	# Outcrops: clusters of big, half-buried rocks where the ground is steep,
 	# tilted with the slope so they read as bedrock breaking through.
 	var reach := field.size * 0.8
@@ -311,9 +312,9 @@ func _rocks(root: Node3D) -> void:
 			var up := field.normal(p.x, p.y).lerp(Vector3.UP, 0.4).normalized()
 			var tilt := Basis(Vector3.UP.cross(up).normalized(), Vector3.UP.angle_to(up)) if up.y < 0.999 else Basis.IDENTITY
 			var b := (tilt * Basis(Vector3.UP, rng.randf() * TAU)).scaled(Vector3(s * rng.randf_range(1.0, 1.5), s * rng.randf_range(0.5, 0.8), s))
-			xforms[rng.randi() % 3].append(Transform3D(b, Vector3(p.x, field.height(p.x, p.y) - 0.3 * s, p.y)))
-	for v in 3:
-		root.add_child(_multimesh(kinds[v], xforms[v], "Rocks%d" % v))
+			rng.randi()  # was a shape pick; kept so the rest of the world places as before
+			xforms.append(Transform3D(b, Vector3(p.x, field.height(p.x, p.y) - 0.3 * s, p.y)))
+	root.add_child(_multimesh(rock, xforms, "Rocks"))
 
 
 ## Grass tufts and pebbles on the battlefield (none on low quality). Each is one
@@ -360,7 +361,10 @@ func _multimesh_ring(root: Node3D, mesh: Mesh, xforms: Array, node_name: String)
 			cells[key] = []
 		cells[key].append(xf)
 	for key in cells:
-		root.add_child(_multimesh(mesh, cells[key], "%s_%d_%d" % [node_name, key.x, key.y]))
+		var mmi := _multimesh(mesh, cells[key], "%s_%d_%d" % [node_name, key.x, key.y])
+		if key != Vector2i.ZERO and not QUALITY[quality].outer_shadows:
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
 
 
 func _multimesh(mesh: Mesh, xforms: Array, node_name: String) -> MultiMeshInstance3D:
@@ -449,7 +453,7 @@ func _village(root: Node3D, ambient: Ambient) -> void:
 		var variant := placed.size() % kinds.size()
 		var top: Variant = Structures.chimney_top(variant)
 		if top != null and (placed.size() % 2 == 1 or WorldBuilder.quality != "low"):
-			ambient.add_child(Ambient.smoke(xf * (top + Vector3(0, 0.2, 0))))
+			ambient.add_chimney(xf * (top + Vector3(0, 0.2, 0)))
 	var houses := MeshInstance3D.new()
 	houses.name = "Village"
 	houses.mesh = village.bake()

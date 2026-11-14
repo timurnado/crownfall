@@ -8,13 +8,23 @@ const TEX := "res://assets/textures/polyhaven/%s_%s.jpg"
 
 static var _mats: Dictionary = {}
 static var _noise: FastNoiseLite
+## Tinted material -> [shared untinted material, vertex colour]. Assembly bakes the
+## tint into vertex colours, so every tint of one texture (stone, light stone, dark
+## stone...) ends up in one surface: one draw call instead of one per tint.
+static var _base: Dictionary = {}
 
 
 ## Triplanar PBR material from a Poly Haven texture set (wall, wood, roof, bark, rock...).
 static func pbr(tex_name: String, scale := 0.35, tint := Color.WHITE, rough := 0.9) -> ShaderMaterial:
-	var key := "%s|%s|%s" % [tex_name, scale, tint]
+	var key := "%s|%s|%s|%s" % [tex_name, scale, tint, rough]
 	if _mats.has(key):
 		return _mats[key]
+	if tint != Color.WHITE:
+		var tinted: ShaderMaterial = pbr(tex_name, scale, Color.WHITE, rough).duplicate()
+		tinted.set_shader_parameter("tint", tint)
+		_mats[key] = tinted
+		_base[tinted] = [pbr(tex_name, scale, Color.WHITE, rough), tint.srgb_to_linear()]  # shader tint is linear
+		return tinted
 	var m := ShaderMaterial.new()
 	m.shader = load("res://src/world/triplanar.gdshader")
 	m.set_shader_parameter("albedo_tex", load(TEX % [tex_name, "albedo"]))
@@ -23,16 +33,19 @@ static func pbr(tex_name: String, scale := 0.35, tint := Color.WHITE, rough := 0
 	m.set_shader_parameter("tex_scale", scale)
 	m.set_shader_parameter("roughness", rough)
 	_mats[key] = m
+	_base[m] = [m, Color.WHITE]
 	return m
 
 
 ## UV-mapped PBR material for meshes with metre-based UVs (roof slabs, lathe
 ## roofs): the texture follows the slope, which triplanar mapping cannot do.
 static func pbr_uv(tex_name: String, metres_per_tile := 2.0, tint := Color.WHITE, rough := 0.9) -> StandardMaterial3D:
-	var key := "uv|%s|%s|%s" % [tex_name, metres_per_tile, tint]
+	var key := "uv|%s|%s|%s|%s" % [tex_name, metres_per_tile, tint, rough]
 	if _mats.has(key):
 		return _mats[key]
 	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
 	m.albedo_texture = load(TEX % [tex_name, "albedo"])
 	m.normal_enabled = true
 	m.normal_texture = load(TEX % [tex_name, "normal"])
@@ -42,6 +55,10 @@ static func pbr_uv(tex_name: String, metres_per_tile := 2.0, tint := Color.WHITE
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_mats[key] = m
+	if tint != Color.WHITE:
+		_base[m] = [pbr_uv(tex_name, metres_per_tile, Color.WHITE, rough), tint]
+	else:
+		_base[m] = [m, Color.WHITE]
 	return m
 
 
@@ -60,7 +77,32 @@ static func plain(color: Color, rough := 0.8, metallic := 0.0, emission := 0.0) 
 	if color.a < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mats[key] = m
+	if emission <= 0.0 and color.a >= 1.0:
+		# opaque, unlit-free colours share one material per (roughness, metallic)
+		var bkey := "plainbase|%s|%s" % [rough, metallic]
+		if not _mats.has(bkey):
+			var b := StandardMaterial3D.new()
+			b.vertex_color_use_as_albedo = true
+			b.vertex_color_is_srgb = true
+			b.roughness = rough
+			b.metallic = metallic
+			_mats[bkey] = b
+			_base[b] = [b, Color.WHITE]
+		_base[m] = [_mats[bkey], color]
 	return m
+
+
+## The mesh's first surface with every vertex coloured `color` (see _base).
+static func colored(mesh: Mesh, color: Color) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var n: int = arrays[Mesh.ARRAY_VERTEX].size()
+	var cols := PackedColorArray()
+	cols.resize(n)
+	cols.fill(color)
+	arrays[Mesh.ARRAY_COLOR] = cols
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
 
 
 static func box(sz: Vector3) -> BoxMesh:
@@ -348,13 +390,19 @@ class Assembly:
 	var _tools: Dictionary = {}
 	var _order: Array = []
 
+	## Parts whose material is a tint of a shared one go into the shared
+	## material's surface with the tint as vertex colour (MeshKit._base).
 	func add(mesh: Mesh, xf: Transform3D, material: Material) -> Assembly:
+		var tint: Variant = null
+		if MeshKit._base.has(material):
+			tint = MeshKit._base[material][1]
+			material = MeshKit._base[material][0]
 		if not _tools.has(material):
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			_tools[material] = st
 			_order.append(material)
-		_tools[material].append_from(mesh, 0, xf)
+		_tools[material].append_from(mesh if tint == null else MeshKit.colored(mesh, tint), 0, xf)
 		return self
 
 	## Copies every part of another assembly in, transformed.
