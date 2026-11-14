@@ -113,6 +113,12 @@ func _process(delta: float) -> void:
 		else:
 			hud.update_enemy(e)
 			view.show_range(view.enemy_world_pos(e), float(e.def.radius) + 0.6)
+	if sim.maze and _slot >= 0 and not sim.towers.has(_slot):
+		# enemies walk in and out of the cell and the maze changes: keep the verdict live
+		var reason := sim.block_reason(_slot)
+		if reason != _cell_reason:
+			_cell_reason = reason
+			view.show_cell(_slot, _chosen, reason == "")
 
 
 func _notification(what: int) -> void:
@@ -213,11 +219,18 @@ func deselect() -> void:
 	_slot = -1
 	_enemy_uid = -1
 	view.select_slot(-1)
+	if sim.maze:
+		view.hide_cell()
 	view.show_range(Vector3.ZERO, 0.0)
 	hud.close_panel()
 
 
 func select_slot(slot: int) -> void:
+	if sim.maze and not sim.towers.has(slot) and sim.block_reason(slot) == "fixed":
+		deselect()
+		hud.toast(_reason_text("fixed"), UiKit.RED)
+		sfx.play("error")
+		return
 	deselect()
 	_slot = slot
 	view.select_slot(slot)
@@ -227,19 +240,45 @@ func select_slot(slot: int) -> void:
 		hud.show_tower(sim, slot)
 	else:
 		hud.show_build_menu(sim)
+		if sim.maze:
+			_show_cell("")
+
+
+## Open field: ghost, ring and the walk it would make for the chosen cell, and a
+## short warning when a tower cannot stand there.
+var _chosen := ""
+var _cell_reason := ""
+
+func _show_cell(type_id: String) -> void:
+	_chosen = type_id
+	_cell_reason = sim.block_reason(_slot)
+	view.show_cell(_slot, type_id, _cell_reason == "")
+	if _cell_reason != "":
+		hud.toast(_reason_text(_cell_reason), UiKit.RED)
+
+
+func _reason_text(reason: String) -> String:
+	return tr({"path": "hud.blocks_path", "occupied": "hud.cell_occupied"}.get(reason, "hud.cell_fixed"))
 
 
 func _on_build_chosen(type_id: String) -> void:
 	if _slot >= 0:
-		view.show_range(view.slot_world_pos(_slot), float(sim.tower_defs[type_id].levels[0].range))
+		if sim.maze:
+			_show_cell(type_id)
+		else:
+			view.show_range(view.slot_world_pos(_slot), float(sim.tower_defs[type_id].levels[0].range))
 		sfx.play("ui_tap")
 
 
 func build_selected(type_id: String) -> void:
 	if _slot >= 0 and sim.build_tower(_slot, type_id):
+		if sim.maze:
+			view.hide_cell()
 		select_slot(_slot)
 	else:
 		sfx.play("error")
+		if _slot >= 0 and sim.block_reason(_slot) != "":
+			hud.toast(_reason_text(sim.block_reason(_slot)), UiKit.RED)
 
 
 func upgrade_selected(branch := "") -> void:
@@ -305,7 +344,10 @@ func _on_tap(screen_pos: Vector2) -> void:
 	var vp_scale := get_viewport().get_visible_rect().size.y / 720.0
 	var best_slot := -1
 	var best_d := 54.0 * vp_scale
-	for i in field.slots.size():
+	if sim.maze:
+		best_slot = _pick_cell(screen_pos)
+		best_d = 40.0 * vp_scale if best_slot >= 0 else best_d
+	for i in (0 if sim.maze else field.slots.size()):
 		var wp := view.slot_world_pos(i) + Vector3(0, 1.5, 0)
 		if cam.camera.is_position_behind(wp):
 			continue
@@ -331,6 +373,16 @@ func _on_tap(screen_pos: Vector2) -> void:
 		select_slot(best_slot)
 	else:
 		deselect()
+
+
+## Open field: the meadow cell under the finger (any cell, so the player can
+## see why a rock or a gate cell takes nothing), or -1 off the meadow.
+func _pick_cell(screen_pos: Vector2) -> int:
+	var ray := cam.screen_ray(screen_pos)
+	var hit: Variant = field.raycast(ray[0], ray[1])
+	if hit == null:
+		return -1
+	return sim.maze.cell_at(Vector2(hit.x, hit.z))
 
 
 ## The first time a level offers a tower the previous level did not, say so.

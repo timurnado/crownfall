@@ -11,6 +11,11 @@ var half: float
 var ground_routes: Array[SimRoute] = []
 var river: SimRoute
 var slots: PackedVector2Array
+## Build plots that level the ground and keep props away (road levels; on open
+## fields every cell is a slot and the whole meadow is levelled instead).
+var plots: PackedVector2Array
+## Open-field levels: the meadow grid (same data as the sim's), else null.
+var maze: FlowField
 var objective := Vector2.ZERO
 var _hills := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
@@ -21,14 +26,25 @@ func _init(level: Dictionary) -> void:
 	var w: Dictionary = level.world
 	size = float(w.size)
 	half = size * 0.5
-	for id in level.routes:
+	if level.get("mode", "") == "open_field":
+		maze = FlowField.new(level.field)
+		# The short stone road from the meadow's gate cells up to the castle gate.
+		var mouth := Vector2.ZERO
+		for g in maze.goals:
+			mouth += maze.centre(g)
+		mouth /= maze.goals.size()
+		ground_routes.append(SimRoute.new("gate_road", [[mouth.x, mouth.y], [maze.gate.x, maze.gate.y]]))
+		for i in maze.size():
+			slots.append(maze.centre(i))
+	for id in level.get("routes", {}):
 		var r: Dictionary = level.routes[id]
 		if not r.get("air", false):
 			ground_routes.append(SimRoute.new(id, r.points, false, true))
 	if w.has("river"):
 		river = SimRoute.new("river", w.river, false, true)
-	for s in level.build_slots:
+	for s in level.get("build_slots", []):
 		slots.append(Vector2(s[0], s[1]))
+		plots.append(Vector2(s[0], s[1]))
 	objective = Vector2(w.objective.pos[0], w.objective.pos[1])
 	var world_seed := int(w.seed)
 	_hills.seed = world_seed
@@ -53,6 +69,29 @@ func river_distance(p: Vector2) -> float:
 	return river.distance_to_point(p) if river else INF
 
 
+## Open field: how far p lies outside the meadow rectangle (negative inside).
+func meadow_distance(p: Vector2) -> float:
+	if maze == null:
+		return INF
+	var lo := maze.origin
+	var hi := maze.origin + Vector2(maze.cols, maze.rows) * maze.cell
+	var d := Vector2(maxf(lo.x - p.x, p.x - hi.x), maxf(lo.y - p.y, p.y - hi.y))
+	return Vector2(maxf(d.x, 0.0), maxf(d.y, 0.0)).length() + minf(maxf(d.x, d.y), 0.0)
+
+
+## Open field: distance to the clearings where enemies come out of the forest
+## (from each spawn's entry to its cells on the meadow edge).
+func entry_distance(p: Vector2) -> float:
+	if maze == null:
+		return INF
+	var best := INF
+	for id in maze.spawns:
+		var s: Dictionary = maze.spawns[id]
+		for c in s.cells:
+			best = minf(best, Geometry2D.get_closest_point_to_segment(p, s.entry, maze.centre(c)).distance_to(p))
+	return best
+
+
 ## Gently rolling ground the road is laid on (before the river is cut).
 func _road_bed(p: Vector2) -> float:
 	return 0.9 + _hills.get_noise_2dv(p * 0.5) * 1.6
@@ -68,10 +107,14 @@ func height(x: float, z: float) -> float:
 	# Road and building plots are levelled.
 	var bed := _road_bed(p)
 	h = lerpf(h, bed, smoothstep(9.0, 2.2, road_distance(p)))
-	for s in slots:
+	for s in plots:
 		var ds := s.distance_to(p)
 		if ds < 6.0:
 			h = lerpf(h, _plot_height(s), smoothstep(6.0, 2.6, ds))
+	if maze:
+		# The meadow and the forest clearings are gently rolling, never steep.
+		var dm := minf(meadow_distance(p), entry_distance(p) - 4.0)
+		h = lerpf(h, bed + _detail.get_noise_2dv(p * 0.4) * 0.25, smoothstep(14.0, 0.0, dm))
 	var dobj := objective.distance_to(p)
 	if dobj < 22.0:
 		h = lerpf(h, _road_bed(objective) + 0.2, smoothstep(22.0, 12.0, dobj))
@@ -109,7 +152,13 @@ func river_mask(p: Vector2) -> float:
 
 
 func forest_mask(p: Vector2) -> float:
-	return smoothstep(-0.05, 0.35, _patch.get_noise_2dv(p))
+	var m := smoothstep(-0.05, 0.35, _patch.get_noise_2dv(p))
+	if maze:
+		# Woods close in around the meadow; inside it only faint patches of
+		# leaf litter and bare earth break up the grass.
+		var dm := minf(meadow_distance(p), entry_distance(p) - 5.0)
+		m = lerpf(m * 0.35, maxf(m, 0.85), smoothstep(2.0, 10.0, dm))
+	return m
 
 
 func normal(x: float, z: float) -> Vector3:

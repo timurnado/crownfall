@@ -37,7 +37,9 @@ func _show(key: String) -> void:
 	if _current == key:
 		return
 	_current = key
-	battle.hud.show_hint(tr("hint." + key))
+	# open fields have their own wording where the road one would not fit
+	var text_key := "hint.%s_field" % key if battle.sim.maze and key in ["start"] else "hint." + key
+	battle.hud.show_hint(tr(text_key))
 
 
 func _process(delta: float) -> void:
@@ -57,16 +59,34 @@ func _process(delta: float) -> void:
 		dismiss()
 	if _current.is_empty() and not want.is_empty():
 		_show(want)
-	if _current == "slot" and sim.slots.size() > SUGGESTED_SLOT:
+	if _current in ["slot", "field"] and sim.slots.size() > SUGGESTED_SLOT:
 		_pulse -= delta
 		if _pulse <= 0.0:
 			_pulse = 1.1
-			battle.view.ring(battle.view.slot_world_pos(SUGGESTED_SLOT) + Vector3(0, 0.7, 0), 3.4, Color(1.0, 0.85, 0.35), 1.0)
+			var at := _suggested(sim)
+			battle.view.ring(battle.view.slot_world_pos(at) + Vector3(0, 0.7, 0), 3.4 if sim.maze == null else 2.2, Color(1.0, 0.85, 0.35), 1.0)
+
+
+## Where the first-tower hint points: on a road level a plot by the junction;
+## on an open field the free cell beside the middle of the enemies' walk.
+func _suggested(sim: SimWorld) -> int:
+	if sim.maze == null:
+		return SUGGESTED_SLOT
+	var r: SimRoute = sim.routes[sim.maze.spawns.keys()[0]]
+	var mid := r.position_at(r.length * 0.45)
+	var dir := r.direction_at(r.length * 0.45)
+	for k in [1.0, -1.0, 2.0, -2.0]:
+		var c := sim.maze.cell_at(mid + dir.orthogonal() * sim.maze.cell * k)
+		if c >= 0 and sim.block_reason(c) == "":
+			return c
+	return maxi(0, sim.maze.cell_at(mid))
 
 
 func _next_hint(sim: SimWorld) -> String:
 	var building := sim.state == SimWorld.STATE_BUILD
-	if building and sim.towers.is_empty() and battle._slot < 0 and not _seen("slot"):
+	if building and sim.towers.is_empty() and battle._slot < 0 and sim.maze and not _seen("field"):
+		return "field"
+	if building and sim.towers.is_empty() and battle._slot < 0 and sim.maze == null and not _seen("slot"):
 		return "slot"
 	if battle._slot >= 0 and not sim.towers.has(battle._slot) and not _seen("build"):
 		return "build"
@@ -85,7 +105,7 @@ func _next_hint(sim: SimWorld) -> String:
 
 func _done(key: String, sim: SimWorld) -> bool:
 	match key:
-		"slot": return battle._slot >= 0
+		"slot", "field": return battle._slot >= 0
 		"build": return not sim.towers.is_empty()
 		"start": return sim.state == SimWorld.STATE_WAVE
 		"upgrade": return sim.state == SimWorld.STATE_WAVE or _any_upgraded(sim)
@@ -113,6 +133,6 @@ func _next_wave_has(sim: SimWorld, what: String) -> bool:
 	if what == "boss":
 		return wave.get("boss", false)
 	for g in wave.groups:
-		if sim.routes[g.route].is_air:
+		if sim.group_is_air(g):
 			return true
 	return false

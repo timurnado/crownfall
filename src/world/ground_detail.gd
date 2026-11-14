@@ -50,7 +50,7 @@ static func tuft_material(biome: Dictionary) -> ShaderMaterial:
 static func _open_grass(field: TerrainField, p: Vector2) -> bool:
 	if field.road_distance(p) < 3.2 or field.river_distance(p) < 6.5 or field.objective.distance_to(p) < 14.0:
 		return false
-	for s in field.slots:
+	for s in field.plots:
 		if s.distance_to(p) < 3.6:
 			return false
 	return field.normal(p.x, p.y).y > 0.9

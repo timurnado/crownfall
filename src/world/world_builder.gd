@@ -259,9 +259,11 @@ func _clear_of_gameplay(p: Vector2, road: float, river: float, slot: float, obje
 	for h in _houses:
 		if h.distance_to(p) < 6.5:
 			return false
-	for s in field.slots:
+	for s in field.plots:
 		if s.distance_to(p) < slot:
 			return false
+	if field.maze and (field.meadow_distance(p) < minf(slot, 3.0) or field.entry_distance(p) < road + 1.5):
+		return false
 	return true
 
 
@@ -312,6 +314,7 @@ func _vegetation(root: Node3D) -> void:
 			continue
 		var s := rng.randf_range(0.5, 1.3)
 		shrubs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, field.height(p.x, p.y), p.y)))
+	shrubs.append_array(_shrub_cells())
 	_multimesh_ring(root, shrub, shrubs, "Shrubs")
 
 
@@ -361,7 +364,39 @@ func _rocks(root: Node3D) -> void:
 			var b := (tilt * Basis(Vector3.UP, rng.randf() * TAU)).scaled(Vector3(s * rng.randf_range(1.0, 1.5), s * rng.randf_range(0.5, 0.8), s))
 			rng.randi()  # was a shape pick; kept so the rest of the world places as before
 			xforms.append(Transform3D(b, Vector3(p.x, field.height(p.x, p.y) - 0.3 * s, p.y)))
+	_meadow_obstacles(xforms)
 	root.add_child(_multimesh(rock, xforms, "Rocks"))
+
+
+## Open field: the cells nobody can build on or walk through get a boulder
+## cluster (or a thicket for `"shrub"` cells, see _shrub_cells), filling the
+## cell so the obstacle reads at the widest zoom.
+func _meadow_obstacles(xforms: Array) -> void:
+	if field.maze == null:
+		return
+	for b in level.field.get("blocked", []):
+		if b.size() > 2 and b[2] == "shrub":
+			continue
+		var c := field.maze.centre(field.maze.index(int(b[0]), int(b[1])))
+		for k in 3:
+			var p := c + Vector2(rng.randf_range(-0.8, 0.8), rng.randf_range(-0.8, 0.8))
+			var s := rng.randf_range(1.5, 2.0) * (1.0 if k == 0 else 0.65)
+			var bas := Basis.from_euler(Vector3(rng.randf() * 0.4, rng.randf() * TAU, rng.randf() * 0.4)).scaled(Vector3(s * 1.2, s * rng.randf_range(0.6, 0.85), s))
+			xforms.append(Transform3D(bas, Vector3(p.x, field.height(p.x, p.y) - 0.25 * s, p.y)))
+
+
+func _shrub_cells() -> Array:
+	var out := []
+	if field.maze == null:
+		return out
+	for b in level.field.get("blocked", []):
+		if b.size() > 2 and b[2] == "shrub":
+			var c := field.maze.centre(field.maze.index(int(b[0]), int(b[1])))
+			for k in 4:
+				var p := c + Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
+				var s := rng.randf_range(1.0, 1.5)
+				out.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), Vector3(p.x, field.height(p.x, p.y), p.y)))
+	return out
 
 
 ## Grass tufts and pebbles on the battlefield (none on low quality). Each is one

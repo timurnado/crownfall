@@ -210,6 +210,8 @@ func _levels(parent: Control) -> void:
 			b.custom_minimum_size = Vector2(224, 46)
 			b.add_theme_font_size_override("font_size", 18)
 			b.disabled = not open
+			if lv.get("mode", "") == "open_field":
+				b.tooltip_text = tr("level.open_field")
 			b.pressed.connect(func(): level_chosen.emit(level_id))
 			line.add_child(b)
 			c.add_child(line)

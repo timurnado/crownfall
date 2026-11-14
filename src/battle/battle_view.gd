@@ -54,12 +54,15 @@ func setup(sim_world: SimWorld, terrain_field: TerrainField) -> void:
 	_bars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_bars)
 	_ring_mesh = _annulus(0.93, 1.0)
-	_build_slots()
+	if sim.maze == null:
+		_build_slots()
 	_range_ring = _flat_ring(Color(1.0, 0.92, 0.6, 0.8))
 	_select_ring = _flat_ring(Color(1.0, 0.85, 0.35, 0.95))
 	_build_air_hint()
 	_build_spawn_markers()
 	_build_barrier()
+	if sim.maze:
+		_build_field()
 
 
 # ------------------------------------------------------------------ world space helpers
@@ -137,8 +140,7 @@ func _build_air_hint() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var any := false
-	for id in sim.routes:
-		var r: SimRoute = sim.routes[id]
+	for r: SimRoute in sim.routes.values() + sim.air_routes.values():
 		if not r.is_air:
 			continue
 		any = true
@@ -218,13 +220,15 @@ func sync(delta: float) -> void:
 	_barrier.visible = sim.barrier_time > 0.0
 	if _air_hint:
 		_air_hint.visible = sim.state == SimWorld.STATE_BUILD and _next_wave_has_air()
+	if _grid:
+		_sync_field(delta)
 
 
 func _next_wave_has_air() -> bool:
 	if sim.wave_index + 1 >= sim.wave_count():
 		return false
 	for g in sim.level.waves[sim.wave_index + 1].groups:
-		if sim.routes[g.route].is_air:
+		if sim.group_is_air(g):
 			return true
 	return false
 
@@ -441,6 +445,8 @@ func _on_event(ev: Dictionary) -> void:
 				float_text(gate + Vector3(0, 3, 0), "-%d" % ev.lost, Color(1.0, 0.3, 0.25), 1.6)
 			else:
 				ring(gate, 7.0, Color(0.5, 0.85, 1.0), 0.5)
+		"maze_changed":
+			refresh_paths()
 		"tower_built", "tower_upgraded":
 			_rebuild_tower(ev.slot)
 			puff(slot_world_pos(ev.slot) + Vector3(0, 1.0, 0), Color(0.75, 0.7, 0.62), 18, 4.0, 0.45)
@@ -1060,3 +1066,161 @@ func _flash(at: Vector3, color: Color, light_range: float) -> void:
 	var tw := create_tween()
 	tw.tween_property(light, "light_energy", 0.0, 0.45)
 	tw.tween_callback(light.queue_free)
+
+
+# ------------------------------------------------------------------ open field
+# The meadow grid (only while building), the enemies' current walk as a thin
+# line on the grass, and, for a chosen cell, a ghost tower with its range ring
+# (green if it may stand there, red if not) and the walk it would make.
+
+const GRID_COLOR := Color(1.0, 1.0, 0.92, 0.16)
+const PATH_COLOR := Color(1.0, 0.93, 0.72, 0.55)
+const PREVIEW_COLOR := Color(0.55, 1.0, 0.5, 0.85)
+const OK_COLOR := Color(0.5, 1.0, 0.45, 0.9)
+const BAD_COLOR := Color(1.0, 0.3, 0.25, 0.95)
+var _grid: MeshInstance3D
+var _grid_alpha := 0.0
+var _path_line: MeshInstance3D
+var _preview_line: MeshInstance3D
+var _ghost: Node3D
+var _ghost_key := ""
+
+
+func _build_field() -> void:
+	var m := sim.maze
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := 0.09
+	var lo := m.origin
+	var hi := m.origin + Vector2(m.cols, m.rows) * m.cell
+	for c in m.cols + 1:
+		var x := lo.x + c * m.cell
+		_ribbon(st, PackedVector2Array([Vector2(x, lo.y), Vector2(x, hi.y)]), w, 0.07, 0.875)
+	for r in m.rows + 1:
+		var z := lo.y + r * m.cell
+		_ribbon(st, PackedVector2Array([Vector2(lo.x, z), Vector2(hi.x, z)]), w, 0.07, 0.875)
+	_grid = MeshInstance3D.new()
+	_grid.name = "FieldGrid"
+	_grid.mesh = st.commit()
+	_grid.material_override = _line_material(GRID_COLOR)
+	_grid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_grid)
+	_path_line = _line_node("FieldPath", PATH_COLOR)
+	_preview_line = _line_node("FieldPreview", PREVIEW_COLOR)
+	refresh_paths()
+
+
+func _line_material(color: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.disable_fog = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.render_priority = 2
+	return mat
+
+
+func _line_node(node_name: String, color: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.material_override = _line_material(color)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+## A flat strip `width` wide along a polyline, `lift` above the ground, sampled
+## every `step` metres so it follows the terrain.
+func _ribbon(st: SurfaceTool, pts: PackedVector2Array, width: float, lift: float, step := 0.6) -> void:
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var n := maxi(1, ceili(a.distance_to(b) / step))
+		var side := (b - a).normalized().orthogonal() * width * 0.5
+		for k in n:
+			var p := a.lerp(b, float(k) / n)
+			var q := a.lerp(b, float(k + 1) / n)
+			var v := [ground(p + side, lift), ground(p - side, lift), ground(q - side, lift), ground(q + side, lift)]
+			for j in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v[j])
+
+
+func _lines_mesh(lines: Array, width: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for pts in lines:
+		_ribbon(st, _rounded(pts), width, 0.14)
+	return st.commit() if not lines.is_empty() else null
+
+
+## The walk as the enemies take it (corners rounded the same way as SimRoute).
+static func _rounded(pts: PackedVector2Array) -> PackedVector2Array:
+	return SimRoute.from_points("", pts).points
+
+
+## The current walk from each spawn; call when the maze changes.
+func refresh_paths() -> void:
+	if sim.maze == null:
+		return
+	var lines := []
+	for id in sim.maze.spawns:
+		lines.append(sim.routes[id].points)
+	_path_line.mesh = _lines_mesh(lines, 0.32)
+
+
+## Show what building on `slot` would do: ghost tower, ring, new walk. `ok`
+## colours them; `type_id` "" shows the cell only (before a tower is chosen).
+func show_cell(slot: int, type_id: String, ok: bool) -> void:
+	var at := slot_world_pos(slot)
+	_select_ring.visible = true
+	_select_ring.position = at + Vector3(0, 0.7, 0)
+	_select_ring.scale = Vector3(sim.maze.cell * 0.62, 1, sim.maze.cell * 0.62)
+	(_select_ring.material_override as StandardMaterial3D).albedo_color = OK_COLOR if ok else BAD_COLOR
+	var key := "%d|%s|%s" % [slot, type_id, ok]
+	if key == _ghost_key:
+		return
+	_ghost_key = key
+	if _ghost:
+		_ghost.queue_free()
+		_ghost = null
+	_preview_line.mesh = _lines_mesh(sim.maze.preview_lines(slot), 0.3) if ok else null
+	_preview_line.visible = ok
+	var ring_mat := _range_ring.material_override as StandardMaterial3D
+	ring_mat.albedo_color = OK_COLOR if ok else BAD_COLOR
+	if type_id == "":
+		_range_ring.visible = false
+		return
+	show_range(at, float(sim.tower_defs[type_id].levels[0].range))
+	_ghost = TowerModels.build(type_id, 0)
+	_ghost.position = at + Vector3(0, 0.25, 0)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(OK_COLOR if ok else BAD_COLOR, 0.38)
+	for mi in _ghost.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = mat
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_ghost)
+
+
+func hide_cell() -> void:
+	_ghost_key = ""
+	if _ghost:
+		_ghost.queue_free()
+		_ghost = null
+	if _preview_line:
+		_preview_line.visible = false
+	var ring_mat := _range_ring.material_override as StandardMaterial3D
+	ring_mat.albedo_color = Color(1.0, 0.92, 0.6, 0.8)
+	(_select_ring.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.85, 0.35, 0.95)
+
+
+## Grid fades in while building or choosing a cell, out during a wave.
+func _sync_field(delta: float) -> void:
+	var want := 1.0 if sim.state == SimWorld.STATE_BUILD or selected_slot >= 0 else 0.0
+	_grid_alpha = move_toward(_grid_alpha, want, delta * 3.0)
+	_grid.visible = _grid_alpha > 0.01
+	(_grid.material_override as StandardMaterial3D).albedo_color.a = GRID_COLOR.a * _grid_alpha
+	(_path_line.material_override as StandardMaterial3D).albedo_color.a = PATH_COLOR.a * lerpf(0.6, 1.0, _grid_alpha)
