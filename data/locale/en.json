@@ -157,5 +157,6 @@
   "hud.cell_fixed": "Nothing can be built here",
   "level.open_field": "Open field: build anywhere",
   "hint.start_field": "Ready? Tap Start wave. Enemies cross the meadow to the castle gate by the shortest way they can find.",
+  "hud.repeat_build": "Again: %s",
   "hud.full_refund": "Full refund until the first wave"
 }

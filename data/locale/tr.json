@@ -157,5 +157,6 @@
   "hud.cell_fixed": "Buraya bir şey kurulamaz",
   "level.open_field": "Açık arazi: her yere kurulur",
   "hint.start_field": "Hazır mısın? Dalgayı başlat. Düşmanlar çayırı bulabildikleri en kısa yoldan geçip kale kapısına yürür.",
+  "hud.repeat_build": "Tekrar: %s",
   "hud.full_refund": "İlk dalgaya kadar tam iade"
 }

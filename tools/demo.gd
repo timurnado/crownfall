@@ -32,6 +32,17 @@ func _ready() -> void:
 	_expect(battle.sim.towers.has(11), "two clicks build an archer tower")
 	_expect(battle.hud._upgrade_btn != null, "tower panel shown after build")
 	await _shot("04_tower_panel")
+	# one-tap "Again" on another slot, then a full refund before the first wave
+	await _tap(battle.cam.camera.unproject_position(battle.view.slot_world_pos(9) + Vector3(0, 1.5, 0)))
+	_expect(battle.hud.repeat_btn != null and battle.hud.repeat_btn.visible, "Again button offered on an empty slot")
+	if battle.hud.repeat_btn:
+		var gold_before := battle.sim.gold
+		await _tap(battle.hud.repeat_btn.get_global_rect().get_center())
+		_expect(battle.sim.towers.has(9) and battle.sim.towers[9].type_id == "archer", "one tap on Again builds another archer")
+		battle.select_slot(9)
+		battle.sell_selected()
+		_expect(battle.sim.gold == gold_before, "selling before the first wave refunds every coin")
+	battle.select_slot(11)
 	# drag pans the camera, wheel zooms
 	var f0 := battle.cam._target_focus
 	await _drag(Vector2(640, 300), Vector2(520, 360))

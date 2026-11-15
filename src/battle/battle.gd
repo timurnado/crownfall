@@ -26,6 +26,8 @@ var _slot := -1
 var _enemy_uid := -1
 var _targeting := ""
 var _ended := false
+## The tower type built last, offered as a one-tap "Again" in the build menu.
+var last_built := ""
 
 
 func _init(level := "greenvale_01") -> void:
@@ -239,9 +241,18 @@ func select_slot(slot: int) -> void:
 		view.show_range(view.slot_world_pos(slot), float(sim.towers[slot].stats().range))
 		hud.show_tower(sim, slot)
 	else:
-		hud.show_build_menu(sim)
+		var again := again_choice(last_built, sim.level.towers)
+		hud.show_build_menu(sim, again)
 		if sim.maze:
-			_show_cell("")
+			_show_cell(again)
+		elif again != "":
+			view.show_range(view.slot_world_pos(slot), float(sim.tower_defs[again].levels[0].range))
+
+
+## The tower type the build menu offers as "Again": the last one built, if
+## this level has it.
+static func again_choice(last: String, level_towers: Array) -> String:
+	return last if last != "" and last in level_towers else ""
 
 
 ## Open field: ghost, ring and the walk it would make for the chosen cell, and a
@@ -272,6 +283,7 @@ func _on_build_chosen(type_id: String) -> void:
 
 func build_selected(type_id: String) -> void:
 	if _slot >= 0 and sim.build_tower(_slot, type_id):
+		last_built = type_id
 		if sim.maze:
 			view.hide_cell()
 		select_slot(_slot)

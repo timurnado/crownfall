@@ -37,6 +37,7 @@ var _build_btns: Dictionary = {}
 var _pending_build := ""
 var _upgrade_btn: Button          # first upgrade button of the open tower panel (tools/demo checks it)
 var _upgrade_btns: Array[Button] = []
+var repeat_btn: Button            # "Again: <last tower>" in the build menu (tests, tools/demo)
 var _toast_tween: Tween
 var _wave_box: VBoxContainer
 var _tip: PanelContainer
@@ -207,6 +208,8 @@ func refresh(sim: SimWorld, speed: int) -> void:
 		var b: Button = _build_btns[id]
 		if is_instance_valid(b):
 			b.disabled = sim.gold < sim.build_cost(id)
+	if is_instance_valid(repeat_btn):
+		repeat_btn.disabled = sim.gold < sim.build_cost(repeat_btn.get_meta("type"))
 	for b in _upgrade_btns:
 		if is_instance_valid(b) and b.has_meta("slot"):
 			b.disabled = not sim.can_upgrade(b.get_meta("slot"), b.get_meta("branch", ""))
@@ -349,9 +352,24 @@ func _panel_header(title: String, subtitle := "") -> void:
 	_context_body.add_child(head)
 
 
-func show_build_menu(sim: SimWorld) -> void:
+## `repeat`: the type built last in this battle; when set (and affordable or
+## not), a one-tap "Again" button builds it straight away on this cell.
+func show_build_menu(sim: SimWorld, repeat := "") -> void:
 	_open_panel()
 	_pending_build = ""
+	repeat_btn = null
+	if repeat != "" and repeat in sim.level.towers:
+		repeat_btn = UiKit.button(tr("hud.repeat_build") % ("%s  %d" % [tr(sim.tower_defs[repeat].name_key), sim.build_cost(repeat)]), Vector2(260, 52), true)
+		repeat_btn.name = "RepeatBuild"
+		repeat_btn.text = "      " + repeat_btn.text  # room for the tower icon on the left
+		var ic := IconRect.new(repeat, 26)
+		ic.position = Vector2(14, 13)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		repeat_btn.add_child(ic)
+		repeat_btn.disabled = sim.gold < sim.build_cost(repeat)
+		repeat_btn.pressed.connect(func(): build_confirmed.emit(repeat))
+		repeat_btn.set_meta("type", repeat)
+		_context_body.add_child(repeat_btn)
 	var info := UiKit.label(tr("hud.build_help"), 15, UiKit.DIM)
 	info.custom_minimum_size.x = 420
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
