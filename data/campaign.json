@@ -28,8 +28,7 @@
     {
       "id": "frostpeak",
       "name_key": "region.frostpeak",
-      "levels": [],
-      "locked": true
+      "levels": ["frostpeak_01", "frostpeak_02", "frostpeak_03"]
     },
     {
       "id": "cursed",

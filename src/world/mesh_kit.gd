@@ -39,21 +39,19 @@ static func pbr(tex_name: String, scale := 0.35, tint := Color.WHITE, rough := 0
 
 ## UV-mapped PBR material for meshes with metre-based UVs (roof slabs, lathe
 ## roofs): the texture follows the slope, which triplanar mapping cannot do.
-static func pbr_uv(tex_name: String, metres_per_tile := 2.0, tint := Color.WHITE, rough := 0.9) -> StandardMaterial3D:
+static func pbr_uv(tex_name: String, metres_per_tile := 2.0, tint := Color.WHITE, rough := 0.9) -> ShaderMaterial:
 	var key := "uv|%s|%s|%s|%s" % [tex_name, metres_per_tile, tint, rough]
 	if _mats.has(key):
 		return _mats[key]
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.albedo_texture = load(TEX % [tex_name, "albedo"])
-	m.normal_enabled = true
-	m.normal_texture = load(TEX % [tex_name, "normal"])
-	m.albedo_color = tint
-	m.roughness = rough
-	m.uv1_scale = Vector3.ONE / metres_per_tile
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# uv_pbr.gdshader: a StandardMaterial3D's look (vertex colour as sRGB tint,
+	# both sides) plus Frostpeak snow on the slopes
+	var m := ShaderMaterial.new()
+	m.shader = load("res://src/world/uv_pbr.gdshader")
+	m.set_shader_parameter("albedo_tex", load(TEX % [tex_name, "albedo"]))
+	m.set_shader_parameter("normal_tex", load(TEX % [tex_name, "normal"]))
+	m.set_shader_parameter("albedo_color", tint)
+	m.set_shader_parameter("roughness", rough)
+	m.set_shader_parameter("uv_scale", Vector2.ONE / metres_per_tile)
 	_mats[key] = m
 	if tint != Color.WHITE:
 		_base[m] = [pbr_uv(tex_name, metres_per_tile, Color.WHITE, rough), tint]

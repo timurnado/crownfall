@@ -130,6 +130,13 @@ func _build_slots() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = a.bake()
+	# plots stay bare stone in the snow, so an empty one is easy to find
+	for i in mm.mesh.get_surface_count():
+		var m := mm.mesh.surface_get_material(i) as ShaderMaterial
+		if m:
+			m = m.duplicate()
+			m.set_shader_parameter("snow_amount", 0.0)
+			mm.mesh.surface_set_material(i, m)
 	mm.instance_count = field.slots.size()
 	for i in field.slots.size():
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, slot_world_pos(i)))

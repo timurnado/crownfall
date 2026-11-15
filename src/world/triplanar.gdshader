@@ -9,6 +9,9 @@ uniform vec3 tint : source_color = vec3(1.0);
 uniform float tex_scale = 0.35;
 uniform float roughness = 0.9;
 uniform float normal_strength = 0.8;
+// Frostpeak: snow settles on up-facing surfaces (WorldBuilder sets it per biome).
+global uniform float snow_cover;
+uniform float snow_amount = 1.0;  // 0: never snowed on (build plots must stay readable)
 
 varying vec3 opos;
 varying vec3 onrm;
@@ -31,7 +34,11 @@ void fragment() {
 	vec2 ty = (texture(normal_tex, uy).xy * 2.0 - 1.0) * normal_strength;
 	vec2 tz = (texture(normal_tex, uz).xy * 2.0 - 1.0) * normal_strength;
 	vec3 pn = normalize(n + vec3(0.0, tx.y, tx.x) * w.x + vec3(ty.x, 0.0, ty.y) * w.y + vec3(tz.x, tz.y, 0.0) * w.z);
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(pn, 0.0)).xyz);
-	ROUGHNESS = roughness;
+	vec3 wn = normalize((MODEL_MATRIX * vec4(pn, 0.0)).xyz);
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+	float lum = dot(ALBEDO, vec3(0.33));
+	float snow = snow_cover * snow_amount * smoothstep(0.5, 0.8, wn.y + (lum - 0.3) * 0.5);
+	ALBEDO = mix(ALBEDO, vec3(0.84, 0.88, 0.94), snow);
+	ROUGHNESS = mix(roughness, 0.75, snow);
 	SPECULAR = 0.3;
 }

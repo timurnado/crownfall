@@ -183,9 +183,30 @@ Slots from `tools/design_slots.py`, then pushed at least 11 m from the lava line
 the road; houses keep 13 m (`house_river_clear`). Balance report (lives left with / without abilities, best mix):
 Ashen 1 20/19, Ashen 2 20/17, Ashen 3 20/18; the best single type scores 8.8, 1.1 and 1.0 against 39, 37 and 38.
 
+### Frostpeak (region 3, opens when Ashen 3 is won)
+
+Snowy mountain biome (`WorldBuilder.BIOMES.frostpeak`): snow fields and a snowy forest floor (Poly Haven
+CC0), snow-laden firs, grey rock, a frozen river (`water.gdshader` with `frozen`: still, pale, opaque, drifts
+along the banks), snow falling over the battlefield (one GPU emitter), a pale cold sky; no birds, shrubs or
+grass. Snow settles on everything that faces up (rocks, walls, roofs, tree crowns) through the `snow_cover`
+shader global, set per biome. Every tower is available. The waves lean on what Frost cannot stop: slow-immune
+Cursed Beasts, regenerating Stone Trolls and Harpy flights carry at least 30 % of each level's enemy health
+(tested); the open field leans on dense goblin packs and Siege Brutes instead (flyers skip a maze).
+
+| Level | Layout | Slots / cells | Waves | Start gold |
+|---|---|---|---|---|
+| Frostpeak 1 "Frozen Pass" (Donmuş Geçit) | north and east roads cross the frozen river on two bridges and merge | 16 | 12 | 600 |
+| Frostpeak 2 "Snowbound Ruins" (Karla Örtülü Harabeler) | open field, two runs of a buried wall make an S; west and north spawns | 20 × 16 | 10 | 400 |
+| Frostpeak 3 "Summit Gate" (Zirve Kapısı) | three roads (west over the bridge) merge; Warlord finale | 18 | 14 | 640 |
+
+Generator: `tools/levels/make_frostpeak_levels.py` (pure Python; road slots chosen like `design_slots.py`,
+11 m clear of the river). Balance (lives left with / without abilities, best mix): Frostpeak 1 20/20,
+Frostpeak 3 20/18 (best single type 16 and 10 against 40 and 38); Frostpeak 2 (maze report) mixes 19/12,
+best mix 31 vs Venom only 21, Archer only 20; walk 143 m open → ~366 m with the bot's maze.
+
 ## Progression and retention (Phase 3–4)
 
-- World map with four regions (Greenvale, Ashen Lands, Frostpeak, Cursed Realm), ~30 levels, stars gate regions. Greenvale (6) and Ashen Lands (3) are playable; each region opens when the previous one's last level is won.
+- World map with four regions (Greenvale, Ashen Lands, Frostpeak, Cursed Realm), ~30 levels, stars gate regions. Greenvale (6 + 4 open-field meadows), Ashen Lands (3) and Frostpeak (3) are playable; each region opens when the previous one's last level is won.
 - Tower unlocks through the campaign: Archer and Cannon first, then one new tower per level through Greenvale (see Waves).
 - Crown Shards (done for Greenvale): one shard per best star (18 in Greenvale), spent on three perks with three ranks each (cost 1/2/3, so 18 shards max everything): War Chest +10/25/40 start gold, Quick Casting −5/10/15 % ability cooldowns, Salvage +5/10/15 % sell refund. Refunds are free. Caps are validated in data (start gold ≤ 15 % of the leanest level, ≤ 20 % for the rest) and a test proves maxed perks alone lose every level. Later: shards from challenges.
 - Achievements (done, local only, no platform service yet): eleven goals in `data/achievements.json`, a menu page (gold star and date when earned, lock and progress until then) and a short banner in battle when one is earned. First Victory; Not a Scratch (win without losing a life); By Stone and Steel (win without casting an ability); Meat Grinder (50 kills in one wave); Kingslayer (defeat the Warlord); Master Builder (build every tower type); Both Paths (all four tier-3 branches); Pride of Greenvale (three stars on all six levels); Through the Fire (win all Ashen levels); Legion's Bane (1,000 kills in total); Royal Treasury (hold 1,000 gold at once). None gives a reward: they point players at the depth (branches, no-ability runs, three stars) without changing balance. Lifetime counters (kills, tower types and branches built) live in the save next to the unlock dates.

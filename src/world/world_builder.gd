@@ -29,6 +29,20 @@ const BIOMES := {
 		"lava": true, "house_river_clear": 13.0, "tree_kind": "burnt", "shrubs": false, "tufts": false, "birds": false, "embers": true,
 		"rock_tex": "basalt", "rock_tint": Color(1.3, 1.25, 1.2), "bark_tint": Color(0.26, 0.23, 0.21),
 	},
+	# Snowy mountains: snow fields, snow-laden firs, grey rock, a frozen river and
+	# falling snow under a pale, cold sky. snow = how much snow settles on rocks,
+	# buildings and crowns (the `snow_cover` shader global); ice = frozen river.
+	"frostpeak": {
+		"grass_tint": Color(1.12, 1.15, 1.22), "leaf_tint": Color(0.6, 0.7, 0.62), "pine_tint": Color(0.5, 0.62, 0.62),
+		"pine_ratio": 1.0, "trees": 560, "rocks": 130, "outcrops": 48,
+		"sun_color": Color(0.94, 0.96, 1.0), "sun_energy": 1.45, "sun_rot": Vector3(-38, 30, 0),
+		"sky_top": Color(0.42, 0.55, 0.72), "sky_horizon": Color(0.82, 0.86, 0.9), "fog": Color(0.8, 0.84, 0.9), "fog_density": 0.0011,
+		"ambient": 0.65,
+		"textures": {"grass": "snow", "forest": "snowfield", "dirt": "icegravel", "pebbles": "icegravel"},
+		"forest_tint": Color(1.05, 1.06, 1.1), "dirt_tint": Color(1.05, 1.07, 1.12), "ground_rock_tint": Color(0.72, 0.76, 0.86), "road_tint": Color(0.86, 0.88, 0.92),
+		"ice": true, "snow": 1.0, "shrubs": false, "tufts": false, "birds": false, "snowfall": true,
+		"rock_tex": "rock", "rock_tint": Color(0.8, 0.83, 0.9), "bark_tint": Color(0.42, 0.36, 0.32),
+	},
 }
 
 ## Graphics quality (set by Game from the settings): scales vegetation density,
@@ -55,6 +69,7 @@ func build(level_def: Dictionary, terrain_field: TerrainField) -> Node3D:
 	level = level_def
 	field = terrain_field
 	biome = BIOMES[level.world.get("biome", "greenvale")]
+	RenderingServer.global_shader_parameter_set("snow_cover", float(biome.get("snow", 0.0)))
 	rng.seed = int(level.world.seed) * 7919
 	var root := Node3D.new()
 	root.name = "World"
@@ -74,6 +89,8 @@ func build(level_def: Dictionary, terrain_field: TerrainField) -> Node3D:
 		ambient.add_birds(Vector3(field.objective.x * 0.5, 0, field.objective.y * 0.5), 5, rng)
 	if biome.get("embers", false) and field.river != null:
 		ambient.add_embers(field.river.points, field.half + 20.0)
+	if biome.get("snowfall", false):
+		ambient.add_snowfall(field.half + 10.0)
 	_vegetation(root)
 	_rocks(root)
 	_ground_detail(root)
@@ -237,6 +254,7 @@ func _water() -> MeshInstance3D:
 		m.set_shader_parameter("noise_tex", nt)
 	else:
 		m.set_shader_parameter("ripple", load("res://assets/textures/water_ripple.png"))
+		m.set_shader_parameter("frozen", 1.0 if biome.get("ice", false) else 0.0)
 	var extent := field.half + 30.0
 	var t0 := Time.get_ticks_usec()
 	m.set_shader_parameter("flow_map", GroundDetail.flow_map(field, extent))

@@ -77,6 +77,52 @@ static func smoke_from(points: PackedVector3Array) -> GPUParticles3D:
 	return p
 
 
+## Frostpeak: snow drifting down over the battlefield, one GPU emitter (one draw
+## call) in a box `reach` metres around the centre.
+func add_snowfall(reach: float) -> void:
+	var p := GPUParticles3D.new()
+	p.name = "Snowfall"
+	p.amount = 900
+	p.lifetime = 9.0
+	p.preprocess = 9.0
+	p.position = Vector3(0, 26, 0)
+	p.visibility_aabb = AABB(Vector3(-reach, -30, -reach), Vector3(reach * 2.0, 36, reach * 2.0))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(reach, 2.0, reach)
+	pm.direction = Vector3(0.3, -1, 0.15)
+	pm.spread = 12.0
+	pm.initial_velocity_min = 2.2
+	pm.initial_velocity_max = 3.4
+	pm.gravity = Vector3(0, -0.2, 0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.5
+	pm.turbulence_noise_scale = 6.0
+	pm.scale_min = 0.6
+	pm.scale_max = 1.3
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0.0))
+	fade.add_point(0.08, Color(1, 1, 1, 0.9))
+	fade.add_point(0.9, Color(1, 1, 1, 0.9))
+	fade.set_color(fade.get_point_count() - 1, Color(1, 1, 1, 0.0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = fade
+	pm.color_ramp = gt
+	p.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.18, 0.18)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(0.95, 0.97, 1.0)
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	quad.material = mat
+	p.draw_pass_1 = quad
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+
+
 ## Ashen Lands: sparks drifting up off the lava flow, one GPU emitter (one draw
 ## call) seeded at points along the river line inside `reach` of the centre.
 func add_embers(river: PackedVector2Array, reach: float) -> void:

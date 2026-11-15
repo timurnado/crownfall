@@ -11,6 +11,8 @@ uniform sampler2D flow_map : filter_linear, repeat_disable;  // GroundDetail.flo
 uniform float map_extent = 100.0;
 uniform vec2 flow = vec2(0.02, 0.07);  // outside the map
 uniform float speed = 0.12;
+// Frostpeak: the river is frozen over (still, pale, opaque, cracked).
+uniform float frozen = 0.0;
 
 varying vec3 wpos;
 
@@ -26,8 +28,9 @@ void fragment() {
 	float foam_line = fm.b * inside;
 
 	vec2 uv = wpos.xz * 0.11;
-	float t0 = fract(TIME * 0.25);
-	float t1 = fract(TIME * 0.25 + 0.5);
+	float clock = TIME * (1.0 - frozen);
+	float t0 = fract(clock * 0.25);
+	float t1 = fract(clock * 0.25 + 0.5);
 	float w = abs(t0 - 0.5) * 2.0;  // weight of phase 1
 	vec3 a = texture(ripple, uv - f * t0 * 4.0).rgb + texture(ripple, uv * 1.7 - f * t0 * 2.4 + 0.4).rgb;
 	vec3 b = texture(ripple, uv - f * t1 * 4.0 + 0.27).rgb + texture(ripple, uv * 1.7 - f * t1 * 2.4 + 0.67).rgb;
@@ -36,7 +39,7 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 0.55;
 
 	// Foam: broken up by the ripple pattern, drifting with the current, pulsing gently.
-	float breakup = texture(ripple, uv * 2.3 - f * TIME * 1.5).r;
+	float breakup = texture(ripple, uv * 2.3 - f * clock * 1.5).r;
 	float foam = smoothstep(0.3, 0.95, foam_line * (0.35 + 0.9 * breakup) + 0.1 * sin(TIME * 1.3 + wpos.x * 0.3)) * 0.7;
 	// Streaks in fast water.
 	float streak = smoothstep(0.62, 0.8, breakup) * smoothstep(0.35, 0.9, length(f) / speed) * 0.25 * inside;
@@ -49,4 +52,17 @@ void fragment() {
 	ROUGHNESS = mix(0.08, 0.7, foam);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.6, 0.2, foam);
+	if (frozen > 0.0) {
+		// ice: blue-white sheet, snow drifts along the banks, darker clear patches and cracks
+		float drift = smoothstep(0.15, 0.7, foam_line * (0.5 + breakup));
+		float clear = smoothstep(0.55, 0.75, texture(ripple, uv * 0.35 + 0.21).g);
+		float crack = smoothstep(0.03, 0.0, abs(texture(ripple, uv * 0.6).r - 0.5)) * 0.6;
+		vec3 ice = mix(vec3(0.62, 0.76, 0.84), vec3(0.32, 0.48, 0.58), clear);
+		ice = mix(ice, vec3(0.9, 0.93, 0.97), drift);
+		ice = mix(ice, vec3(0.86, 0.92, 0.96), crack);
+		ALBEDO = mix(ALBEDO, ice, frozen);
+		ALPHA = mix(ALPHA, 1.0, frozen);
+		ROUGHNESS = mix(ROUGHNESS, mix(0.12, 0.8, drift), frozen);
+		NORMAL_MAP_DEPTH = mix(0.55, 0.15, frozen);
+	}
 }
