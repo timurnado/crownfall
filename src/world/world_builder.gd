@@ -23,7 +23,7 @@ const BIOMES := {
 		"pine_ratio": 0.0, "trees": 300, "rocks": 150, "outcrops": 52,
 		"sun_color": Color(1.0, 0.8, 0.64), "sun_energy": 1.5, "sun_rot": Vector3(-40, 28, 0),
 		"sky_top": Color(0.2, 0.17, 0.17), "sky_horizon": Color(0.5, 0.4, 0.36), "fog": Color(0.42, 0.36, 0.34), "fog_density": 0.0012,
-		"ambient": 0.5, "clouds": 0.18,
+		"ambient": 0.5, "clouds": 0.18, "time_strength": 0.45,
 		"textures": {"grass": "ash", "forest": "basalt", "rock": "basalt", "dirt": "scorched", "pebbles": "basalt"},
 		"forest_tint": Color(1.2, 1.15, 1.12), "dirt_tint": Color(0.5, 0.47, 0.45), "ground_rock_tint": Color(1.25, 1.2, 1.15), "road_tint": Color(0.7, 0.66, 0.62),
 		"lava": true, "house_river_clear": 13.0, "tree_kind": "burnt", "shrubs": false, "tufts": false, "birds": false, "embers": true,
@@ -124,14 +124,18 @@ static func lit(base: Dictionary, time: String) -> Dictionary:
 	if t.is_empty():
 		return base
 	var b := base.duplicate()
+	# time_strength (biome, default 1): how far the time of day moves this biome's
+	# light. Ashen's sun is already low and orange, a full evening on top of it
+	# drowns the road in red haze.
+	var s := float(base.get("time_strength", 1.0))
 	var rot: Vector3 = base.sun_rot
-	b.sun_rot = Vector3(rot.x + float(t.pitch), rot.y + float(t.yaw), rot.z)
-	b.sun_color = (base.sun_color as Color) * (t.sun as Color)
-	b.sun_energy = float(base.sun_energy) * float(t.energy)
-	b.ambient = float(base.ambient) * float(t.ambient)
-	b.sky_horizon = (base.sky_horizon as Color).lerp(t.horizon[0], t.horizon[1])
-	b.sky_top = (base.sky_top as Color).lerp(t.top[0], t.top[1])
-	b.fog = (base.fog as Color).lerp(t.horizon[0], float(t.horizon[1]) * 0.5)
+	b.sun_rot = Vector3(rot.x + float(t.pitch) * s, rot.y + float(t.yaw) * s, rot.z)
+	b.sun_color = (base.sun_color as Color) * Color.WHITE.lerp(t.sun, s)
+	b.sun_energy = float(base.sun_energy) * lerpf(1.0, float(t.energy), s)
+	b.ambient = float(base.ambient) * lerpf(1.0, float(t.ambient), s)
+	b.sky_horizon = (base.sky_horizon as Color).lerp(t.horizon[0], float(t.horizon[1]) * s)
+	b.sky_top = (base.sky_top as Color).lerp(t.top[0], float(t.top[1]) * s)
+	b.fog = (base.fog as Color).lerp(t.horizon[0], float(t.horizon[1]) * 0.5 * s)
 	return b
 
 

@@ -1,6 +1,7 @@
 extends Node3D
 ## Dev tool: renders a level's world from the game camera and saves PNGs.
 ## xvfb-run godot --path . res://tools/preview_world.tscn -- out=/tmp/x.png dist=120 pitch=60 focus=-4,-2
+## time=day|morning|evening and clouds=0..0.4 override the level's world.time / world.clouds.
 
 func _ready() -> void:
 	var args := {}
@@ -9,7 +10,11 @@ func _ready() -> void:
 		if kv.size() == 2:
 			args[kv[0]] = kv[1]
 	var db := DataLoader.load_all()
-	var level: Dictionary = db.levels[args.get("level", "greenvale_01")]
+	var level: Dictionary = db.levels[args.get("level", "greenvale_01")].duplicate(true)
+	if args.has("time"):
+		level.world.time = args.time
+	if args.has("clouds"):
+		level.world.clouds = float(args.clouds)
 	var t_build := Time.get_ticks_msec()
 	var field := TerrainField.new(level)
 	WorldBuilder.quality = args.get("quality", "high")

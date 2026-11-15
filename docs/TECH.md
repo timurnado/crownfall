@@ -47,6 +47,8 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 - Snow: `snow_cover` is a global shader uniform (`project.godot` `[shader_globals]`), set by `WorldBuilder.build` from the biome (Frostpeak 1.0, else 0). `triplanar.gdshader`, `uv_pbr.gdshader` (roofs; `MeshKit.pbr_uv` is a ShaderMaterial now, same look as the old StandardMaterial3D) and `foliage.gdshader` whiten what faces up, so shared cached materials need no per-biome copies.
 - Threads: every `WorkerThreadPool.add_task` id must be waited on with `wait_for_task_completion`. `BattleView` merged tower meshes in tasks it never waited on, and the engine segfaulted on quit after any tower was built (flow/demo exited 139; found 2026-11-15). It now waits on finished tasks when the merge lands and on all of them in `_exit_tree`. A clean quit can still report a few leaked Ogg playbacks: an engine audio-thread race at shutdown, harmless.
 
+- Time of day and cloud shadows: `level.world.time` (`day` | `morning` | `evening`) goes through `WorldBuilder.lit` (sun angle, colour, energy, ambient, sky and fog; `WorldBuilder.TIMES`), scaled per biome by `time_strength` (Ashen 0.45: its sun is already low and orange, a full evening drowned the road in red haze). Cloud shadows are the `cloud_shadow` / `cloud_wind` shader globals read by `clouds.gdshaderinc` in terrain, triplanar, foliage and grass: one value-noise lookup that darkens albedo, no extra pass. `tools/preview_world.tscn -- time=... clouds=...` overrides both for A/B shots.
+
 ## Performance budget (mid-range phone, 2021-class, 60 fps target, 30 fps floor)
 
 | Item | Budget | Vertical slice today |
@@ -126,6 +128,13 @@ Draw calls far / default / near, 18 towers + a wave, 1920×1080, medium (before 
 Low: 77 / 78 / 68 (Greenvale 1). High: 107 / 102 / 87 draws but ~800k triangles (desktop preset, over the
 phone triangle budget on purpose). Triangles on medium: 507k–581k in a normal battle, 650k–722k with 40
 extra enemies (step "crowd" below brings enemy triangles down).
+
+#### Time of day (2026-11-15)
+
+`tools/perf.tscn`, 1280×720, medium, draws far / default / near and the most triangles: Greenvale 2 (morning)
+89 / 86 / 76, 509k; Greenvale 5 (evening) 94 / 90 / 77, 537k; Ashen 2 (evening) 80 / 82 / 71, 325k; Frostpeak 2
+(morning) 64 / 63 / 54, 465k; Frostpeak 3 (evening) 75 / 78 / 68, 461k. All inside the phone budget. The lower sun
+adds no draw calls; cloud shadows are shader-only.
 
 #### Crowd of 150 (2026-11-14)
 
