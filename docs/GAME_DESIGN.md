@@ -208,9 +208,16 @@ best mix 31 vs Venom only 21, Archer only 20; walk 143 m open → ~366 m with th
 
 - World map with four regions (Greenvale, Ashen Lands, Frostpeak, Cursed Realm), ~30 levels, stars gate regions. Greenvale (6 + 4 open-field meadows), Ashen Lands (3) and Frostpeak (3) are playable; each region opens when the previous one's last level is won.
 - Tower unlocks through the campaign: Archer and Cannon first, then one new tower per level through Greenvale (see Waves).
-- Crown Shards (done for Greenvale): one shard per best star (18 in Greenvale), spent on three perks with three ranks each (cost 1/2/3, so 18 shards max everything): War Chest +10/25/40 start gold, Quick Casting −5/10/15 % ability cooldowns, Salvage +5/10/15 % sell refund. Refunds are free. Caps are validated in data (start gold ≤ 15 % of the leanest level, ≤ 20 % for the rest) and a test proves maxed perks alone lose every level. Later: shards from challenges.
+- Crown Shards (done for Greenvale): one shard per best star (18 in Greenvale), spent on three perks with three ranks each (cost 1/2/3, so 18 shards max everything): War Chest +10/25/40 start gold, Quick Casting −5/10/15 % ability cooldowns, Salvage +5/10/15 % sell refund. Refunds are free. Daily challenges pay extra shards (one a day), which only matter once a player has more shards than the 18 that max every perk. Caps are validated in data (start gold ≤ 15 % of the leanest level, ≤ 20 % for the rest) and a test proves maxed perks alone lose every level. Later: shards from challenges.
 - Achievements (done, local only, no platform service yet): eleven goals in `data/achievements.json`, a menu page (gold star and date when earned, lock and progress until then) and a short banner in battle when one is earned. First Victory; Not a Scratch (win without losing a life); By Stone and Steel (win without casting an ability); Meat Grinder (50 kills in one wave); Kingslayer (defeat the Warlord); Master Builder (build every tower type); Both Paths (all four tier-3 branches); Pride of Greenvale (three stars on all six levels); Through the Fire (win all Ashen levels); Legion's Bane (1,000 kills in total); Royal Treasury (hold 1,000 gold at once). None gives a reward: they point players at the depth (branches, no-ability runs, three stars) without changing balance. Lifetime counters (kills, tower types and branches built) live in the save next to the unlock dates.
-- Daily challenge (one seeded modifier), weekly defense (endless on one map with a leaderboard later), cosmetic tower skins.
+- Daily challenge (done, local): the device's date seeds one level the player has already won and one of six
+  modifiers in `data/daily.json` (Forced March: enemies +12 % speed, +30 % start gold; Iron Hides: +18 % health,
+  +20 % bounty, +10 % gold; Lean Purse: −30 % start gold, +10 % bounty; Last Stand: 5 lives, +25 % gold; No Magic:
+  no abilities, +60 % gold; The Horde: +35 % enemies at −20 % health). A campaign-page button opens today's page
+  (level, modifier, reward); winning pays one Crown Shard, once a day, and never touches the level's own stars.
+  Every modifier is won by the bot on Greenvale 1 (tested). Same date, same challenge for everyone with the same
+  won levels; no server, so changing the device clock can farm a shard a day: acceptable offline, revisit with a
+  backend. Later: weekly defense (endless on one map with a leaderboard), cosmetic tower skins.
 - No energy, no wait timers, no notification spam.
 
 ## Monetization (Phase 5)

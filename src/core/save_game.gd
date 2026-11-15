@@ -3,7 +3,7 @@ extends RefCounted
 ## Versioned JSON save with atomic write and a backup copy, so a crash or a
 ## corrupt file never wipes progress.
 
-const VERSION := 3
+const VERSION := 4
 
 var path: String
 var data: Dictionary = {}
@@ -16,7 +16,13 @@ func _init(save_path := "user://save.json") -> void:
 
 static func _defaults() -> Dictionary:
 	return {"version": VERSION, "levels": {}, "settings": {"locale": "", "sfx": 1.0, "music": 0.7, "speed": 1, "quality": ""}, "seen_hints": {}, "seen_enemies": {}, "perks": {},
-		"achievements": {}, "stats": _empty_stats()}
+		"achievements": {}, "stats": _empty_stats(), "daily": _empty_daily()}
+
+
+## Daily challenge (DailyChallenge): shards won there (one a day at most), the
+## date of the last one, and every date a challenge was won.
+static func _empty_daily() -> Dictionary:
+	return {"shards": 0, "last": "", "wins": 0}
 
 
 ## Lifetime counters behind achievements (Achievements): kills, and the tower
@@ -80,10 +86,27 @@ func reset_progress() -> void:
 # out once. Spending is stored as perk ranks; refunding is always free.
 
 func shards_earned() -> int:
-	var n := 0
+	var n := int(data.get("daily", {}).get("shards", 0))
 	for id in data.levels:
 		n += int(data.levels[id].get("stars", 0))
 	return n
+
+
+## A daily challenge was won on `date`: true (and one more shard) the first
+## time that day, false after.
+func record_daily(date: String) -> bool:
+	var d: Dictionary = data.daily
+	d.wins = int(d.wins) + 1
+	var first := String(d.last) != date
+	if first:
+		d.shards = int(d.shards) + 1
+		d.last = date
+	save_file()
+	return first
+
+
+func daily_claimed(date: String) -> bool:
+	return date != "" and String(data.daily.last) == date
 
 
 func shards_spent(perk_defs: Dictionary) -> int:
@@ -143,6 +166,8 @@ static func _migrate(d: Dictionary) -> Dictionary:
 	if int(d.get("version", 1)) < 3:
 		d["achievements"] = {}  # v3: achievements and their lifetime counters
 		d["stats"] = _empty_stats()
+	if int(d.get("version", 1)) < 4:
+		d["daily"] = _empty_daily()  # v4: daily challenge shards
 	d.version = VERSION
 	return d
 

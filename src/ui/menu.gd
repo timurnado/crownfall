@@ -4,6 +4,7 @@ extends Node3D
 ## the Greenvale castle. Pages are rebuilt on locale change.
 
 signal level_chosen(level_id: String)
+signal daily_chosen(challenge: Dictionary)
 
 var _layer: CanvasLayer
 var _root: Control
@@ -57,6 +58,7 @@ func _rebuild() -> void:
 		"settings": _settings(margins)
 		"credits": _credits(margins)
 		"shards": _shards(margins)
+		"daily": _daily(margins)
 		"achievements": _achievements(margins)
 		_: _title(margins)
 
@@ -177,6 +179,11 @@ func _levels(parent: Control) -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
+	var today := Game.daily_today()
+	var daily := UiKit.button(tr("menu.daily") + ("  ✓" if Game.save.daily_claimed(today.get("date", "")) else ""), Vector2(220, 48), not today.is_empty() and not Game.save.daily_claimed(today.date))
+	daily.icon = null
+	daily.pressed.connect(func(): Game.sfx_tap(); _go("daily"))
+	head.add_child(daily)
 	var free := Game.save.shards_free(Game.db.perks)
 	var shards := UiKit.button("%s  ·  %d" % [tr("menu.shards"), free], Vector2(240, 48), free > 0)
 	shards.icon = null
@@ -335,6 +342,42 @@ func _credits(parent: Control) -> void:
 
 
 ## Crown Shards: one per best star, spent on three small capped upgrades.
+## Today's challenge: the level, the modifier and what it pays.
+func _daily(parent: Control) -> void:
+	var v := UiKit.vbox(16)
+	parent.add_child(v)
+	_page_header(v, "menu.daily", "levels")
+	var today := Game.daily_today()
+	var card := UiKit.panel(24)
+	card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	card.custom_minimum_size = Vector2(560, 0)
+	v.add_child(card)
+	var c := UiKit.vbox(12)
+	card.add_child(c)
+	if today.is_empty():
+		var none := UiKit.label(tr("daily.locked"), 20, UiKit.DIM)
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		c.add_child(none)
+		return
+	var mod: Dictionary = Game.db.daily.modifiers[today.modifier]
+	c.add_child(UiKit.label(today.date, 15, UiKit.DIM))
+	c.add_child(UiKit.label(tr(Game.db.levels[today.level].name_key).to_upper(), 24, UiKit.GOLD))
+	c.add_child(_ornament(300))
+	c.add_child(UiKit.label(tr(mod.name_key), 22))
+	var desc := UiKit.label(tr(mod.desc_key), 17, UiKit.DIM)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	c.add_child(desc)
+	var claimed := Game.save.daily_claimed(today.date)
+	var reward := UiKit.hbox(10)
+	reward.add_child(IconRect.new("star", 24, UiKit.GOLD if not claimed else UiKit.DIM))
+	reward.add_child(UiKit.label(tr("daily.claimed") if claimed else tr("daily.reward"), 17, UiKit.DIM if claimed else UiKit.GOLD))
+	c.add_child(reward)
+	var play := UiKit.button(tr("daily.play"), Vector2(240, 52), true)
+	play.icon = null
+	play.pressed.connect(func(): Game.sfx_tap(); daily_chosen.emit(today))
+	c.add_child(play)
+
+
 func _shards(parent: Control) -> void:
 	var v := UiKit.vbox(16)
 	parent.add_child(v)

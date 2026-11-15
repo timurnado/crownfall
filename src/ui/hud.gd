@@ -531,7 +531,8 @@ func hide_overlay() -> void:
 	_overlay.visible = false
 
 
-func show_result(victory: bool, stars: int, sim: SimWorld = null, has_next := false) -> void:
+## `note`: an extra gold line under the stars (the daily challenge's shard).
+func show_result(victory: bool, stars: int, sim: SimWorld = null, has_next := false, note := "") -> void:
 	close_panel()
 	hide_hint()
 	var v := _overlay_card(tr("hud.victory") if victory else tr("hud.defeat"), UiKit.GOLD if victory else UiKit.RED)
@@ -548,6 +549,10 @@ func show_result(victory: bool, stars: int, sim: SimWorld = null, has_next := fa
 				tw.tween_interval(0.25 + i * 0.25)
 				tw.tween_property(star, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		v.add_child(row)
+	if note != "":
+		var n := UiKit.label(note, 18, UiKit.GOLD)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(n)
 	if sim:
 		var grid := GridContainer.new()
 		grid.columns = 2

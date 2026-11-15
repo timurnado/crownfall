@@ -73,6 +73,11 @@ func _apply_display() -> void:
 
 
 ## Campaign order, flattened across regions.
+## Today's daily challenge ({date, level, modifier}), or {} before the first win.
+func daily_today() -> Dictionary:
+	return DailyChallenge.pick(DailyChallenge.today(), DailyChallenge.won_levels(save, level_order()), db.get("daily", {}).get("modifiers", {}))
+
+
 func level_order() -> Array:
 	var out := []
 	for region in db.campaign.regions:

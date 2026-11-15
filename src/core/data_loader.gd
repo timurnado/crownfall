@@ -29,6 +29,7 @@ static func load_all() -> Dictionary:
 		"campaign": load_json(DATA_DIR + "campaign.json"),
 		"perks": load_json(DATA_DIR + "perks.json"),
 		"achievements": load_json(DATA_DIR + "achievements.json"),
+		"daily": load_json(DATA_DIR + "daily.json"),
 		"levels": {},
 	}
 	for region in db.campaign.get("regions", []):
@@ -45,6 +46,11 @@ static func validate(db: Dictionary) -> PackedStringArray:
 	var errs := PackedStringArray()
 	const ACH_TYPES := ["win", "flawless", "no_abilities", "wave_kills", "kill", "all_towers", "all_branches", "region_stars", "region_won", "total_kills", "gold"]
 	var region_ids: Array = db.get("campaign", {}).get("regions", []).map(func(r): return r.id)
+	for id in db.get("daily", {}).get("modifiers", {}):
+		var m: Dictionary = db.daily.modifiers[id]
+		for k in m:
+			if k not in DailyChallenge.KEYS and k not in ["name_key", "desc_key"]:
+				errs.append("daily modifier %s: unknown key %s" % [id, k])
 	for id in db.get("achievements", {}):
 		if id.begins_with("_"):
 			continue

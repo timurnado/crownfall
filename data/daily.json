@@ -1,0 +1,11 @@
+{
+  "_doc": "Daily challenge: the date seeds one level the player has already won plus one modifier. Factors multiply the level's values (enemy_count scales group counts above one); lives replaces the level's lives; abilities false takes the abilities away. Winning pays one Crown Shard, once a day.",
+  "modifiers": {
+    "forced_march": {"name_key": "daily.mod.forced_march.name", "desc_key": "daily.mod.forced_march.desc", "enemy_speed": 1.12, "start_gold": 1.3},
+    "iron_hides":   {"name_key": "daily.mod.iron_hides.name",   "desc_key": "daily.mod.iron_hides.desc",   "enemy_health": 1.18, "reward": 1.2, "start_gold": 1.1},
+    "lean_purse":   {"name_key": "daily.mod.lean_purse.name",   "desc_key": "daily.mod.lean_purse.desc",   "start_gold": 0.7, "reward": 1.1},
+    "last_stand":   {"name_key": "daily.mod.last_stand.name",   "desc_key": "daily.mod.last_stand.desc",   "lives": 5, "start_gold": 1.25},
+    "no_magic":     {"name_key": "daily.mod.no_magic.name",     "desc_key": "daily.mod.no_magic.desc",     "abilities": false, "start_gold": 1.6},
+    "the_horde":    {"name_key": "daily.mod.the_horde.name",    "desc_key": "daily.mod.the_horde.desc",    "enemy_count": 1.35, "enemy_health": 0.8}
+  }
+}

@@ -139,7 +139,7 @@ func test_v2_save_migrates_to_achievements() -> void:
 	f.close()
 	var s := SaveGame.new(p)
 	s.load_file()
-	eq(int(s.data.version), 3, "upgraded to v3")
+	eq(int(s.data.version), SaveGame.VERSION, "upgraded to the current version (v3 added achievements)")
 	eq(s.stars_for("greenvale_01"), 2, "stars kept")
 	eq(int(s.data.perks.get("war_chest", 0)), 1, "perks kept")
 	eq(s.data.achievements, {}, "no achievements yet")

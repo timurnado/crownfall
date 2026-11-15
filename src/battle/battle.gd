@@ -30,13 +30,18 @@ var _ended := false
 var last_built := ""
 
 
-func _init(level := "greenvale_01") -> void:
+## Daily challenge ({date, level, modifier}) or {} for a campaign battle.
+var daily := {}
+
+
+func _init(level := "greenvale_01", challenge := {}) -> void:
 	level_id = level
+	daily = challenge
 
 
 func _ready() -> void:
 	var level: Dictionary = Game.db.levels[level_id]
-	sim = DataLoader.new_sim(Game.db, level_id, randi())
+	sim = DailyChallenge.new_sim(Game.db, daily, randi()) if not daily.is_empty() else DataLoader.new_sim(Game.db, level_id, randi())
 	sim.apply_perks(Game.db.get("perks", {}), Game.save.data.get("perks", {}))
 	if record_achievements:
 		achievements = Achievements.new(Game.db.get("achievements", {}), Game.save, Game.db.campaign.regions)
@@ -65,7 +70,7 @@ func _ready() -> void:
 	add_child(layer)
 	hud = Hud.new()
 	layer.add_child(hud)
-	hud.setup_abilities(level.get("abilities", []))
+	hud.setup_abilities(sim.level.get("abilities", []))
 	hud.set_wave_preview(sim)
 	hud.start_wave.connect(start_wave)
 	hud.build_chosen.connect(_on_build_chosen)
@@ -79,7 +84,11 @@ func _ready() -> void:
 	hud.pause_pressed.connect(func(): set_paused(true))
 	hud.resume_pressed.connect(func(): set_paused(false))
 	hud.speed_pressed.connect(toggle_speed)
-	hud.restart_pressed.connect(func(): get_parent().call_deferred("start_battle", level_id))
+	hud.restart_pressed.connect(func():
+		if daily.is_empty():
+			get_parent().call_deferred("start_battle", level_id)
+		else:
+			get_parent().call_deferred("start_daily", daily))
 	hud.quit_pressed.connect(func(): finished.emit())
 	hud.next_pressed.connect(func(): get_parent().call_deferred("start_battle", Game.next_level(level_id)))
 	var tutorial := Tutorial.new(self)
@@ -183,8 +192,13 @@ func _on_event(ev: Dictionary) -> void:
 		"strike": sfx.play("meteor_impact")
 		"victory":
 			_ended = true
-			Game.save.record_result(level_id, ev.stars)
-			hud.show_result(true, ev.stars, sim, Game.next_level(level_id) != "")
+			if daily.is_empty():
+				Game.save.record_result(level_id, ev.stars)
+				hud.show_result(true, ev.stars, sim, Game.next_level(level_id) != "")
+			else:
+				# a daily win pays a Crown Shard (once a day), not stars on the level
+				var paid := Game.save.record_daily(String(daily.date))
+				hud.show_result(true, ev.stars, sim, false, tr("daily.shard_won") if paid else tr("daily.claimed_short"))
 			Game.music.stop()
 			sfx.play("victory")
 		"defeat":

@@ -44,7 +44,7 @@
 - [x] Maze feel: full refund until the first wave, walk length and its change over the maze preview, one-tap "Again" build (`tests/test_maze_feel.gd`, `tools/demo.tscn`)
 - [x] Greenvale Meadow 3 (Willowbrook Fords: creek with two fords, no flyers) and 4 (Old Rampart Green: ruined wall with breaches, two entrances) after Meadow 2; written by `tools/levels/make_meadow_levels.py`; the creek cells match the carved creek, enemies cross at fords and breaches (`tests/test_meadows.gd`); both won by the bot without abilities, lost with no defence, a mix beats every single type (Meadow 4: 27–28 vs 20.8)
 
-**Kaldığımız yer (2026-11-15):** working through the owner's list of 2026-11-15 (see "Work plan of 2026-11-15" below). Done: 1 (Meadow 3/4), 2 (`SimWorld.again_choice`, runner fails scripts that do not load), 3 (quit segfault: un-awaited WorkerThreadPool merge tasks, fixed in `BattleView`; see TECH.md), 4 (Frostpeak: snow biome, Frozen Pass / Snowbound Ruins (open field) / Summit Gate, `tests/test_frostpeak.gd`). Next: 5.
+**Kaldığımız yer (2026-11-15):** working through the owner's list of 2026-11-15 (see "Work plan of 2026-11-15" below). Done: 1 (Meadow 3/4), 2 (`SimWorld.again_choice`, runner fails scripts that do not load), 3 (quit segfault: un-awaited WorkerThreadPool merge tasks, fixed in `BattleView`; see TECH.md), 4 (Frostpeak: snow biome, Frozen Pass / Snowbound Ruins (open field) / Summit Gate, `tests/test_frostpeak.gd`), 5 (daily challenge: `data/daily.json`, `DailyChallenge`, save v4, campaign-page button, `tools/daily_scene.tscn`). Next: 6.
 
 ## Risk register
 
@@ -72,7 +72,7 @@
 - [x] 2. "Again" unit test without the `Game` autoload; the test runner counts a script that fails to load as FAIL
 - [x] 3. Segfault when flow/demo quit: fix if it touches the game, else note the cause in TECH.md
 - [x] 4. Frostpeak region: snowy mountain biome, 3 levels (one open field), unlocked by Ashen 3
-- [ ] 5. Daily challenge (date seed: level + modifier, one Crown Shard a day at most)
+- [x] 5. Daily challenge (date seed: level + modifier, one Crown Shard a day at most)
 - [ ] 6. Two-branch tier 3 for Ballista, Frost, Arcane and Venom
 - [ ] 7. If time allows: time of day per level and cloud shadows
 
