@@ -9,6 +9,7 @@ uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
 uniform vec3 grass_tint : source_color = vec3(0.78, 0.92, 0.62);
 uniform float wind = 0.08;
+#include "res://src/world/clouds.gdshaderinc"
 
 varying vec3 ground;
 varying float along;
@@ -25,7 +26,7 @@ void vertex() {
 	float macro = textureLod(macro_noise, uv * 0.011, 0.0).r;
 	vec3 g = textureLod(grass_tex, uv * 0.16, 4.0).rgb * grass_tint;
 	g = mix(g, textureLod(grass_tex, uv * 0.047, 4.0).rgb * grass_tint, 0.45);
-	ground = g * mix(0.72, 1.18, macro);
+	ground = g * mix(0.72, 1.18, macro) * cloud_shade(origin, TIME);
 }
 
 void fragment() {

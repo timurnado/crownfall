@@ -141,10 +141,12 @@ def scale(waves, factor, grow=0.04):
     return out
 
 
-def road_level(lid, seed, routes, river, bridges, gold, n_slots, waves, focus=(0, -4)):
+def road_level(lid, seed, routes, river, bridges, gold, n_slots, waves, focus=(0, -4), time=None):
     objective = [routes[next(iter(routes))]["points"][-1][0], 54]
     world = {"size": 132, "seed": seed, "biome": "frostpeak", "river": river, "bridges": bridges,
              "objective": {"pos": objective}, "camera": {"focus": list(focus), "bounds": [-50, -50, 50, 40]}}
+    if time:
+        world["time"] = time  # WorldBuilder.TIMES
     return {"id": lid, "name_key": "level.%s.name" % lid, "region": "frostpeak", "start_gold": gold, "lives": 20,
             "towers": ALL_TOWERS, "abilities": ABILITIES, "routes": routes,
             "build_slots": design_slots(routes, river, objective, n_slots), "world": world, "waves": waves}
@@ -210,7 +212,7 @@ def frostpeak_02():
                   "spawns": {"west": {"cells": [[0, 7], [0, 8]], "entry": [-52, 0]},
                              "north": {"cells": [[3, 0], [4, 0]], "entry": [-20, -44]}},
                   "goals": [[19, 7], [19, 8]], "blocked": blocked},
-        "world": {"size": 132, "seed": 82, "biome": "frostpeak",
+        "world": {"size": 132, "seed": 82, "biome": "frostpeak", "time": "morning",
                   "objective": {"pos": [56, 0]}, "camera": {"focus": [2, 0], "bounds": [-50, -46, 54, 46]}},
         "waves": scale(waves, FACTOR["frostpeak_02"]),
     }
@@ -247,7 +249,7 @@ def frostpeak_03():
                                   g("cursed_beast", 6, 2.2, E, 10), g("harpy", 14, 0.9, A, 12), g("goblin_runner", 24, 0.4, W, 14)]},
     ]
     write(road_level("frostpeak_03", 83, routes, river, [{"route": "west"}], 640, 18,
-                     scale(waves, FACTOR["frostpeak_03"]), focus=(0, -6)))
+                     scale(waves, FACTOR["frostpeak_03"]), focus=(0, -6), time="evening"))
 
 
 # wave size factors per level (tuned with the balance bot)

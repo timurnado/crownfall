@@ -11,6 +11,7 @@ uniform float roughness = 0.9;
 uniform float normal_strength = 0.8;
 // Frostpeak: snow settles on up-facing surfaces (WorldBuilder sets it per biome).
 global uniform float snow_cover;
+#include "res://src/world/clouds.gdshaderinc"
 uniform float snow_amount = 1.0;  // 0: never snowed on (build plots must stay readable)
 
 varying vec3 opos;
@@ -38,7 +39,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float lum = dot(ALBEDO, vec3(0.33));
 	float snow = snow_cover * snow_amount * smoothstep(0.5, 0.8, wn.y + (lum - 0.3) * 0.5);
-	ALBEDO = mix(ALBEDO, vec3(0.84, 0.88, 0.94), snow);
+	ALBEDO = mix(ALBEDO, vec3(0.84, 0.88, 0.94), snow) * cloud_shade((MODEL_MATRIX * vec4(opos, 1.0)).xyz, TIME);
 	ROUGHNESS = mix(roughness, 0.75, snow);
 	SPECULAR = 0.3;
 }
