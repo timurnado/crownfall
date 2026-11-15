@@ -1,6 +1,6 @@
 extends TestBase
-## Maze feel: full refund before the first wave and the walk-length label over
-## the maze preview.
+## Maze feel: full refund before the first wave, the walk-length label over the
+## maze preview and the one-tap "Again" build.
 
 
 func _field_sim() -> SimWorld:
@@ -59,3 +59,9 @@ func test_closing_the_path_has_no_walk_length() -> void:
 	eq(m.walk_length(m.index(6, 0)), INF, "closing the last gap: no walk")
 	check(m.preview_lines(m.index(6, 0)).is_empty(), "and no preview")
 
+
+func test_again_offers_the_last_type_this_level_has() -> void:
+	# The button itself is driven in tools/demo.tscn (one tap builds there).
+	eq(SimWorld.again_choice("", ["archer", "cannon"]), "", "nothing built yet: no Again")
+	eq(SimWorld.again_choice("cannon", ["archer", "cannon"]), "cannon", "the last type")
+	eq(SimWorld.again_choice("frost", ["archer", "cannon"]), "", "not offered on a level without it")

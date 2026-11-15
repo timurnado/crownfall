@@ -241,18 +241,12 @@ func select_slot(slot: int) -> void:
 		view.show_range(view.slot_world_pos(slot), float(sim.towers[slot].stats().range))
 		hud.show_tower(sim, slot)
 	else:
-		var again := again_choice(last_built, sim.level.towers)
+		var again := SimWorld.again_choice(last_built, sim.level.towers)
 		hud.show_build_menu(sim, again)
 		if sim.maze:
 			_show_cell(again)
 		elif again != "":
 			view.show_range(view.slot_world_pos(slot), float(sim.tower_defs[again].levels[0].range))
-
-
-## The tower type the build menu offers as "Again": the last one built, if
-## this level has it.
-static func again_choice(last: String, level_towers: Array) -> String:
-	return last if last != "" and last in level_towers else ""
 
 
 ## Open field: ghost, ring and the walk it would make for the chosen cell, and a

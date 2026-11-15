@@ -150,6 +150,12 @@ func can_build(slot: int, type_id: String) -> bool:
 		and block_reason(slot) == ""
 
 
+## The tower type the build menu offers as "Again": the last one built, if
+## this level has it.
+static func again_choice(last: String, level_towers: Array) -> String:
+	return last if last != "" and last in level_towers else ""
+
+
 ## Why a tower cannot stand on this slot whatever it costs: "" (it can),
 ## "fixed" (rock, spawn or gate cell), "occupied" (an enemy stands there) or
 ## "path" (it would leave a spawn or a walking enemy no way to the gate).
