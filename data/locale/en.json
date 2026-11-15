@@ -158,5 +158,7 @@
   "level.open_field": "Open field: build anywhere",
   "hint.start_field": "Ready? Tap Start wave. Enemies cross the meadow to the castle gate by the shortest way they can find.",
   "hud.repeat_build": "Again: %s",
-  "hud.full_refund": "Full refund until the first wave"
+  "hud.full_refund": "Full refund until the first wave",
+  "level.greenvale_meadow_03.name": "Willowbrook Fords",
+  "level.greenvale_meadow_04.name": "Old Rampart Green"
 }

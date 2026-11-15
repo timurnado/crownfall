@@ -42,9 +42,9 @@
 - [x] `tools/flow.tscn` starts the campaign on the meadow, `tools/demo.tscn` passes; draw calls at the widest zoom 68–79 (≤ 120) on the meadows (TECH.md)
 - [ ] Human playtest of the meadows on a phone: cell size for fingers, how much maze players build, gold and wave tuning
 - [x] Maze feel: full refund until the first wave, walk length and its change over the maze preview, one-tap "Again" build (`tests/test_maze_feel.gd`, `tools/demo.tscn`)
-- [ ] Greenvale Meadow 3 (Willowbrook Fords: creek with two fords) and 4 (Old Rampart Green: ruined wall, breaches) — written, **not committed** (left in the working tree, see below)
+- [x] Greenvale Meadow 3 (Willowbrook Fords: creek with two fords, no flyers) and 4 (Old Rampart Green: ruined wall with breaches, two entrances) after Meadow 2; written by `tools/levels/make_meadow_levels.py`; the creek cells match the carved creek, enemies cross at fords and breaches (`tests/test_meadows.gd`); both won by the bot without abilities, lost with no defence, a mix beats every single type (Meadow 4: 27–28 vs 20.8)
 
-**Kaldığımız yer (2026-11-15):** the maze-feel work is committed and pushed (80/80 tests, flow 20/20 and demo with no FAIL; both tools segfault on quit, also before this work). Left uncommitted in the working tree on the owner's machine: Meadow 3/4 (`data/levels/greenvale_meadow_03/04.json`, `tools/levels/make_meadow_levels.py`, `data/campaign.json`, their locale names, fords/creek/ruins in `flow_field.gd`, `data_loader.gd`, `terrain_field.gd`, `world_builder.gd`, `tools/meadow_scene.gd`). With them, 3 tests fail: Meadow 4 is won better by archers alone than by the best mix (`test_balance`, 15.80 vs 15.60), and `test_open_field` still expects Greenvale 1 right after Meadow 2 (campaign order and the old-save test need updating). `tests/test_meadows.gd`, named in the generator's docstring, was never written. Also uncommitted: the "Again" unit test in `test_maze_feel.gd` calls `Battle.again_choice`, but `Battle` does not compile under `-s` (no `Game` autoload), so it errors while the runner still prints "ok"; move `again_choice` to a class without autoloads or drop the test (demo covers the button). Next: fix these, then the phone playtest.
+**Kaldığımız yer (2026-11-15):** working through the owner's list of 2026-11-15 (see "Work plan of 2026-11-15" below). Done: 1 (Meadow 3/4).
 
 ## Risk register
 
@@ -65,6 +65,16 @@
 
 - Approve a paid image-to-3D tool (or a freelance 3D artist) for characters and towers.
 - Bundle ids / app names for App Store and AppGallery before the first device build.
+
+### Work plan of 2026-11-15 (owner's list; resume from the first unchecked item)
+
+- [x] 1. Finish Meadow 3 and 4 (campaign order tests, `tests/test_meadows.gd`, Meadow 4 balance in level data only)
+- [ ] 2. "Again" unit test without the `Game` autoload; the test runner counts a script that fails to load as FAIL
+- [ ] 3. Segfault when flow/demo quit: fix if it touches the game, else note the cause in TECH.md
+- [ ] 4. Frostpeak region: snowy mountain biome, 3 levels (one open field), unlocked by Ashen 3
+- [ ] 5. Daily challenge (date seed: level + modifier, one Crown Shard a day at most)
+- [ ] 6. Two-branch tier 3 for Ballista, Frost, Arcane and Venom
+- [ ] 7. If time allows: time of day per level and cloud shadows
 
 ## Next session (prepared 2026-11-14)
 

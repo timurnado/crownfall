@@ -158,5 +158,7 @@
   "level.open_field": "Açık arazi: her yere kurulur",
   "hint.start_field": "Hazır mısın? Dalgayı başlat. Düşmanlar çayırı bulabildikleri en kısa yoldan geçip kale kapısına yürür.",
   "hud.repeat_build": "Tekrar: %s",
-  "hud.full_refund": "İlk dalgaya kadar tam iade"
+  "hud.full_refund": "İlk dalgaya kadar tam iade",
+  "level.greenvale_meadow_03.name": "Söğütdere Geçitleri",
+  "level.greenvale_meadow_04.name": "Eski Sur Çayırı"
 }

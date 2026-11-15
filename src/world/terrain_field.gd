@@ -17,6 +17,10 @@ var plots: PackedVector2Array
 ## Open-field levels: the meadow grid (same data as the sim's), else null.
 var maze: FlowField
 var objective := Vector2.ZERO
+## A narrow, shallow creek (world.creek) instead of a broad river; its fords
+## (open field `fords`) rise to just above the water.
+var creek := false
+var fords: PackedVector2Array
 var _hills := FastNoiseLite.new()
 var _detail := FastNoiseLite.new()
 var _patch := FastNoiseLite.new()
@@ -42,6 +46,10 @@ func _init(level: Dictionary) -> void:
 			ground_routes.append(SimRoute.new(id, r.points, false, true))
 	if w.has("river"):
 		river = SimRoute.new("river", w.river, false, true)
+	creek = bool(w.get("creek", false))
+	if maze:
+		for f in level.field.get("fords", []):
+			fords.append(maze.centre(maze.index(int(f[0]), int(f[1]))))
 	for s in level.get("build_slots", []):
 		slots.append(Vector2(s[0], s[1]))
 		plots.append(Vector2(s[0], s[1]))
@@ -118,8 +126,20 @@ func height(x: float, z: float) -> float:
 	var dobj := objective.distance_to(p)
 	if dobj < 22.0:
 		h = lerpf(h, _road_bed(objective) + 0.2, smoothstep(22.0, 12.0, dobj))
-	# River channel.
+	# River channel (or a creek: narrow and shallow, fords nearly dry).
 	var dr := river_distance(p)
+	if creek:
+		if dr < 7.0:
+			h = lerpf(h, minf(h, 0.5), smoothstep(7.0, 2.6, dr))
+			# under water across the whole blocked cell band (WATER_REACH 2.3 m in
+			# tools/levels/make_meadow_levels.py, tests/test_meadows.gd)
+			h = lerpf(h, WATER_Y - 0.55, smoothstep(3.0, 2.0, dr))
+			var ford := 0.0
+			for f in fords:
+				ford = maxf(ford, smoothstep(4.6, 1.2, f.distance_to(p)))
+			if ford > 0.0:
+				h = lerpf(h, maxf(h, WATER_Y + 0.14 + _detail.get_noise_2dv(p * 3.0) * 0.06), ford)
+		return h
 	if dr < 16.0:
 		h = lerpf(h, minf(h, 1.0), smoothstep(16.0, 7.0, dr))
 		h -= smoothstep(6.5, 1.5, dr) * 4.6
@@ -148,6 +168,8 @@ func road_mask(p: Vector2) -> float:
 
 
 func river_mask(p: Vector2) -> float:
+	if creek:
+		return smoothstep(3.8, 2.2, river_distance(p))
 	return smoothstep(7.5, 4.0, river_distance(p))
 
 

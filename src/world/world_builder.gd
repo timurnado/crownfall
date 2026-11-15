@@ -365,7 +365,9 @@ func _rocks(root: Node3D) -> void:
 			rng.randi()  # was a shape pick; kept so the rest of the world places as before
 			xforms.append(Transform3D(b, Vector3(p.x, field.height(p.x, p.y) - 0.3 * s, p.y)))
 	_meadow_obstacles(xforms)
+	_ford_stones(xforms)
 	root.add_child(_multimesh(rock, xforms, "Rocks"))
+	_meadow_ruins(root)
 
 
 ## Open field: the cells nobody can build on or walk through get a boulder
@@ -375,14 +377,104 @@ func _meadow_obstacles(xforms: Array) -> void:
 	if field.maze == null:
 		return
 	for b in level.field.get("blocked", []):
-		if b.size() > 2 and b[2] == "shrub":
-			continue
+		if b.size() > 2 and b[2] in ["shrub", "water", "wall", "ruin"]:
+			continue  # thickets (_shrub_cells), the creek itself, ruins (_meadow_ruins)
 		var c := field.maze.centre(field.maze.index(int(b[0]), int(b[1])))
 		for k in 3:
 			var p := c + Vector2(rng.randf_range(-0.8, 0.8), rng.randf_range(-0.8, 0.8))
 			var s := rng.randf_range(1.5, 2.0) * (1.0 if k == 0 else 0.65)
 			var bas := Basis.from_euler(Vector3(rng.randf() * 0.4, rng.randf() * TAU, rng.randf() * 0.4)).scaled(Vector3(s * 1.2, s * rng.randf_range(0.6, 0.85), s))
 			xforms.append(Transform3D(bas, Vector3(p.x, field.height(p.x, p.y) - 0.25 * s, p.y)))
+
+
+## Open field: flat stepping stones across each ford, so the crossing reads.
+func _ford_stones(xforms: Array) -> void:
+	if field.maze == null or field.river == null:
+		return
+	for f in field.fords:
+		# across the creek = the way its distance grows fastest
+		var e := 0.5
+		var across := Vector2(field.river_distance(f + Vector2(e, 0)) - field.river_distance(f - Vector2(e, 0)),
+			field.river_distance(f + Vector2(0, e)) - field.river_distance(f - Vector2(0, e))).normalized()
+		if across == Vector2.ZERO:
+			across = Vector2(1, 0)
+		var along := Vector2(-across.y, across.x)
+		for k in 7:
+			var p := f + across * (k - 3) * 0.95 + along * rng.randf_range(-0.9, 0.9)
+			var s := rng.randf_range(0.5, 0.75)
+			var bas := Basis.from_euler(Vector3(rng.randf() * 0.15, rng.randf() * TAU, rng.randf() * 0.15)).scaled(Vector3(s * 1.3, s * 0.32, s))
+			xforms.append(Transform3D(bas, Vector3(p.x, field.height(p.x, p.y) - 0.04, p.y)))
+
+
+## Open field: the broken curtain wall ("wall" cells) and fallen masonry ("ruin"
+## cells), baked into one mesh (a draw call per material).
+func _meadow_ruins(root: Node3D) -> void:
+	if field.maze == null:
+		return
+	var walls := {}
+	var ruins := []
+	for b in level.field.get("blocked", []):
+		if b.size() > 2 and b[2] == "wall":
+			walls[Vector2i(int(b[0]), int(b[1]))] = true
+		elif b.size() > 2 and b[2] == "ruin":
+			ruins.append(Vector2i(int(b[0]), int(b[1])))
+	if walls.is_empty() and ruins.is_empty():
+		return
+	var m := Structures.mats()
+	var a := MeshKit.Assembly.new()
+	var mz := field.maze
+	for cell in walls:
+		var c := mz.centre(mz.index(cell.x, cell.y))
+		var ns := walls.has(cell + Vector2i(0, 1)) or walls.has(cell - Vector2i(0, 1))
+		var ew := walls.has(cell + Vector2i(1, 0)) or walls.has(cell - Vector2i(1, 0))
+		var dirs: Array[Vector2i] = []
+		if ns or not ew:
+			dirs.append(Vector2i(0, 1))
+		if ew:
+			dirs.append(Vector2i(1, 0))
+		for d in dirs:
+			# a run of rough blocks along the wall line, crumbling toward a breach
+			var end_a := not walls.has(cell - d)
+			var end_b := not walls.has(cell + d)
+			var steps := 5
+			for k in steps:
+				var t := (k + 0.5) / steps - 0.5
+				var along := Vector2(d.x, d.y) * t * mz.cell
+				var p := c + along
+				var hgt := rng.randf_range(2.2, 3.2)
+				if (end_a and t < -0.2) or (end_b and t > 0.2):
+					hgt *= rng.randf_range(0.35, 0.6)
+				var g := field.height(p.x, p.y)
+				var sz := Vector3(1.5, hgt, mz.cell / steps + 0.08) if d.x == 0 else Vector3(mz.cell / steps + 0.08, hgt, 1.5)
+				a.add(MeshKit.box(sz), MeshKit.at(Vector3(p.x, g + hgt * 0.5 - 0.3, p.y), Vector3(0, rng.randf_range(-2, 2), 0)), m.rubble)
+				# coping stones left on the better-kept stretches
+				if hgt > 2.6 and rng.randf() < 0.6:
+					a.add(MeshKit.box(Vector3(sz.x * 0.9 + 0.15, 0.3, sz.z * 0.9 + 0.15)), MeshKit.at(Vector3(p.x, g + hgt - 0.15, p.y)), m.dressed)
+			# blocks fallen off the breach ends
+			for side in [[end_a, -1.0], [end_b, 1.0]]:
+				if side[0]:
+					for k in 3:
+						var off: Vector2 = Vector2(d.x, d.y) * side[1] * rng.randf_range(0.6, 1.6) + Vector2(d.y, d.x) * rng.randf_range(-1.2, 1.2)
+						var q: Vector2 = c + off
+						var bs := rng.randf_range(0.45, 0.75)
+						a.add(MeshKit.box(Vector3(bs * 1.4, bs, bs)), MeshKit.at(Vector3(q.x, field.height(q.x, q.y) + bs * 0.35, q.y), Vector3(rng.randf_range(-20, 20), rng.randf() * 360.0, rng.randf_range(-20, 20))), m.dressed)
+	for cell in ruins:
+		var c := mz.centre(mz.index(cell.x, cell.y))
+		var g := field.height(c.x, c.y)
+		# a broken column on a plinth, and drums and blocks tumbled beside it
+		a.add(MeshKit.box(Vector3(2.0, 0.5, 2.0)), MeshKit.at(Vector3(c.x, g + 0.1, c.y), Vector3(0, rng.randf() * 90.0, 0)), m.dressed)
+		var ch := rng.randf_range(1.2, 2.6)
+		a.add(MeshKit.cyl(0.55, 0.5, ch, 10), MeshKit.at(Vector3(c.x, g + 0.35 + ch * 0.5, c.y), Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4))), m.castle)
+		for k in 3:
+			var q := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.9, 1.5)
+			if k == 0:
+				a.add(MeshKit.cyl(0.52, 0.52, 0.8, 10), MeshKit.at(Vector3(q.x, field.height(q.x, q.y) + 0.45, q.y), Vector3(90, rng.randf() * 360.0, 0)), m.castle)
+			else:
+				var bs := rng.randf_range(0.4, 0.7)
+				a.add(MeshKit.box(Vector3(bs * 1.5, bs, bs)), MeshKit.at(Vector3(q.x, field.height(q.x, q.y) + bs * 0.35, q.y), Vector3(rng.randf_range(-15, 15), rng.randf() * 360.0, rng.randf_range(-15, 15))), m.rubble)
+	var mi := a.instance()
+	mi.name = "Ruins"
+	root.add_child(mi)
 
 
 func _shrub_cells() -> Array:

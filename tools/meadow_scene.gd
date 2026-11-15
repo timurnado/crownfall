@@ -4,7 +4,8 @@ extends Node
 ## a legal cell (green ghost, preview of the new walk), a cell that would close
 ## the path (red, warning), the bot's maze with a wave walking it, and the
 ## second meadow. Uses its own save file, never the player's.
-##   godot --path . res://tools/meadow_scene.tscn -- out=/tmp/meadow [level=greenvale_meadow_01]
+##   godot --path . res://tools/meadow_scene.tscn -- out=/tmp/meadow [only=new]
+## (only=new: just the creek and ruined-wall meadows, 3 and 4)
 
 var out := "/tmp/meadow"
 var battle: Battle
@@ -13,16 +14,22 @@ const SAVE := "user://meadow_scene_save.json"
 
 
 func _ready() -> void:
+	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="):
 			out = a.substr(4)
+		if a.begins_with("only="):
+			only = a.substr(5)
 	DirAccess.make_dir_recursive_absolute(out)
 	_clear_save()
 	Game.save = SaveGame.new(SAVE)
 	for id in Game.db.enemies:
 		Game.save.data.seen_enemies[id] = true
-	await _meadow_one()
-	await _meadow_two()
+	if only == "":
+		await _meadow_one()
+		await _meadow_two()
+	await _meadow_new("greenvale_meadow_03", "09_creek")
+	await _meadow_new("greenvale_meadow_04", "11_ruins")
 	print("\n".join(log_lines))
 	_clear_save()
 	get_tree().quit()
@@ -118,6 +125,33 @@ func _meadow_two() -> void:
 	battle.start_wave()
 	await _wait(8.0)
 	await _shot("08_meadow2_wave")
+
+
+## Meadows 3 and 4: the empty field from afar, the "Again" build with the walk
+## label, then the bot's maze with a wave crossing (the creek's fords, the wall's breaches).
+func _meadow_new(level_id: String, shot: String) -> void:
+	await _open(level_id)
+	var sim := battle.sim
+	battle.cam.zoom_by(3.0)
+	await _wait(0.8)
+	await _shot(shot + "_empty")
+	sim.gold = 100000
+	var cells := BalanceBot.maze_cells(sim)
+	for step in cells.slice(0, 18):
+		sim.build_tower(step, ["archer", "cannon", "archer"][step % 3])
+	battle.last_built = "archer"
+	var next: int = cells[18] if cells.size() > 18 else _cell_beside_path(sim)
+	await _tap_cell(next)
+	_expect(battle.hud.repeat_btn != null, "%s: Again offered" % level_id)
+	_expect(battle.view.walk_label_text != "", "%s: walk label %s" % [level_id, battle.view.walk_label_text])
+	await _shot(shot + "_again")
+	battle.deselect()
+	battle.cam.zoom_by(3.0)
+	battle.speed = 2
+	battle.start_wave()
+	await _wait(4.5)
+	_expect(not sim.enemies.is_empty() or sim.stats.kills > 0, "%s: enemies walking" % level_id)
+	await _shot(shot + "_wave")
 
 
 func _cell_beside_path(sim: SimWorld) -> int:

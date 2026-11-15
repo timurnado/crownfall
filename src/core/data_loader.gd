@@ -194,6 +194,7 @@ static func _validate_field(id: String, lv: Dictionary, db: Dictionary) -> Packe
 			errs.append("level %s: spawn %s needs cells and an entry" % [id, sid])
 	cells.append_array(f.goals)
 	cells.append_array(f.get("blocked", []))
+	cells.append_array(f.get("fords", []))
 	for c in cells:
 		if int(c[0]) < 0 or int(c[1]) < 0 or int(c[0]) >= cols or int(c[1]) >= rows:
 			errs.append("level %s: field cell %s off the grid" % [id, c])
@@ -209,6 +210,12 @@ static func _validate_field(id: String, lv: Dictionary, db: Dictionary) -> Packe
 				errs.append("level %s: spawn cell %s is blocked" % [id, b])
 		if i in ff.goals:
 			errs.append("level %s: goal cell %s is blocked" % [id, b])
+	for fd in f.get("fords", []):
+		if ff.blocked[ff.index(int(fd[0]), int(fd[1]))] != 0:
+			errs.append("level %s: ford %s is also blocked" % [id, fd])
+	for b in f.get("blocked", []):
+		if b.size() > 2 and b[2] not in ["shrub", "water", "wall", "ruin"]:
+			errs.append("level %s: unknown obstacle kind %s" % [id, b[2]])
 	for sid in ff.spawns:
 		if ff.contains(ff.spawns[sid].entry):
 			errs.append("level %s: spawn %s entry must lie outside the field (in the forest)" % [id, sid])

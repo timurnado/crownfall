@@ -1,9 +1,9 @@
 extends TestBase
 ## Open-field (maze) levels: towers on any meadow cell shape the enemies' path
 ## (FlowField), the path can never be closed, walkers reroute smoothly, flyers
-## ignore the maze, and the two meadow levels open the campaign.
+## ignore the maze, and the four meadow levels open the campaign.
 
-const MEADOWS := ["greenvale_meadow_01", "greenvale_meadow_02"]
+const MEADOWS := ["greenvale_meadow_01", "greenvale_meadow_02", "greenvale_meadow_03", "greenvale_meadow_04"]
 
 
 ## A small open field for rule tests: 10 x 6 cells, west spawn, east gate.
@@ -28,8 +28,8 @@ func test_meadow_levels_validate_and_open_the_campaign() -> void:
 	var errs := DataLoader.validate(db())
 	check(errs.is_empty(), "data valid: %s" % [errs])
 	var greenvale: Array = db().campaign.regions[0].levels
-	eq(greenvale.slice(0, 2), MEADOWS, "the meadows open Greenvale")
-	eq(greenvale[2], "greenvale_01", "the road levels follow")
+	eq(greenvale.slice(0, MEADOWS.size()), MEADOWS, "the meadows open Greenvale")
+	eq(greenvale[MEADOWS.size()], "greenvale_01", "the road levels follow")
 	for id in MEADOWS:
 		var lv: Dictionary = db().levels[id]
 		eq(lv.mode, "open_field", "%s is an open field" % id)
@@ -38,6 +38,10 @@ func test_meadow_levels_validate_and_open_the_campaign() -> void:
 	eq(db().levels[MEADOWS[0]].field.spawns.size(), 1, "first meadow: one spawn")
 	eq(db().levels[MEADOWS[1]].waves.size(), 10, "second meadow: 10 waves")
 	check(db().levels[MEADOWS[1]].field.spawns.size() == 2 or db().levels[MEADOWS[1]].field.get("blocked", []).size() >= 6, "second meadow: two spawns or obstacles")
+	eq(db().levels[MEADOWS[2]].waves.size(), 10, "third meadow: 10 waves")
+	check(not db().levels[MEADOWS[2]].field.get("fords", []).is_empty(), "third meadow: a creek with fords")
+	eq(db().levels[MEADOWS[3]].waves.size(), 10, "fourth meadow: 10 waves")
+	eq(db().levels[MEADOWS[3]].field.spawns.size(), 2, "fourth meadow: two entrances")
 
 
 func test_every_cell_is_a_slot_and_rocks_spawns_and_gates_are_not_buildable() -> void:
@@ -241,7 +245,12 @@ func test_old_saves_keep_their_levels_open() -> void:
 	# A new player starts on the first meadow.
 	var fresh := SaveGame.new("user://test_meadow_fresh.json")
 	check(fresh.is_open(order, order[0]) and order[0] == "greenvale_meadow_01", "new players start on the meadow")
-	check(not fresh.is_open(order, "greenvale_01"), "and reach Greenvale 1 after both meadows")
+	check(not fresh.is_open(order, "greenvale_01"), "and reach Greenvale 1 after the meadows")
 	fresh.record_result("greenvale_meadow_01", 2)
 	fresh.record_result("greenvale_meadow_02", 1)
-	check(fresh.is_open(order, "greenvale_01"), "Greenvale 1 opens after the second meadow")
+	check(fresh.is_open(order, "greenvale_meadow_03"), "the third meadow opens after the second")
+	check(not fresh.is_open(order, "greenvale_01"), "Greenvale 1 still waits")
+	fresh.record_result("greenvale_meadow_03", 1)
+	check(fresh.is_open(order, "greenvale_meadow_04"), "the fourth meadow opens after the third")
+	fresh.record_result("greenvale_meadow_04", 1)
+	check(fresh.is_open(order, "greenvale_01"), "Greenvale 1 opens after the fourth meadow")

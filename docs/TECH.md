@@ -49,8 +49,8 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 
 | Item | Budget | Vertical slice today |
 |---|---|---|
-| Triangles in view | ≤ 700k | medium 505k–580k (meadows 500k–542k), low 350k–410k (meadows 314k–384k), high ~780k–800k (desktop only); foliage dominates. 150 enemies: medium 610k–664k with low-detail unit meshes (see below) |
-| Draw calls (incl. shadow pass) | ≤ 120 | medium 71–89, low 68–78 (18 towers + a wave); 40 extra enemies: medium ≤ 110 (2026-11-14, see below). Open-field meadows with the bot's full maze (23–26 towers + a wave), far / default / near: Meadow 1 medium 79 / 85 / 67, low 73 / 72 / 68; Meadow 2 medium 75 / 72 / 60, low 68 / 67 / 57 (Greenvale 1 the same run: medium 86 / 83 / 73). Grid, path and preview lines are one mesh each |
+| Triangles in view | ≤ 700k | medium 505k–580k (meadows 500k–547k), low 350k–410k (meadows 314k–384k), high ~780k–800k (desktop only); foliage dominates. 150 enemies: medium 610k–664k with low-detail unit meshes (see below) |
+| Draw calls (incl. shadow pass) | ≤ 120 | medium 71–89, low 68–78 (18 towers + a wave); 40 extra enemies: medium ≤ 110 (2026-11-14, see below). Open-field meadows with the bot's full maze (23–26 towers + a wave), far / default / near: Meadow 1 medium 79 / 85 / 67, low 73 / 72 / 68; Meadow 2 medium 75 / 72 / 60, low 68 / 67 / 57; Meadow 3 (creek) medium 85 / 79 / 66, low 78 / 70 / 63; Meadow 4 (ruined wall) medium 85 / 83 / 69, low 79 / 78 / 66 (Greenvale 1 the same run: medium 86 / 83 / 73). Grid, path and preview lines are one mesh each |
 | Active enemies | 150 | sim cost is linear, ~2.7k range checks per tick at 18 towers |
 | Textures | ≤ 120 MB VRAM | 20 × 1k maps + 3 leaf atlases, ASTC on device |
 | Particles/FX | one draw per effect look | `FxBatch`: every live particle of a look in one MultiMesh (cap 256 each), CPU-simulated; floating texts capped at 12 |

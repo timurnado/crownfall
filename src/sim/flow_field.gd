@@ -8,7 +8,9 @@ extends RefCounted
 ## Level data (`field` block, see data/levels/greenvale_meadow_01.json):
 ##   rect [x0, z0, x1, z1] (metres), cell (metres), gate [x, z],
 ##   spawns {id: {cells: [[c, r], ...], entry: [x, z]}}, goals [[c, r], ...],
-##   blocked [[c, r], ...] (rocks, shrubs: nobody builds or walks there).
+##   blocked [[c, r(, kind)], ...] (nobody builds or walks there; kind is only
+##   for the look: rock by default, "shrub", "water", "wall", "ruin"),
+##   fords [[c, r], ...] (shallow crossings of a creek: walkable, never built on).
 ## Cell index = r * cols + c; it doubles as the build slot index in SimWorld.
 ## Integer costs (10 straight, 14 diagonal) and a fixed neighbour order keep it
 ## deterministic.
@@ -44,6 +46,8 @@ func _init(def: Dictionary) -> void:
 	for b in def.get("blocked", []):
 		blocked[index(int(b[0]), int(b[1]))] = 1
 		fixed[index(int(b[0]), int(b[1]))] = 1
+	for f in def.get("fords", []):
+		fixed[index(int(f[0]), int(f[1]))] = 1
 	for g in def.goals:
 		goals.append(index(int(g[0]), int(g[1])))
 		fixed[goals[-1]] = 1
