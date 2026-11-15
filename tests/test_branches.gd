@@ -1,8 +1,12 @@
 extends TestBase
-## Tier-3 branches (Archer: Marksman / Arrow Volley, Cannon: Mortar / Fire Bomb).
+## Tier-3 branches: every tower picks one of two at tier 3 (Archer: Marksman /
+## Arrow Volley, Cannon: Mortar / Fire Bomb, Ballista: Siege / Repeater, Frost:
+## Deep Freeze / Blizzard, Arcane: Prism / Sunlance, Venom: Plague / Acid).
+
+const TOWERS := ["archer", "cannon", "ballista", "frost", "arcane", "venom"]
 
 func test_both_branches_build_and_refund() -> void:
-	for id in ["archer", "cannon"]:
+	for id in TOWERS:
 		var def: Dictionary = db().towers[id]
 		check(def.has("branches") and def.branches.size() == 2, "%s has two branches" % id)
 		for bid in def.branches:
@@ -29,12 +33,22 @@ func test_both_branches_build_and_refund() -> void:
 			eq(s.gold, gold + int(floor(invested * float(db().economy.sell_refund))), "%s refund paid" % bid)
 
 
-func test_other_towers_keep_three_plain_tiers() -> void:
-	var s := mini_sim([], 2000)
-	s.build_tower(0, "frost")
-	check(s.upgrade_tower(0) and s.upgrade_tower(0), "frost upgrades twice without a branch")
-	eq(s.towers[0].level, 2, "frost tier 3")
-	check(not s.towers[0].can_upgrade(), "frost maxed")
+func test_every_tower_branches_at_tier_three() -> void:
+	# (until 2026-11-15 Ballista, Frost, Arcane and Venom had a plain tier 3)
+	var keys: Array = db().towers.keys().filter(func(k): return not k.begins_with("_"))
+	keys.sort()
+	var want: Array = TOWERS.duplicate()
+	want.sort()
+	eq(keys, want, "the six towers")
+	for id in TOWERS:
+		var def: Dictionary = db().towers[id]
+		eq(def.levels.size(), 2, "%s: two plain tiers" % id)
+		eq(def.get("branches", {}).size(), 2, "%s: two branches" % id)
+		var s := mini_sim([], 2000)
+		s.build_tower(0, id)
+		check(s.upgrade_tower(0), "%s tier 2" % id)
+		check(not s.upgrade_tower(0), "%s: tier 3 needs a branch" % id)
+		eq(s.towers[0].level, 1, "%s stays tier 2" % id)
 
 
 func _branched(sim: SimWorld, slot: int, id: String, bid: String) -> SimTower:
@@ -94,6 +108,47 @@ func test_mortar_reach_and_fire_bomb_burn() -> void:
 	check(brute.health < hp, "took damage")
 
 
+func test_new_branches_do_what_they_say() -> void:
+	var t: Dictionary = db().towers
+	var siege: Dictionary = t.ballista.branches.siege
+	var rep: Dictionary = t.ballista.branches.repeater
+	eq(float(siege.armor_pierce), 1.0, "siege bolts ignore all armour")
+	check(float(siege.damage) > float(t.ballista.levels[1].damage) * 3.0 and float(siege.range) > float(rep.range), "siege: heavy and far")
+	eq(int(rep.get("multishot", 1)), 2, "repeater: two bolts")
+	check(float(rep.cooldown) < float(t.ballista.levels[1].cooldown) * 0.6, "repeater reloads fast")
+	var gl: Dictionary = t.frost.branches.glacier
+	var bz: Dictionary = t.frost.branches.blizzard
+	check(float(gl.slow) > float(bz.slow) and float(gl.slow_duration) > float(bz.slow_duration), "deep freeze slows harder and longer")
+	check(float(bz.splash) > float(gl.splash) * 1.8, "blizzard covers far more ground")
+	eq(int(t.arcane.branches.prism.get("multishot", 1)), 3, "prism: three beams")
+	check(float(t.arcane.branches.sunlance.damage) > float(t.arcane.branches.prism.damage) * 3.0, "sunlance: one heavy beam")
+	var pl: Dictionary = t.venom.branches.plague
+	var ac: Dictionary = t.venom.branches.acid
+	check(float(pl.splash) > float(ac.splash) * 2.0 and float(pl.poison_duration) > float(ac.poison_duration), "plague: wide and lasting")
+	check(float(ac.poison_dps) > float(pl.poison_dps) * 2.0, "acid: the strongest poison")
+	# in play: a prism tower hits three enemies with one volley, a repeater two
+	for pair in [["arcane", "prism", 3], ["ballista", "repeater", 2]]:
+		var s := mini_sim([], 3000)
+		_branched(s, 1, pair[0], pair[1])
+		for d in [14.0, 17.0, 20.0, 23.0]:
+			s.spawn_enemy("orc_guard", "r", d)
+		s.step(1.0 / 30.0)
+		var targets := {}
+		for ev in s.events:
+			if ev.t == "shot":
+				targets[ev.target] = true
+		eq(targets.size(), pair[2], "%s: one volley, %d targets" % [pair[1], pair[2]])
+	# a Deep Freeze tower slows an orc by 70 %
+	var s2 := mini_sim([], 3000)
+	_branched(s2, 1, "frost", "glacier")
+	var orc := s2.spawn_enemy("orc_guard", "r", 18.0)
+	for i in 60:
+		s2.step(1.0 / 30.0)
+		if orc.slow_time > 0.0:
+			break
+	near(orc.slow_factor, float(gl.slow), "deep freeze slow", 0.01)
+
+
 func test_save_format_unchanged_by_branches() -> void:
 	# Branches live only inside a battle; a save written before them (v2) loads as is.
 	var p := "user://test_branch_save.json"
@@ -114,7 +169,7 @@ func test_save_format_unchanged_by_branches() -> void:
 func test_bot_wins_a_level_with_every_branch() -> void:
 	# A player who builds eight towers and upgrades them (instead of filling every
 	# slot) reaches tier 3; every branch must carry such a run to victory somewhere.
-	for id in ["archer", "cannon"]:
+	for id in TOWERS:
 		for bid in db().towers[id].branches:
 			var won := ""
 			for level_id in db().levels:

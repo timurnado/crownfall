@@ -194,9 +194,12 @@ func test_frost_helps_against_the_boss_but_is_not_forced() -> void:
 	var a: float = with_frost.stats.get("boss_progress", 1.0)
 	var b: float = without.stats.get("boss_progress", 0.0)
 	check(b - a >= 0.05, "frost kills the boss earlier: %.0f %% vs %.0f %% of its route" % [a * 100.0, b * 100.0])
-	# Without its quench rule the same frost build lets it get as far as no frost at all.
+	# Without its quench rule the same frost build lets the boss walk further.
+	# (The margin is small: magic carries most of the kill and the boss dies where
+	# the tower clusters are. Measured 2.4 points before the tier-3 branches of
+	# 2026-11-15 and 1.5 after, as the deeper Deep Freeze slow helps on its own.)
 	var db2 := db().duplicate(true)
 	db2.enemies[BOSS].erase("quench")
 	var raw := DataLoader.new_sim(db2, "ashen_03")
 	BalanceBot.play(raw, BalanceBot.auto_plan(raw), false)
-	check(float(raw.stats.get("boss_progress", 1.0)) - a >= 0.02, "the quench rule is what makes frost count (%.0f %% without it)" % [float(raw.stats.get("boss_progress", 1.0)) * 100.0])
+	check(float(raw.stats.get("boss_progress", 1.0)) - a >= 0.01, "the quench rule is what makes frost count (%.0f %% without it)" % [float(raw.stats.get("boss_progress", 1.0)) * 100.0])

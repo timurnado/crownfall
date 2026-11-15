@@ -37,7 +37,11 @@ static func _mats() -> Dictionary:
 
 ## Banner colour of each tier-3 branch (the base tower's accent otherwise).
 const BRANCH_ACCENT := {"marksman": Color(0.2, 0.38, 0.22), "volley": Color(0.62, 0.16, 0.14),
-	"mortar": Color(0.62, 0.48, 0.18), "firebomb": Color(0.86, 0.36, 0.1)}
+	"mortar": Color(0.62, 0.48, 0.18), "firebomb": Color(0.86, 0.36, 0.1),
+	"siege": Color(0.3, 0.3, 0.34), "repeater": Color(0.72, 0.56, 0.2),
+	"glacier": Color(0.2, 0.36, 0.7), "blizzard": Color(0.86, 0.92, 0.98),
+	"prism": Color(0.3, 0.7, 0.86), "sunlance": Color(0.92, 0.7, 0.2),
+	"plague": Color(0.36, 0.42, 0.16), "acid": Color(0.78, 0.82, 0.12)}
 const MARKSMAN_LIFT := 1.5
 
 
@@ -73,7 +77,12 @@ static func build(type_id: String, level: int, branch := "") -> Node3D:
 					_volley_bays(body)
 		"ballista":
 			head_y = _ballista_base(body)
-			_ballista_head(head, level)
+			match branch:
+				"siege": _ballista_head(head, 3)  # a longer, heavier bow with an iron mantlet
+				"repeater":
+					_ballista_head(head, level)
+					_repeater_magazine(head)
+				_: _ballista_head(head, level)
 		"cannon":
 			head_y = _cannon_base(body, level)
 			match branch:
@@ -82,9 +91,21 @@ static func build(type_id: String, level: int, branch := "") -> Node3D:
 					_cannon_head(head, level, true)
 					_braziers(body)
 				_: _cannon_head(head, level)
-		"frost": _frost(body, level)
-		"arcane": _arcane(body, level)
-		"venom": _venom(body, level)
+		"frost":
+			_frost(body, level)
+			match branch:
+				"glacier": _glacier_crown(body)
+				"blizzard": _blizzard_ring(body)
+		"arcane":
+			_arcane(body, level)
+			match branch:
+				"prism": _prism_orbs(body)
+				"sunlance": _sunlance_spire(body)
+		"venom":
+			_venom(body, level)
+			match branch:
+				"plague": _plague_vents(body)
+				"acid": _acid_tanks(body)
 	_banners(body, type_id, level, branch)
 	var root := Node3D.new()
 	var bi := body.instance()
@@ -416,6 +437,81 @@ static func _arcane(a: MeshKit.Assembly, level: int) -> void:
 	torus.outer_radius = 0.88
 	a.add(torus, MeshKit.at(Vector3(0, 7.15, 0), Vector3(70, 0, 20)), m.arcane)
 	a.add(MeshKit.cyl(0.5, 0.75, 0.25, 8), MeshKit.at(Vector3(0, 5.8, 0)), m.stone)
+
+
+# ---------------------------------------------------- tier-3 branch parts
+# Each branch adds a part that reads from the default camera distance.
+
+## Repeating Ballista: a box magazine of bolts over the rail.
+static func _repeater_magazine(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	a.add(MeshKit.box(Vector3(0.62, 0.42, 0.9)), MeshKit.at(Vector3(0, 1.82, 0.2)), m.beam)
+	for x in [-0.18, 0.0, 0.18]:
+		a.add(MeshKit.cyl(0.04, 0.04, 1.2, 6), MeshKit.at(Vector3(x, 2.1, 0.25), Vector3(90, 0, 0)), m.wood)
+		a.add(MeshKit.cyl(0.0, 0.07, 0.18, 6), MeshKit.at(Vector3(x, 2.1, 0.92), Vector3(90, 0, 0)), m.iron)
+	a.add(MeshKit.box(Vector3(0.7, 0.06, 0.96)), MeshKit.at(Vector3(0, 2.04, 0.2)), m.iron)
+
+
+## Deep Freeze: a great dark-blue crystal and a frozen collar at the crown.
+static func _glacier_crown(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	var shard := PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.6, 0.7), Vector2(0.5, 2.4), Vector2(0.0, 3.5)])
+	a.add(MeshKit.lathe(shard, 6, 0.0), MeshKit.at(Vector3(0, 6.2, 0)), m.ice_glow)
+	for i in 6:
+		var ang := i * TAU / 6.0
+		a.add(MeshKit.cyl(0.22, 0.0, 1.1, 5), Transform3D(Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, deg_to_rad(35.0)), Vector3(sin(ang), 0, cos(ang)) * 1.0 + Vector3(0, 5.9, 0)), m.ice)
+
+
+## Blizzard: a ring of crystals floating wide around the crown.
+static func _blizzard_ring(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	var crystal := PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.22, 0.3), Vector2(0.18, 0.9), Vector2(0.0, 1.3)])
+	for i in 8:
+		var ang := i * TAU / 8.0
+		var p := Vector3(cos(ang), 0, sin(ang)) * 2.0 + Vector3(0, 6.6 + 0.35 * sin(ang * 3.0), 0)
+		a.add(MeshKit.lathe(crystal, 5, 0.0), Transform3D(Basis(Vector3.UP, ang).rotated(Vector3(cos(ang), 0, sin(ang)), 0.5), p), m.ice)
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.95
+	torus.outer_radius = 2.02
+	a.add(torus, MeshKit.at(Vector3(0, 6.6, 0)), m.ice_glow)
+
+
+## Prism Spire: three small orbs circling the great one.
+static func _prism_orbs(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	for i in 3:
+		var ang := i * TAU / 3.0 + 0.5
+		a.add(MeshKit.sphere(0.26, 12), MeshKit.at(Vector3(cos(ang), 0, sin(ang)) * 1.35 + Vector3(0, 7.5, 0)), m.arcane)
+		a.add(MeshKit.cyl(0.04, 0.04, 1.0, 6), MeshKit.at(Vector3(cos(ang), 0, sin(ang)) * 0.85 + Vector3(0, 7.3, 0), Vector3(0, -rad_to_deg(ang), 60)), m.bronze)
+
+
+## Sunlance: a tall gilded spike above the orb.
+static func _sunlance_spire(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	a.add(MeshKit.cyl(0.2, 0.0, 2.6, 8), MeshKit.at(Vector3(0, 8.95, 0)), m.bronze)
+	a.add(MeshKit.cyl(0.32, 0.32, 0.12, 8), MeshKit.at(Vector3(0, 7.75, 0)), m.bronze)
+	for i in 4:
+		var ang := i * TAU / 4.0
+		a.add(MeshKit.box(Vector3(0.08, 0.7, 0.08)), MeshKit.at(Vector3(cos(ang), 0, sin(ang)) * 0.3 + Vector3(0, 8.1, 0), Vector3(0, 0, 0)), m.ember)
+
+
+## Plague Cauldron: chimney vents breathing poison on the roof corners.
+static func _plague_vents(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	for c in [Vector2(1.2, 1.2), Vector2(-1.2, -1.2), Vector2(1.2, -1.2)]:
+		a.add(MeshKit.cyl(0.22, 0.26, 1.3, 8), MeshKit.at(Vector3(c.x, 6.4, c.y)), m.iron)
+		a.add(MeshKit.cyl(0.2, 0.2, 0.05, 8), MeshKit.at(Vector3(c.x, 7.06, c.y)), m.venom)
+
+
+## Acid Spitter: a big copper tank and a nozzle over the cauldron.
+static func _acid_tanks(a: MeshKit.Assembly) -> void:
+	var m := _mats()
+	var tank := PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.5, 0.06), Vector2(0.6, 0.4), Vector2(0.6, 1.6), Vector2(0.4, 1.9), Vector2(0.1, 2.0)])
+	a.add(MeshKit.lathe(tank, 14), MeshKit.at(Vector3(-1.75, 3.6, 0.7)), m.copper)
+	a.add(MeshKit.box(Vector3(0.6, 0.12, 0.7)), MeshKit.at(Vector3(-1.62, 3.58, 0.7)), m.beam)
+	var pipe := PackedVector3Array([Vector3(-1.7, 5.5, 0.7), Vector3(-1.3, 7.4, 0.5), Vector3(-0.4, 7.7, 0.2), Vector3(0.1, 7.3, 0.0)])
+	a.add(MeshKit.tube(pipe, PackedFloat32Array([0.09, 0.09, 0.08, 0.07]), 6), Transform3D.IDENTITY, m.copper)
+	a.add(MeshKit.cyl(0.13, 0.06, 0.3, 8), MeshKit.at(Vector3(0.1, 7.15, 0.0)), m.bronze)
 
 
 # --------------------------------------------------------------- venom
