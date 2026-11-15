@@ -450,6 +450,8 @@ func show_tower(sim: SimWorld, slot: int) -> void:
 	sell.pressed.connect(func(): sell_pressed.emit())
 	row.add_child(sell)
 	_context_body.add_child(row)
+	if sim.full_refund():
+		_context_body.add_child(UiKit.label(tr("hud.full_refund"), 14, UiKit.DIM))
 
 
 func show_enemy(sim: SimWorld, e: SimEnemy) -> void:

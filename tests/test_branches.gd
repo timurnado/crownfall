@@ -20,6 +20,7 @@ func test_both_branches_build_and_refund() -> void:
 			eq(s.gold, gold - int(def.branches[bid].cost), "%s costs its own price" % bid)
 			eq(t.stats(), def.branches[bid], "%s uses its own stats" % bid)
 			check(not t.can_upgrade(), "%s is the last tier" % bid)
+			s.start_wave()  # the refund rate applies once the first wave has started
 			var invested := int(def.levels[0].cost) + int(def.levels[1].cost) + int(def.branches[bid].cost)
 			eq(t.invested, invested, "%s invested" % bid)
 			eq(s.sell_value(0), int(floor(invested * float(db().economy.sell_refund))), "%s sell value" % bid)

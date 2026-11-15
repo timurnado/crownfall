@@ -16,6 +16,8 @@ func test_build_upgrade_sell_economy() -> void:
 	check(not s.build_tower(0, "cannon"), "occupied slot rejected")
 	check(s.upgrade_tower(0), "upgrade")
 	eq(s.towers[0].level, 1, "level")
+	eq(s.sell_value(0), 130, "full refund before the first wave")
+	s.start_wave()
 	var before := s.gold
 	eq(s.sell_value(0), int(floor(130 * 0.7)), "sell value")
 	check(s.sell_tower(0), "sell")

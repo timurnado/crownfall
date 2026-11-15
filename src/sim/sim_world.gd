@@ -237,10 +237,18 @@ func upgrade_tower(slot: int, branch_id := "") -> bool:
 	return true
 
 
+## Before the first wave every tower sells for what was paid (players try out
+## their maze or plan freely); after that the economy's refund rate applies.
 func sell_value(slot: int) -> int:
 	if not towers.has(slot):
 		return 0
+	if full_refund():
+		return int(towers[slot].invested)
 	return int(floor(towers[slot].invested * (float(economy.sell_refund) + refund_bonus)))
+
+
+func full_refund() -> bool:
+	return wave_index < 0
 
 
 func sell_tower(slot: int) -> bool:
