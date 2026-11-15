@@ -27,6 +27,9 @@ var _merge_queued := false
 var _head_batches := {}
 var _head_of := {}
 var _merge_generation := 0
+## WorkerThreadPool tasks not yet waited on: every task must be, or the engine
+## crashes on quit.
+var _merge_tasks: Array[int] = []
 var last_merge_ms := 0.0  ## for tools/perf.gd
 var _projectiles: Dictionary = {} # uid -> {kind, start, end_y, arc, total, pos, basis, trail}
 var _proj_batches: Dictionary = {}  # projectile look (and look + ":streak") -> MultiMeshInstance3D
@@ -614,13 +617,13 @@ func _start_tower_merge() -> void:
 		bodies.append(body)
 	_batch_heads()
 	var gen := _merge_generation
-	WorkerThreadPool.add_task(func():
+	_merge_tasks.append(WorkerThreadPool.add_task(func():
 		var t0 := Time.get_ticks_usec()
 		var merge := MeshKit.Merge.new()
 		for part in parts:
 			merge.add(part[0], part[1])
 		var mesh := merge.bake()
-		_finish_tower_merge.call_deferred(gen, mesh, bodies, (Time.get_ticks_usec() - t0) / 1000.0))
+		_finish_tower_merge.call_deferred(gen, mesh, bodies, (Time.get_ticks_usec() - t0) / 1000.0)))
 
 
 func _batch_heads() -> void:
@@ -666,6 +669,7 @@ func _head_xform(slot: int) -> Transform3D:
 
 
 func _finish_tower_merge(gen: int, mesh: ArrayMesh, bodies: Array[MeshInstance3D], ms: float) -> void:
+	_collect_merge_tasks()
 	if gen != _merge_generation or not is_inside_tree():
 		return  # a newer merge is on its way
 	_tower_bodies.mesh = mesh
@@ -673,6 +677,18 @@ func _finish_tower_merge(gen: int, mesh: ArrayMesh, bodies: Array[MeshInstance3D
 		if is_instance_valid(body):
 			body.visible = false
 	last_merge_ms = ms
+
+
+## Waits on the merge tasks that are done (all of them when `all`).
+func _collect_merge_tasks(all := false) -> void:
+	for id in _merge_tasks.duplicate():
+		if all or WorkerThreadPool.is_task_completed(id):
+			WorkerThreadPool.wait_for_task_completion(id)
+			_merge_tasks.erase(id)
+
+
+func _exit_tree() -> void:
+	_collect_merge_tasks(true)
 
 
 func _muzzle(slot: int) -> Vector3:

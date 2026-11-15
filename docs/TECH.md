@@ -44,6 +44,7 @@ data/*.json ──► DataLoader (load + validate) ──► SimWorld  (rules, d
 - Sim code uses `Vector2(x, z)`; the view lifts to 3D with `TerrainField.walk_height`.
 - No gameplay values in scripts. If a number affects balance it lives in `data/`.
 - Errors: `push_error` for data/save problems (never crash on bad save), validation errors are test failures.
+- Threads: every `WorkerThreadPool.add_task` id must be waited on with `wait_for_task_completion`. `BattleView` merged tower meshes in tasks it never waited on, and the engine segfaulted on quit after any tower was built (flow/demo exited 139; found 2026-11-15). It now waits on finished tasks when the merge lands and on all of them in `_exit_tree`. A clean quit can still report a few leaked Ogg playbacks: an engine audio-thread race at shutdown, harmless.
 
 ## Performance budget (mid-range phone, 2021-class, 60 fps target, 30 fps floor)
 
