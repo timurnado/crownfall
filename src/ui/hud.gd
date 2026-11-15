@@ -111,6 +111,12 @@ func _ready() -> void:
 	# top-centre: toast + targeting hint
 	_toast = UiKit.label("", 26, UiKit.GOLD)
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# A dark outline and shadow keep it readable over snow and bright roofs.
+	_toast.add_theme_color_override("font_outline_color", Color(0.06, 0.05, 0.04, 0.9))
+	_toast.add_theme_constant_override("outline_size", 9)
+	_toast.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	_toast.add_theme_constant_override("shadow_offset_x", 0)
+	_toast.add_theme_constant_override("shadow_offset_y", 3)
 	_toast.modulate.a = 0.0
 	root.add_child(_toast)
 	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)

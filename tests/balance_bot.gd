@@ -7,12 +7,16 @@ extends RefCounted
 ## upgrades the cheapest affordable tower. `use_abilities` casts on the densest
 ## enemy cluster whenever ready. `branches` picks the tier-3 branch per tower
 ## type (tower id -> branch id); towers not listed take their first branch.
-static func play(sim: SimWorld, plan: Array, use_abilities := false, max_seconds := 1800.0, branches := {}) -> Dictionary:
+## `until` (optional): checked every tick, stops the game early when it returns
+## true (tools/tour_scene.gd stops mid-wave to take a screenshot).
+static func play(sim: SimWorld, plan: Array, use_abilities := false, max_seconds := 1800.0, branches := {}, until := Callable()) -> Dictionary:
 	var dt := 1.0 / 30.0
 	var next := 0
 	var wave_lives := []
 	var t := 0.0
 	while (sim.state == SimWorld.STATE_BUILD or sim.state == SimWorld.STATE_WAVE) and t < max_seconds:
+		if until.is_valid() and until.call():
+			break
 		# spend
 		while next < plan.size():
 			if plan[next][1] not in sim.level.towers:

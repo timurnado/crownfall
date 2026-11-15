@@ -76,6 +76,7 @@ var level: Dictionary
 var biome: Dictionary
 var rng := RandomNumberGenerator.new()
 var _houses: Array[Vector2] = []
+var _house_boxes: Array = []  # [inverse transform, AABB] per house: its real footprint
 var flow_map_ms := 0.0
 ## Cloud shadow strength of the last built level (the `cloud_shadow` shader global).
 var clouds := 0.0
@@ -311,11 +312,64 @@ func _water() -> MeshInstance3D:
 
 # ------------------------------------------------------------- vegetation
 
+## Metres a house wall keeps from a build slot's centre (the stone plot is 2.4 m
+## across the base, a tower stands on it).
+const PLOT_CLEAR := 3.6
+
+
+## Metres trees, rocks and shrubs keep from a house wall (a tree crown reaches ~3 m).
+const HOUSE_CLEAR := 3.5
+
+
+## Is a house of these bounds, placed at xf, at least `margin` from every build slot?
+func _footprint_clear(box: AABB, xf: Transform3D, margin: float) -> bool:
+	var inv := xf.affine_inverse()
+	for s in field.plots:
+		if _box_distance(inv, box, s) < margin:
+			return false
+	return true
+
+
+## Is a house of these bounds at xf at least `gap` from every house placed so far?
+## (Corners and edge midpoints of each footprint against the other's box.)
+func _apart_from_houses(box: AABB, xf: Transform3D, gap: float) -> bool:
+	var inv := xf.affine_inverse()
+	for hb in _house_boxes:
+		for pt in _outline(box, xf):
+			if _box_distance(hb[0], hb[1], pt) < gap:
+				return false
+		for pt in _outline(hb[1], (hb[0] as Transform3D).affine_inverse()):
+			if _box_distance(inv, box, pt) < gap:
+				return false
+	return true
+
+
+static func _outline(box: AABB, xf: Transform3D) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var x0 := box.position.x
+	var x1 := box.end.x
+	var z0 := box.position.z
+	var z1 := box.end.z
+	for c in [Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1),
+			Vector2((x0 + x1) * 0.5, z0), Vector2((x0 + x1) * 0.5, z1), Vector2(x0, (z0 + z1) * 0.5), Vector2(x1, (z0 + z1) * 0.5)]:
+		var w := xf * Vector3(c.x, 0.0, c.y)
+		out.append(Vector2(w.x, w.z))
+	return out
+
+
+## Ground distance from p to a house's footprint (0 inside it).
+static func _box_distance(inv: Transform3D, box: AABB, p: Vector2) -> float:
+	var l := inv * Vector3(p.x, 0.0, p.y)  # houses turn about Y only: height does not matter
+	var dx := maxf(0.0, maxf(box.position.x - l.x, l.x - box.end.x))
+	var dz := maxf(0.0, maxf(box.position.z - l.z, l.z - box.end.z))
+	return Vector2(dx, dz).length()
+
+
 func _clear_of_gameplay(p: Vector2, road: float, river: float, slot: float, objective: float) -> bool:
 	if field.road_distance(p) < road or field.river_distance(p) < river or field.objective.distance_to(p) < objective:
 		return false
-	for h in _houses:
-		if h.distance_to(p) < 6.5:
+	for hb in _house_boxes:
+		if _box_distance(hb[0], hb[1], p) < HOUSE_CLEAR:
 			return false
 	for s in field.plots:
 		if s.distance_to(p) < slot:
@@ -673,15 +727,19 @@ func _village(root: Node3D, ambient: Ambient) -> void:
 			ok = ok and q.distance_to(p) > 9.0
 		if not ok:
 			continue
-		placed.append(p)
-		_houses.append(p)
 		var xf := Transform3D(Basis(Vector3.UP, 0.0), Vector3(p.x, field.height(p.x, p.y) - 0.05, p.y))
 		# Front door faces the road, with a little irregularity.
 		var e := 0.6
 		var grad := Vector2(field.road_distance(p + Vector2(e, 0)) - field.road_distance(p - Vector2(e, 0)),
 			field.road_distance(p + Vector2(0, e)) - field.road_distance(p - Vector2(0, e)))
 		xf.basis = Basis(Vector3.UP, atan2(-grad.x, -grad.y) + rng.randf_range(-0.2, 0.2))
-		village.add(kinds[placed.size() % kinds.size()], xf)
+		var kind: Mesh = kinds[(placed.size() + 1) % kinds.size()]
+		if not _footprint_clear(kind.get_aabb(), xf, PLOT_CLEAR) or not _apart_from_houses(kind.get_aabb(), xf, 1.5):
+			continue  # the long barn's end would reach into a tower plot or another house
+		placed.append(p)
+		_houses.append(p)
+		_house_boxes.append([xf.affine_inverse(), kind.get_aabb()])
+		village.add(kind, xf)
 		var variant := placed.size() % kinds.size()
 		var top: Variant = Structures.chimney_top(variant)
 		if top != null and (placed.size() % 2 == 1 or WorldBuilder.quality != "low"):

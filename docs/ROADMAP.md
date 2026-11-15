@@ -44,7 +44,7 @@
 - [x] Maze feel: full refund until the first wave, walk length and its change over the maze preview, one-tap "Again" build (`tests/test_maze_feel.gd`, `tools/demo.tscn`)
 - [x] Greenvale Meadow 3 (Willowbrook Fords: creek with two fords, no flyers) and 4 (Old Rampart Green: ruined wall with breaches, two entrances) after Meadow 2; written by `tools/levels/make_meadow_levels.py`; the creek cells match the carved creek, enemies cross at fords and breaches (`tests/test_meadows.gd`); both won by the bot without abilities, lost with no defence, a mix beats every single type (Meadow 4: 27–28 vs 20.8)
 
-**Kaldığımız yer (2026-11-15):** working through the owner's list of 2026-11-15 (see "Work plan of 2026-11-15" below). Done: 1 (Meadow 3/4), 2 (`SimWorld.again_choice`, runner fails scripts that do not load), 3 (quit segfault: un-awaited WorkerThreadPool merge tasks, fixed in `BattleView`; see TECH.md), 4 (Frostpeak: snow biome, Frozen Pass / Snowbound Ruins (open field) / Summit Gate, `tests/test_frostpeak.gd`), 5 (daily challenge: `data/daily.json`, `DailyChallenge`, save v4, campaign-page button, `tools/daily_scene.tscn`), 6 (tier-3 branches for Ballista, Frost, Arcane, Venom; the Colossus quench-margin check lowered from 2 to 1 point, reason in `tests/test_colossus.gd`). 7 is written on the `time-of-day` branch (`world.time` morning/evening, cloud shadows, `tests/test_daylight.gd` passes) but not yet seen on screen: the machine ran out of memory for rendering. Next: render Greenvale 2/5, Ashen 2, Frostpeak 3 from that branch (`tools/preview_world.tscn`), check the shaders and light, run the full suite, merge to main.
+**Kaldığımız yer (2026-11-15, evening):** working through the owner's second list of 2026-11-15 ("Work plan of 2026-11-15, evening" below). Done: 1 (time of day merged to main after a visual check; Ashen's evening softened with `time_strength`; phone budget on medium 64–94 draws, ≤ 537k triangles), 2 (the Ancient Dragon: Frostpeak 3 boss, `tests/test_dragon.gd`, `tools/dragon_scene.tscn`). 3: every level shot mid-game with the bot (`tools/tour_scene.tscn`, one process per level); fixed houses overlapping tower plots, each other and tree crowns (placed by their real footprint now) and the toast text unreadable on snow (outline). Next: the balance report pass (`tools/balance_report.gd`) and tuning from level data only.
 
 ## Risk register
 
@@ -74,7 +74,13 @@
 - [x] 4. Frostpeak region: snowy mountain biome, 3 levels (one open field), unlocked by Ashen 3
 - [x] 5. Daily challenge (date seed: level + modifier, one Crown Shard a day at most)
 - [x] 6. Two-branch tier 3 for Ballista, Frost, Arcane and Venom (eight branches with their own models, `tests/test_branches.gd` covers all six towers; GAME_DESIGN.md)
-- [ ] 7. If time allows: time of day per level and cloud shadows (on the `time-of-day` branch, needs a visual check before merging)
+- [x] 7. Time of day per level and cloud shadows (rendered and checked, merged to main on 2026-11-15)
+
+### Work plan of 2026-11-15, evening (owner's second list; resume from the first unchecked item)
+
+- [x] 1. Finish the time of day: renders of Greenvale 2/5, Ashen 2, Frostpeak 2/3 checked, phone budget measured (TECH.md), merged, branch deleted
+- [x] 2. Frostpeak boss, the Ancient Dragon: wavy flight over road and maze, frost breath silences a tower, one landing at half health; data-driven, tested, last wave of Frostpeak 3; code-built stand-in model, enemy card, dive-in and ice-shatter death (GAME_DESIGN.md)
+- [ ] 3. General pass: every level played by the bot and shot, visual bugs fixed, balance report run and over-easy or over-hard levels tuned in level data only
 
 ## Next session (prepared 2026-11-14)
 
