@@ -6,7 +6,10 @@ func test_every_generated_enemy_has_a_light_low_mesh() -> void:
 	for id in db().enemies:
 		if not UnitModels.has_generated(id):
 			continue
-		check(ResourceLoader.exists(UnitModels.LOD_PATH % id), "%s has a low-detail model" % id)
+		if UnitModels.is_glb(id):
+			check(ResourceLoader.exists(UnitModels.LOD_PATH % id), "%s has a low-detail model" % id)
+		else:
+			check(id in UnitModels.CODE_MODELS, "%s is built in code" % id)
 		var full := UnitModels.mesh(id)
 		var low := UnitModels.low_mesh(id)
 		check(low != full, "%s low mesh is its own" % id)

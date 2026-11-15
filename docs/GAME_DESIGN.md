@@ -68,8 +68,9 @@ Rules stay generic: `multishot` (targets per volley) and `burn_dps`/`burn_durati
 | The Warlord (boss) | 3200 HP, rallies escorts (+35 % speed), ends the level if he gets through | everything, saved abilities |
 | The Cinder Colossus (Ashen boss) | 5200 HP, armour 70 %, fire does 80 % less, sheds Cinder Spawn and slows nearby towers at 66 % / 33 % | Frost to quench its armour, then Ballista and Cannon; Frost Nova |
 | Cinder Spawn (from the Colossus) | fast, armour and magic resist 50 %, never burns | Archer, Arcane, Meteor |
+| The Ancient Dragon (Frostpeak boss) | 4800 HP, flies a wavy line to the gate, frost breath silences a tower, lands once at 50 % | Air towers along its line, spread out; Meteor and ground towers while it is down |
 
-Planned bosses: The Ancient Dragon (flying, Frostpeak), The Corrupted Guardian (Cursed Realm). The Cinder Colossus (Ashen Lands) is in, see below.
+Planned boss: The Corrupted Guardian (Cursed Realm). The Cinder Colossus (Ashen Lands) and the Ancient Dragon (Frostpeak) are in, see below.
 
 ### The Cinder Colossus (Kül Devi), Ashen Lands boss
 
@@ -118,6 +119,35 @@ three-quarter front) and `cinder_spawn.png` (a four-legged lava hound drawn side
 game, walks with the four-legged gait). Colossus 3000 triangles (750 low), spawn 1500 (375 low). The lava is
 marked to glow by `tools/gen3d/mark_glow.py` (orange vertex colours get vertex alpha 0.85), so it pulses and turns
 dull and grey when quenched, as with the earlier code-built stand-ins. Screenshots 32–37.
+
+### The Ancient Dragon (Antik Ejderha), Frostpeak boss
+
+Leads the last wave of Frostpeak 3 (on the air route, in place of the Warlord). Rules in `data/enemies.json`,
+all in `SimWorld`, tested in `tests/test_dragon.gd`:
+- **Flight** (`flight {amplitude 9, wavelength 34}`): flies its straight air route (on open fields the spawn's
+  air line), swinging from side to side in a sine wave that tapers to nothing at both ends. Road, river and maze
+  mean nothing to it; only Archer, Ballista, Frost and Arcane can hit it in the air.
+- **Frost breath** (`breath {first 4 s, interval 7 s, range 13 m, duration 3.5 s}`): ices over the nearest tower
+  in range that is not iced yet; that tower does not shoot until it thaws. Nothing in range: it looks again a
+  second later. Clustering every air tower in one spot loses a tower at a time; spreading them along its line
+  loses little.
+- **Landing** (`landing {at 0.5, duration 5 s, damage_taken 1.25}`): once, below half health, it comes down on the
+  nearest road (on open fields the nearest cell without a tower or rock), does not move or breathe for 5 s, takes
+  25 % more damage and every tower can hit it: the moment for Meteor, Cannon and Venom. Then it climbs back to its line.
+- 4800 HP, speed 1.5, armour 30 %, magic resist 25 %, slows 60 % weaker, leak 20 (it ends the battle at the gate).
+
+Balance (`tools/boss_report.gd -- frostpeak_03 4200,4800,5500`): at 4800 every plan wins, the dragon falls at
+73–98 % of its route (auto mix 73 % with abilities, no-frost mix 98 % without); at 5500 the auto mix needs its
+abilities and the armour, swarm and no-frost mixes lose. Without the landing rule the same auto build lets it fly
+further (tested). Needs human playtests.
+
+Presentation: a long dive in from high behind its line with a ring of frost and snow; slow wing beats, banking into
+its swings, cruising above the harpies; a stream of icy mist to the tower it breathes on and a cage of ice
+crystals on that tower until it thaws (shards burst off); snow blown up when it lands and while it waits on the
+ground, a "The dragon has landed" toast and a camera shake; in death it shatters in the air into ice shards and
+snow with a cold flash. The model is a code-built stand-in (`UnitModels._dragon`, 1200 triangles, vertex
+colours, wings flapped by `unit.gdshader`) until a concept exists (`art/concepts/enemies/ancient_dragon.png`).
+`tools/dragon_scene.tscn` shoots each moment and checks it happens.
 
 ## Abilities
 
@@ -205,7 +235,7 @@ Cursed Beasts, regenerating Stone Trolls and Harpy flights carry at least 30 % o
 |---|---|---|---|---|
 | Frostpeak 1 "Frozen Pass" (Donmuş Geçit) | north and east roads cross the frozen river on two bridges and merge | 16 | 12 | 600 |
 | Frostpeak 2 "Snowbound Ruins" (Karla Örtülü Harabeler) | open field, two runs of a buried wall make an S; west and north spawns | 20 × 16 | 10 | 400 |
-| Frostpeak 3 "Summit Gate" (Zirve Kapısı) | three roads (west over the bridge) merge; Warlord finale | 18 | 14 | 640 |
+| Frostpeak 3 "Summit Gate" (Zirve Kapısı) | three roads (west over the bridge) merge; Ancient Dragon finale | 18 | 14 | 640 |
 
 Generator: `tools/levels/make_frostpeak_levels.py` (pure Python; road slots chosen like `design_slots.py`,
 11 m clear of the river). Balance (lives left with / without abilities, best mix): Frostpeak 1 20/20,

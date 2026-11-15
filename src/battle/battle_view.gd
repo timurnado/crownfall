@@ -39,6 +39,7 @@ var _select_ring: MeshInstance3D
 var _air_hint: MeshInstance3D
 var _barrier: MeshInstance3D
 var _ring_mesh: ArrayMesh
+var _iced: Dictionary = {}          # slot -> ice crust node over a tower hit by a breath
 var _fx_count := 0
 
 
@@ -75,7 +76,16 @@ func ground(p: Vector2, lift := 0.0) -> Vector3:
 
 
 func enemy_world_pos(e: SimEnemy) -> Vector3:
-	return ground(e.pos, FLY_ALTITUDE if e.flying else 0.0)
+	if not e.flying:
+		return ground(e.pos)
+	return ground(e.pos, FLY_ALTITUDE + (DRAGON_LIFT if e.def.has("flight") else 0.0))
+
+
+## Big flyers (enemy def `flight`) cruise above the harpies.
+const DRAGON_LIFT := 2.5
+## A flight boss arrives in a long dive from up here, this far back along its line.
+const DIVE_HEIGHT := 26.0
+const DIVE_BACK := 18.0
 
 
 func slot_world_pos(i: int) -> Vector3:
@@ -290,21 +300,49 @@ func _sync_enemies(delta: float) -> void:
 		var target := enemy_world_pos(e)
 		var before: Vector3 = n.pos
 		n.pos = before.lerp(target, k)
+		var glider: bool = e.def.has("flight")
+		if glider:
+			# Height eases slowly (the dive in, coming down to land, taking off);
+			# during the dive the whole glide is slow.
+			var slow := 1.0 - exp(-1.6 * delta)
+			n.dive = maxf(0.0, float(n.dive) - delta)
+			if n.dive > 0.0:
+				n.pos = before.lerp(target, slow)
+			n.pos.y = lerpf(before.y, target.y, slow)
+			if not e.flying:
+				_ground_dust(e, n, delta)
 		if e.emerge_time > 0.0:
 			n.pos = _emerge_pos(e, n.h)
 			_emerge_fx(e, n, delta)
 		if e.aura_time > 0.0:
 			_aura_fx(e, n, delta)
 		var dir := e.route.direction_at(e.dist)
-		n.yaw = lerp_angle(n.yaw, atan2(dir.x, dir.y), k * 0.6)
+		if glider:
+			var step := Vector2(n.pos.x - before.x, n.pos.z - before.z)
+			if step.length() > 0.002:
+				dir = step.normalized()  # faces where it swings, not along the straight line
+		n.yaw = lerp_angle(n.yaw, atan2(dir.x, dir.y), k * (0.25 if glider else 0.6))
 		var frozen := e.freeze_time > 0.0
 		var xf := Transform3D(Basis(Vector3.UP, n.yaw).scaled(Vector3.ONE * UNIT_SCALE), n.pos)
-		if e.flying:
+		if glider and not e.flying:
+			# On the ground: wings half spread, beating slowly, no walk.
+			n.phase = fposmod(n.phase + delta * 0.3, 1.0)
+			n.walk = 0.0
+		elif e.flying:
 			# Wings beat on their own clock; the body bobs and banks.
 			if not frozen:
 				n.phase = fposmod(n.phase + delta * 1.9, 1.0)
-			xf.origin.y += sin(t * 3.0 + e.uid) * 0.35
-			xf.basis = xf.basis * Basis(Vector3.BACK, sin(t * 2.0 + e.uid) * 0.12)
+			if glider:
+				# Slow, heavy wing beats (the generic flap above is undone to 0.8 a second);
+				# it banks into its swings.
+				if not frozen:
+					n.phase = fposmod(n.phase - delta * 1.1, 1.0)
+				var turn := angle_difference(n.yaw, atan2(dir.x, dir.y))
+				xf.origin.y += sin(t * 1.3 + e.uid) * 0.5
+				xf.basis = xf.basis * Basis(Vector3.BACK, clampf(-turn * 2.0, -0.45, 0.45))
+			else:
+				xf.origin.y += sin(t * 3.0 + e.uid) * 0.35
+				xf.basis = xf.basis * Basis(Vector3.BACK, sin(t * 2.0 + e.uid) * 0.12)
 			n.walk = 0.0
 		else:
 			# The gait follows the ground actually covered, so slows, freezes and
@@ -436,6 +474,8 @@ func _on_event(ev: Dictionary) -> void:
 			var def: Dictionary = sim.enemy_defs[ev.type]
 			if def.get("death_fx", "") == "lava":
 				_lava_death(ground(ev.pos), ev.type)
+			elif def.get("death_fx", "") == "ice":
+				_ice_death(ground(ev.pos), ev.type)
 		"split":
 			var src := sim.enemy_by_uid(ev.uid)
 			if src:
@@ -461,6 +501,7 @@ func _on_event(ev: Dictionary) -> void:
 			_rebuild_tower(ev.slot)
 			puff(slot_world_pos(ev.slot) + Vector3(0, 1.0, 0), Color(0.75, 0.7, 0.62), 18, 4.0, 0.45)
 		"tower_sold":
+			_thaw(ev.slot, false)
 			if _towers.has(ev.slot):
 				_towers[ev.slot].queue_free()
 				_towers.erase(ev.slot)
@@ -472,6 +513,19 @@ func _on_event(ev: Dictionary) -> void:
 			var src := sim.enemy_by_uid(ev.uid)
 			if src:
 				ring(enemy_world_pos(src) + Vector3(0, 0.4, 0), ev.radius, Color(0.4, 1.0, 0.45) if ev.t == "heal" else Color(1.0, 0.3, 0.2), 0.7)
+		"breath": _breath_fx(ev)
+		"thaw": _thaw(ev.slot, true)
+		"land", "take_off":
+			var src := sim.enemy_by_uid(ev.uid)
+			if src:
+				if _enemies.has(ev.uid):
+					_enemies[ev.uid].dive = 1.4  # glides down onto (or back up from) its landing spot
+				var g := ground(src.pos, 0.3)
+				ring(g, 10.0 if ev.t == "land" else 7.0, Color(0.85, 0.95, 1.0), 1.0)
+				puff(g + Vector3(0, 0.6, 0), Color(0.93, 0.96, 1.0), 40 if ev.t == "land" else 24, 11.0, 0.4)
+				smoke(g + Vector3(0, 0.8, 0), Color(0.88, 0.92, 0.96), 12, 2.6, 2.2)
+				if ev.t == "land":
+					debris(g + Vector3(0, 0.6, 0), Color(0.8, 0.86, 0.92), 24, 9.0, 0.4)
 		"suppress":
 			if _towers.has(ev.slot):
 				puff(_towers[ev.slot].position + Vector3(0, 4.0, 0), Color(0.9, 0.8, 0.3), 8, 2.5, 0.25)
@@ -503,6 +557,113 @@ func _lava_death(at: Vector3, type_id: String) -> void:
 	_flash(at + Vector3(0, h * 0.6, 0), Color(1.0, 0.55, 0.2), 40.0)
 
 
+## A flight boss dies: it shatters in the air, ice and snow rain down and a cold
+## flash rolls over the field (the body falls and topples as every unit does).
+func _ice_death(at: Vector3, type_id: String) -> void:
+	var h := UnitModels.height(type_id) * UNIT_SCALE
+	var air := at + Vector3(0, FLY_ALTITUDE + DRAGON_LIFT * 0.5, 0)
+	shards(air, Color(0.75, 0.92, 1.0), 60, 16.0, 1.4)
+	shards(air, Color(0.95, 0.98, 1.0), 30, 10.0, 0.9)
+	debris(air, Color(0.62, 0.78, 0.9), 30, 12.0, 0.55)
+	puff(air, Color(0.92, 0.96, 1.0), 50, 12.0, 1.4)
+	smoke(at + Vector3(0, 1.5, 0), Color(0.86, 0.91, 0.96), 26, 5.5, 4.5)
+	ring(at + Vector3(0, 0.3, 0), 10.0, Color(0.6, 0.85, 1.0), 1.0)
+	ring(at + Vector3(0, 0.3, 0), 16.0, Color(0.85, 0.95, 1.0), 1.5)
+	_flash(air + Vector3(0, h * 0.3, 0), Color(0.6, 0.85, 1.0), 44.0)
+
+
+## The frost breath: a stream of icy mist from the dragon's jaws to the tower,
+## then a crust of ice that stays on the tower until it thaws.
+func _breath_fx(ev: Dictionary) -> void:
+	var src := sim.enemy_by_uid(ev.uid)
+	if src == null or not _towers.has(ev.slot):
+		return
+	var n: Dictionary = _enemies.get(ev.uid, {})
+	var body: Vector3 = n.pos if not n.is_empty() else enemy_world_pos(src)
+	var yaw := float(n.get("yaw", 0.0))
+	var from := body + Vector3(sin(yaw) * 4.2, UnitModels.height(src.type_id) * UNIT_SCALE * 0.45, cos(yaw) * 4.2)  # the jaws
+	var to := slot_world_pos(ev.slot) + Vector3(0, 2.5, 0)
+	var mist := [[0.0, Color(0.85, 0.95, 1.0, 0.0)], [0.12, Color(0.8, 0.93, 1.0, 0.75)], [1.0, Color(0.9, 0.96, 1.0, 0.0)]]
+	var b := _fx_batch("smoke")
+	for i in 48:
+		var f := randf()
+		var p := from.lerp(to, f) + _in_sphere(0.3 + f * 0.8)
+		var v := (to - from).normalized() * randf_range(5.0, 9.0) + _in_sphere(0.8)
+		b.emit(p, v, randf_range(0.5, 0.8), randf_range(0.5, 0.9) * (0.5 + f), mist, 0.5, 1.5)
+	shards(to, Color(0.8, 0.95, 1.0), 18, 7.0, 0.7)
+	ring(slot_world_pos(ev.slot) + Vector3(0, 0.3, 0), 4.0, Color(0.7, 0.9, 1.0), 0.7)
+	_ice_over(ev.slot)
+
+
+func _ice_over(slot: int) -> void:
+	if _iced.has(slot):
+		return
+	var ice := MeshInstance3D.new()
+	ice.name = "Ice_%d" % slot
+	ice.mesh = _ice_mesh()
+	ice.position = slot_world_pos(slot) + Vector3(0, 0.2, 0)
+	ice.rotation.y = randf() * TAU
+	ice.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ice)
+	ice.scale = Vector3(1, 0.05, 1)
+	ice.create_tween().tween_property(ice, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_iced[slot] = ice
+
+
+func _thaw(slot: int, burst: bool) -> void:
+	if not _iced.has(slot):
+		return
+	var ice: Node3D = _iced[slot]
+	_iced.erase(slot)
+	if burst:
+		shards(ice.position + Vector3(0, 2.0, 0), Color(0.8, 0.95, 1.0), 22, 8.0, 0.8)
+		puff(ice.position + Vector3(0, 1.5, 0), Color(0.9, 0.96, 1.0), 12, 4.0, 0.5)
+	ice.queue_free()
+
+
+static var _ice_cache: Mesh
+
+## A cage of ice crystals around a tower: translucent, pale blue, a little glow.
+static func _ice_mesh() -> Mesh:
+	if _ice_cache:
+		return _ice_cache
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.75, 0.9, 1.0, 0.55)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.12
+	mat.metallic_specular = 0.9
+	mat.emission_enabled = true
+	mat.emission = Color(0.35, 0.55, 0.75)
+	mat.emission_energy_multiplier = 0.35
+	mat.rim_enabled = true
+	mat.rim = 0.6
+	var a := MeshKit.Assembly.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for i in 11:
+		var ang := TAU * i / 11.0 + rng.randf_range(-0.2, 0.2)
+		var r := rng.randf_range(1.0, 1.7)
+		var h := rng.randf_range(1.6, 4.2)
+		a.add(MeshKit.cyl(rng.randf_range(0.3, 0.5), 0.02, h, 5),
+			MeshKit.at(Vector3(cos(ang) * r, h * 0.42, sin(ang) * r), Vector3(sin(ang) * -18.0, 0, cos(ang) * 18.0)), mat)
+	a.add(MeshKit.cyl(1.9, 1.5, 0.5, 9), MeshKit.at(Vector3(0, 0.25, 0)), mat)
+	_ice_cache = a.bake()
+	return _ice_cache
+
+
+## Snow kicked up under a landed dragon's beating wings.
+func _ground_dust(e: SimEnemy, n: Dictionary, delta: float) -> void:
+	n.fx = float(n.fx) - delta
+	if n.fx > 0.0:
+		return
+	n.fx = 0.35
+	var g := ground(e.pos, 0.4)
+	var ramp := [[0.0, Color(0.93, 0.96, 1.0, 0.7)], [1.0, Color(0.93, 0.96, 1.0, 0.0)]]
+	for i in 3:
+		var a := randf() * TAU
+		_fx_batch("puff").emit(g + Vector3(cos(a), 0, sin(a)) * 4.0, Vector3(cos(a), 0.4, sin(a)) * 5.0, 0.8, randf_range(0.3, 0.5), ramp)
+
+
 func _spawn_enemy(e: SimEnemy) -> void:
 	if e == null:
 		return
@@ -516,8 +677,22 @@ func _spawn_enemy(e: SimEnemy) -> void:
 		debris(src + Vector3(0, 0.5, 0), Color(0.12, 0.1, 0.09), 26, 10.0, 0.5)
 		smoke(src + Vector3(0, 1.0, 0), Color(0.18, 0.15, 0.14), 14, 3.5, 3.0)
 		_flash(src + Vector3(0, 3, 0), Color(1.0, 0.5, 0.15), 30.0)
-	_enemies[e.uid] = {"type": e.type_id, "pos": start, "yaw": 0.0, "h": h_true * UNIT_SCALE, "h_true": h_true,
-		"phase": randf(), "walk": 0.0, "flash": 0.0, "hp": e.health + e.shield, "fx": 0.0}
+	var dive := 0.0
+	var yaw := 0.0
+	if e.def.has("flight"):
+		# Arrives in a long dive from high behind its line, with a cry of frost
+		# where its shadow first falls.
+		dive = 3.0
+		var ahead := e.route.direction_at(0.0)
+		yaw = atan2(ahead.x, ahead.y)
+		start = ground(e.pos - ahead * DIVE_BACK, DIVE_HEIGHT)
+		var g := ground(e.pos, 0.3)
+		ring(g, 14.0, Color(0.6, 0.85, 1.0), 1.4)
+		ring(g, 8.0, Color(0.85, 0.95, 1.0), 1.0)
+		puff(g + Vector3(0, 0.5, 0), Color(0.92, 0.96, 1.0), 36, 11.0, 0.4)
+		smoke(g + Vector3(0, 0.8, 0), Color(0.85, 0.9, 0.95), 12, 2.6, 2.5)
+	_enemies[e.uid] = {"type": e.type_id, "pos": start, "yaw": yaw, "h": h_true * UNIT_SCALE, "h_true": h_true,
+		"phase": randf(), "walk": 0.0, "flash": 0.0, "hp": e.health + e.shield, "fx": 0.0, "dive": dive}
 
 
 ## Where an emerging enemy climbs out: back along its road and off to the side,

@@ -14,6 +14,7 @@ var invested := 0
 var target_mode := "first"
 var suppress_factor := 0.0
 var suppress_time := 0.0
+var freeze_time := 0.0  # iced over by a breath (enemy def `breath`): does not shoot
 var target_uid := -1  # last target, for the view to aim at
 
 

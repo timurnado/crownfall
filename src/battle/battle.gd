@@ -184,6 +184,11 @@ func _on_event(ev: Dictionary) -> void:
 		"split":
 			cam.shake(0.6, 0.5)
 			sfx.play("meteor_impact", -4.0)
+		"breath": sfx.play("frost_nova", -3.0, 0.1)
+		"land":
+			cam.shake(0.8, 0.6)
+			sfx.play("meteor_impact", -4.0)
+			hud.toast(tr("hud.dragon_landed"), UiKit.GOLD)
 		"leak": sfx.play("leak")
 		"tower_built": sfx.play("build")
 		"tower_upgraded": sfx.play("upgrade")

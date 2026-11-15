@@ -122,8 +122,14 @@ func _portrait(id: String) -> SubViewportContainer:
 	pivot.add_child(mi)
 	var cam := Camera3D.new()
 	cam.fov = 30.0
-	var dist := maxf(h, 1.4) * 2.9
-	cam.look_at_from_position(Vector3(0, h * 0.62, dist), Vector3(0, h * 0.5, 0))
+	# Framed by the model's bounds: wide ones (the dragon's wings) get a longer
+	# shot, centred on the body; the card turns it, so depth counts as width.
+	var box3 := mi.mesh.get_aabb()
+	var span := maxf(h, maxf(box3.size.x, box3.size.z) * 0.62)
+	var dist := maxf(span, 1.4) * 2.9
+	var mid := box3.get_center()
+	mi.position = Vector3(-mid.x, 0, -mid.z)  # turns about its own middle
+	cam.look_at_from_position(Vector3(0, h * 0.62 + span * 0.25, dist), Vector3(0, box3.position.y + box3.size.y * 0.5, 0))
 	vp.add_child(cam)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-35, 35, 0)

@@ -245,7 +245,7 @@ def frostpeak_03():
         {"groups": [g("stone_troll", 4, 4.0, N), g("cursed_beast", 6, 1.9, E, 4), g("harpy", 14, 0.85, A, 6), g("goblin_runner", 26, 0.4, W, 10)]},
         {"groups": [g("cursed_beast", 7, 1.8, W), g("siege_brute", 4, 3.2, N, 4), g("stone_troll", 4, 4.0, E, 8), g("orc_guard", 16, 0.8, N, 10)]},
         {"groups": [g("stone_troll", 5, 3.8, E), g("cursed_beast", 7, 1.8, N, 4), g("harpy", 18, 0.8, A, 6), g("dark_shaman", 4, 3.2, W, 10)]},
-        {"boss": True, "groups": [g("warlord", 1, 1.0, N, 6), g("orc_guard", 14, 1.0, N), g("stone_troll", 4, 4.5, W, 8),
+        {"boss": True, "groups": [g("ancient_dragon", 1, 1.0, A, 6), g("orc_guard", 14, 1.0, N), g("stone_troll", 4, 4.5, W, 8),
                                   g("cursed_beast", 6, 2.2, E, 10), g("harpy", 14, 0.9, A, 12), g("goblin_runner", 24, 0.4, W, 14)]},
     ]
     write(road_level("frostpeak_03", 83, routes, river, [{"route": "west"}], 640, 18,

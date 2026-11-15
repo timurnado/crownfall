@@ -79,6 +79,17 @@ func distance_to_point(p: Vector2) -> float:
 	return best
 
 
+func closest_point(p: Vector2) -> Vector2:
+	var best := INF
+	var out := points[0]
+	for i in range(points.size() - 1):
+		var c := Geometry2D.get_closest_point_to_segment(p, points[i], points[i + 1])
+		if c.distance_to(p) < best:
+			best = c.distance_to(p)
+			out = c
+	return out
+
+
 func _segment_index(dist: float) -> int:
 	var lo := 0
 	var hi := _cum.size() - 2

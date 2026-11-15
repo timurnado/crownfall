@@ -32,6 +32,8 @@ var quench_time := 0.0
 var quench_floor_time := 0.0  # Frost Nova: armour held at the floor
 var splits_done := 0     # how many of def.split.at have been crossed
 var aura_time := 0.0     # heat aura after a split
+var land_time := 0.0     # def.landing: seconds left on the ground (flying is false meanwhile)
+var landed := false      # def.landing: has already come down once
 
 
 ## Armour after quenching (see enemies.json `quench`).

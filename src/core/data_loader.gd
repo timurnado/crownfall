@@ -110,6 +110,24 @@ static func validate(db: Dictionary) -> PackedStringArray:
 				for key in ["radius", "factor", "duration"]:
 					if not sp.aura.has(key):
 						errs.append("enemy %s: split aura missing %s" % [id, key])
+		# Flying boss rules (the Ancient Dragon): wavy flight, breath, one landing.
+		if e.has("flight"):
+			if not e.get("flying", false):
+				errs.append("enemy %s: flight needs a flying enemy" % id)
+			if float(e.flight.get("amplitude", -1.0)) < 0.0 or float(e.flight.get("wavelength", 0.0)) <= 0.0:
+				errs.append("enemy %s: flight needs amplitude >= 0 and wavelength > 0" % id)
+		if e.has("breath"):
+			for key in ["interval", "range", "duration"]:
+				if float(e.breath.get(key, 0.0)) <= 0.0:
+					errs.append("enemy %s: breath missing %s" % [id, key])
+		if e.has("landing"):
+			if not e.get("flying", false):
+				errs.append("enemy %s: only flyers land" % id)
+			var at := float(e.landing.get("at", 0.0))
+			if at <= 0.0 or at >= 1.0:
+				errs.append("enemy %s: landing at must be between 0 and 1" % id)
+			if float(e.landing.get("duration", 0.0)) <= 0.0 or float(e.landing.get("damage_taken", 0.0)) < 1.0:
+				errs.append("enemy %s: landing needs duration > 0 and damage_taken >= 1" % id)
 		if not (0.0 <= float(e.get("fire_resist", 0.0)) and float(e.get("fire_resist", 0.0)) <= 1.0):
 			errs.append("enemy %s: fire_resist must be 0..1" % id)
 	# Crown Shard perks stay small: at most 15 % of the leanest level's start gold,
@@ -161,6 +179,8 @@ static func validate(db: Dictionary) -> PackedStringArray:
 					errs.append("level %s wave %d: unknown route %s" % [id, i + 1, g.route])
 				elif float(g.get("start", 0.0)) < 0.0 or float(g.get("start", 0.0)) >= routes[g.route].length:
 					errs.append("level %s wave %d: start outside route %s" % [id, i + 1, g.route])
+				elif db.enemies.has(g.enemy) and db.enemies[g.enemy].has("flight") and not routes[g.route].is_air:
+					errs.append("level %s wave %d: %s must fly an air route (not %s)" % [id, i + 1, g.enemy, g.route])
 				elif db.enemies.has(g.enemy) and routes[g.route].is_air != bool(db.enemies[g.enemy].get("flying", false)):
 					errs.append("level %s wave %d: %s on mismatched route %s" % [id, i + 1, g.enemy, g.route])
 		# Build slots must never sit on a ground route, the river, or each other.

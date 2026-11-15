@@ -167,7 +167,7 @@ func block_reason(slot: int) -> String:
 		return "fixed"
 	var reach: Array = []
 	for e in enemies:
-		if not e.alive or e.flying:
+		if not e.alive or e.flying or e.def.has("flight"):
 			continue
 		for c in _cells_under(e):
 			if c == slot:
@@ -193,7 +193,7 @@ func _reroute() -> void:
 	for id in maze.spawns:
 		routes[id] = maze.spawn_route(id)
 	for e in enemies:
-		if e.alive and not e.flying:
+		if e.alive and not e.flying and not e.def.has("flight"):
 			e.route = maze.reroute(e.route.id, e.centre(), e.dist)
 	events.append({"t": "maze_changed", "version": maze.version})
 
@@ -373,6 +373,8 @@ func spawn_enemy(type_id: String, route_id: String, at_dist := 0.0) -> SimEnemy:
 	e.lateral = _rng.randf_range(-0.9, 0.9)
 	e.skill_timer = _rng.randf_range(0.5, 1.5)
 	e.emerge_time = float(e.def.get("emerge", 0.0))
+	if e.def.has("breath"):
+		e.skill_timer = float(e.def.breath.get("first", e.def.breath.interval))
 	if maze and not e.flying:
 		e.jitter = Vector2(e.lateral, _rng.randf_range(-0.9, 0.9)) * 0.7
 	_place(e)
@@ -383,11 +385,70 @@ func spawn_enemy(type_id: String, route_id: String, at_dist := 0.0) -> SimEnemy:
 
 
 func _place(e: SimEnemy) -> void:
+	if e.def.has("flight"):
+		e.pos = e.route.position_at(e.dist) + flight_offset(e)
+		return
 	if e.jitter != Vector2.ZERO:
 		e.pos = e.route.position_at(e.dist) + e.jitter
 		return
 	var dir := e.route.direction_at(e.dist)
 	e.pos = e.route.position_at(e.dist) + Vector2(-dir.y, dir.x) * e.lateral
+
+
+## Flyers with `flight` swing from side to side over their straight air route:
+## a sine wave across it, tapering to nothing at both ends (it leaves its spawn
+## and reaches the gate on the route itself).
+func flight_offset(e: SimEnemy) -> Vector2:
+	var f: Dictionary = e.def.flight
+	var along := clampf(e.dist / maxf(e.route.length, 0.01), 0.0, 1.0)
+	var side := float(f.amplitude) * sin(e.dist * TAU / float(f.wavelength)) * sin(PI * along)
+	var dir := e.route.direction_at(e.dist)
+	return Vector2(-dir.y, dir.x) * side
+
+
+## Where a flyer comes down: the nearest point on a road (roads are kept clear
+## of houses, trees and towers), on open fields the nearest cell without a
+## tower or rock. Where it is, if the level has neither.
+func landing_spot(p: Vector2) -> Vector2:
+	var best := p
+	var best_d := INF
+	if maze:
+		for i in maze.size():
+			if maze.is_free(i) and maze.centre(i).distance_to(p) < best_d:
+				best_d = maze.centre(i).distance_to(p)
+				best = maze.centre(i)
+		return best
+	for id in routes:
+		var r: SimRoute = routes[id]
+		if r.is_air:
+			continue
+		var c := r.closest_point(p)
+		if c.distance_to(p) < best_d:
+			best_d = c.distance_to(p)
+			best = c
+	return best
+
+
+## `landing`: below a share of its health a flyer comes down once (at
+## landing_spot) and stays on the ground for a while: ground towers can hit it
+## and it takes extra damage. Taking off, it climbs back onto its flight line.
+func _update_landing(e: SimEnemy, dt: float) -> bool:
+	if e.land_time > 0.0:
+		e.land_time -= dt
+		if e.land_time <= 0.0:
+			e.land_time = 0.0
+			e.flying = true
+			events.append({"t": "take_off", "uid": e.uid})
+			return false
+		return true
+	if not e.landed and e.health <= float(e.def.landing.at) * e.max_health:
+		e.landed = true
+		e.flying = false
+		e.land_time = float(e.def.landing.duration)
+		e.pos = landing_spot(e.pos)
+		events.append({"t": "land", "uid": e.uid, "pos": e.pos})
+		return true
+	return false
 
 
 func _update_enemies(dt: float) -> void:
@@ -427,6 +488,8 @@ func _update_enemies(dt: float) -> void:
 		if e.aura_time > 0.0:
 			e.aura_time -= dt
 			_heat_aura(e)
+		if e.def.has("landing") and _update_landing(e, dt):
+			continue
 		if e.emerge_time > 0.0:
 			e.emerge_time -= dt
 			continue
@@ -447,7 +510,9 @@ func _update_enemies(dt: float) -> void:
 
 func _use_skill(e: SimEnemy) -> void:
 	var d := e.def
-	if d.has("heal"):
+	if d.has("breath"):
+		_breath(e)
+	elif d.has("heal"):
 		var h: Dictionary = d.heal
 		e.skill_timer = float(h.interval)
 		var healed := false
@@ -482,6 +547,26 @@ func _use_skill(e: SimEnemy) -> void:
 		events.append({"t": "rally", "uid": e.uid, "radius": r.radius})
 	else:
 		e.skill_timer = INF
+
+
+## `breath`: ices over the nearest tower in range (not one already iced), which
+## stops shooting for a while. Nothing in range: looks again in a second.
+func _breath(e: SimEnemy) -> void:
+	var b: Dictionary = e.def.breath
+	var best: SimTower = null
+	var best_d := float(b.range)
+	for slot in towers:
+		var t: SimTower = towers[slot]
+		var dd := t.pos.distance_to(e.pos)
+		if dd <= best_d and t.freeze_time <= 0.0:
+			best_d = dd
+			best = t
+	if best == null:
+		e.skill_timer = 1.0
+		return
+	e.skill_timer = float(b.interval)
+	best.freeze_time = float(b.duration)
+	events.append({"t": "breath", "uid": e.uid, "slot": best.slot, "pos": e.pos, "duration": float(b.duration)})
 
 
 ## Towers near a boss that just split fire slower (the same rule as suppression).
@@ -520,6 +605,11 @@ func _update_towers(dt: float) -> void:
 			t.suppress_time -= dt
 			if t.suppress_time <= 0.0:
 				t.suppress_factor = 0.0
+		if t.freeze_time > 0.0:
+			t.freeze_time = maxf(0.0, t.freeze_time - dt)
+			if t.freeze_time > 0.0:
+				continue
+			events.append({"t": "thaw", "slot": t.slot})
 		t.cooldown -= dt * (1.0 - t.suppress_factor)
 		if t.cooldown > 0.0:
 			continue
@@ -664,6 +754,8 @@ func damage_enemy(e: SimEnemy, amount: float, dmg_type: String, pierce := 0.0) -
 				e.shield -= absorbed
 				amount -= absorbed
 			amount *= 1.0 - e.armor() * (1.0 - pierce)
+	if e.land_time > 0.0:
+		amount *= float(e.def.landing.damage_taken)
 	e.health -= amount
 	if e.health <= 0.0:
 		_kill(e)

@@ -14,5 +14,10 @@
                     "emerge": 2.5, "fire_resist": 0.8, "death_fx": "lava",
                     "quench": {"per_hit": 0.15, "duration": 4.0, "floor": 0.15, "nova_duration": 4.0},
                     "split": {"at": [0.66, 0.33], "spawn": "cinder_spawn", "count": 2, "aura": {"radius": 5.0, "factor": 0.25, "duration": 6.0}}},
-  "cinder_spawn":  {"name_key": "enemy.cinder_spawn",  "health": 90,  "speed": 4.0, "armor": 0.5,  "magic_resist": 0.5, "reward": 12, "leak": 1, "radius": 0.5, "burn_immune": true, "minion": true, "death_fx": "lava"}
+  "cinder_spawn":  {"name_key": "enemy.cinder_spawn",  "health": 90,  "speed": 4.0, "armor": 0.5,  "magic_resist": 0.5, "reward": 12, "leak": 1, "radius": 0.5, "burn_immune": true, "minion": true, "death_fx": "lava"},
+  "ancient_dragon": {"name_key": "enemy.ancient_dragon", "health": 4800, "speed": 1.5, "armor": 0.3, "magic_resist": 0.25, "reward": 320, "leak": 20, "radius": 1.6,
+                    "boss": true, "flying": true, "slow_resist": 0.6, "death_fx": "ice",
+                    "flight": {"amplitude": 9.0, "wavelength": 34.0},
+                    "breath": {"interval": 7.0, "range": 13.0, "duration": 3.5, "first": 4.0},
+                    "landing": {"at": 0.5, "duration": 5.0, "damage_taken": 1.25}}
 }

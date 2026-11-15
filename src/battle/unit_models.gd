@@ -9,7 +9,7 @@ static var _cache: Dictionary = {}
 const HEIGHT := {
 	"goblin_runner": 1.25, "goblin_archer": 1.3, "orc_guard": 2.0, "dark_shaman": 1.9, "harpy": 1.6,
 	"siege_brute": 2.7, "stone_troll": 3.2, "cursed_beast": 1.7, "warlord": 3.5,
-	"cinder_colossus": 4.4, "cinder_spawn": 1.0,
+	"cinder_colossus": 4.4, "cinder_spawn": 1.0, "ancient_dragon": 2.4,
 }
 
 
@@ -31,7 +31,7 @@ const LIGHT := 0.62
 const CONCEPT_RATIO := {
 	"goblin_runner": 1.56, "goblin_archer": 1.65, "orc_guard": 1.79, "dark_shaman": 2.04, "harpy": 1.63,
 	"siege_brute": 2.3, "stone_troll": 1.23, "cursed_beast": 1.42, "warlord": 1.63,
-	"cinder_colossus": 1.7, "cinder_spawn": 1.46,
+	"cinder_colossus": 1.7, "cinder_spawn": 1.46, "ancient_dragon": 1.05,
 }
 ## The beast and the Cinder Spawn were drawn side-on, so they are turned to face +Z.
 const GLB_YAW := {"cursed_beast": 90.0, "cinder_spawn": -90.0}
@@ -49,7 +49,11 @@ const GAIT := {
 	"warlord": {"hip": 0.42, "arm_x": 0.18, "stride": 0.3},
 	"cinder_colossus": {"hip": 0.46, "arm_x": 0.17, "stride": 0.24, "shoulder": 0.78, "sway": 0.5},
 	"cinder_spawn": {"hip": 0.5, "stride": 0.5, "quad": 1.0, "sway": 0.4},
+	"ancient_dragon": {"hip": 0.2, "stride": 0.0, "wings": 1.0},
 }
+## Enemies modelled in code with vertex colours (stand-ins until a concept and a
+## generated model exist); drawn with unit.gdshader like the generated ones.
+const CODE_MODELS := ["ancient_dragon"]
 ## Metres a unit (at true scale) covers per gait cycle, as a fraction of its height.
 const STRIDE_LENGTH := 1.1
 static var _mats: Dictionary = {}
@@ -57,7 +61,7 @@ static var _glb_mat: StandardMaterial3D
 
 
 static func has_generated(type_id: String) -> bool:
-	return ResourceLoader.exists(GLB_PATH % type_id)
+	return type_id in CODE_MODELS or ResourceLoader.exists(GLB_PATH % type_id)
 
 
 ## Models whose lava is marked to glow (vertex alpha 0.85, tools/gen3d/mark_glow.py):
@@ -82,6 +86,8 @@ static func _body_brightness(type_id: String) -> float:
 static func mesh(type_id: String) -> Mesh:
 	if not _cache.has(type_id):
 		var glb := _glb_mesh(type_id)
+		if glb == null and type_id in CODE_MODELS:
+			glb = _code_model(type_id)
 		_cache[type_id] = glb if glb else _build(type_id)
 	return _cache[type_id]
 
@@ -92,6 +98,8 @@ static func low_mesh(type_id: String) -> Mesh:
 	var key := type_id + "|low"
 	if not _cache.has(key):
 		var low := _glb_mesh(type_id, true)
+		if low == null and type_id in CODE_MODELS:
+			low = _code_model(type_id, true)
 		_cache[key] = low if low else mesh(type_id)
 	return _cache[key]
 
@@ -315,3 +323,103 @@ static func _build(t: String) -> Mesh:
 			a.add(MeshKit.cyl(0.04, 0.04, 2.2, 5), MeshKit.at(Vector3(-0.3, h * 1.0, -0.5)), wood)
 			a.add(MeshKit.box(Vector3(0.9, 1.1, 0.05)), MeshKit.at(Vector3(-0.78, h * 1.12, -0.5)), red)
 	return a.bake()
+
+
+# ------------------------------------------------------------ code-built models
+
+## A model generated from a file (tools/gen3d), as opposed to one built in code.
+static func is_glb(type_id: String) -> bool:
+	return ResourceLoader.exists(GLB_PATH % type_id)
+
+
+## low: the far-zoom version, with fewer sides on every round part.
+static func _code_model(type_id: String, low := false) -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	match type_id:
+		"ancient_dragon":
+			_dragon(st, 0.4 if low else 1.0)
+	var out := st.commit()
+	out.surface_set_material(0, _vertex_colour_material(type_id))
+	return out
+
+
+## The Ancient Dragon, a stand-in until the owner's concept is turned into a
+## model: frost-blue scales, pale belly, bone horns, glowing ice eyes, long tail,
+## two bat wings with bone fingers and a two-sided membrane. Laid out for the
+## wing mask in unit.gdshader (h = 2.4): only the wings rise above 0.5 h away
+## from the spine, so the body, neck and tail stay rigid while the wings beat
+## about the spine at 0.6 h.
+static func _dragon(st: SurfaceTool, detail := 1.0) -> void:
+	var seg := func(n: int) -> int: return maxi(3, int(round(n * detail)))
+	var fine := detail >= 1.0  # spines, eyes, finger bones and claws: too small to see at far zoom
+	var scale_c := Color(0.30, 0.42, 0.55, 1.0)
+	var dark := Color(0.17, 0.24, 0.33, 1.0)
+	var belly := Color(0.66, 0.72, 0.76, 1.0)
+	var bone := Color(0.86, 0.82, 0.70, 1.0)
+	var skin := Color(0.22, 0.34, 0.48, 1.0)
+	var eye := Color(0.55, 0.9, 1.0, 0.85)  # alpha 0.85: glows in unit.gdshader
+	# Body and chest: a long barrel, deeper at the shoulders, with a pale belly.
+	_part(st, MeshKit.blob(1.0, 0.08, 71.0, seg.call(12)), MeshKit.at(Vector3(0, 0.8, -0.1), Vector3.ZERO, Vector3(0.6, 0.4, 1.3)), scale_c)
+	_part(st, MeshKit.blob(1.0, 0.06, 73.0, seg.call(10)), MeshKit.at(Vector3(0, 0.66, 0.0), Vector3.ZERO, Vector3(0.48, 0.28, 1.1)), belly)
+	_part(st, MeshKit.sphere(0.44, seg.call(10)), MeshKit.at(Vector3(0, 0.88, 0.85)), scale_c)
+	# Neck forward and a little up, the head low enough to stay out of the wing mask.
+	var neck := PackedVector3Array([Vector3(0, 0.9, 1.0), Vector3(0, 0.98, 1.55), Vector3(0, 1.05, 2.05), Vector3(0, 1.08, 2.4)])
+	_part(st, MeshKit.tube(neck, PackedFloat32Array([0.32, 0.25, 0.2, 0.18]), seg.call(8)), Transform3D.IDENTITY, scale_c)
+	_part(st, MeshKit.blob(1.0, 0.05, 75.0, seg.call(10)), MeshKit.at(Vector3(0, 1.1, 2.62), Vector3.ZERO, Vector3(0.24, 0.2, 0.36)), scale_c)
+	_part(st, MeshKit.box(Vector3(0.3, 0.12, 0.5)), MeshKit.at(Vector3(0, 1.0, 2.86), Vector3(8, 0, 0)), dark)  # snout and jaw
+	for sx in [-1.0, 1.0]:
+		if fine:
+			_part(st, MeshKit.sphere(0.055, seg.call(6)), MeshKit.at(Vector3(sx * 0.15, 1.17, 2.78)), eye)
+		# Swept-back horns.
+		_part(st, MeshKit.tube(PackedVector3Array([Vector3(sx * 0.12, 1.22, 2.5), Vector3(sx * 0.2, 1.3, 2.2), Vector3(sx * 0.24, 1.32, 1.9)]),
+			PackedFloat32Array([0.07, 0.045, 0.01]), seg.call(5)), Transform3D.IDENTITY, bone)
+	# Spines along the neck and back (kept low: they must not flap).
+	for i in (7 if fine else 0):
+		var z := 2.2 - i * 0.48
+		var y := 1.12 if z > 1.0 else 1.18 - (1.0 - z) * 0.05
+		_part(st, MeshKit.cyl(0.07, 0.0, 0.2, 4), MeshKit.at(Vector3(0, y, z), Vector3(-35, 0, 0)), bone)
+	# Tail: long and tapering, ending in an ice-blade spade.
+	var tail := PackedVector3Array([Vector3(0, 0.82, -1.2), Vector3(0, 0.74, -1.9), Vector3(0.12, 0.62, -2.6), Vector3(0.05, 0.5, -3.3), Vector3(-0.1, 0.42, -3.9)])
+	_part(st, MeshKit.tube(tail, PackedFloat32Array([0.32, 0.24, 0.16, 0.1, 0.05]), seg.call(7)), Transform3D.IDENTITY, scale_c)
+	_part(st, MeshKit.prism(Vector3(0.5, 0.42, 0.06)), MeshKit.at(Vector3(-0.12, 0.42, -4.1), Vector3(-90, 0, 0)), Color(0.7, 0.9, 1.0, 0.85))
+	# Legs tucked under the body, claws forward.
+	for sx in [-1.0, 1.0]:
+		for z in [0.65, -0.75]:
+			_part(st, MeshKit.tube(PackedVector3Array([Vector3(sx * 0.36, 0.62, z), Vector3(sx * 0.42, 0.3, z + 0.12), Vector3(sx * 0.4, 0.06, z + 0.3)]),
+				PackedFloat32Array([0.16, 0.1, 0.07]), seg.call(6)), Transform3D.IDENTITY, dark)
+	# Wings: arm bone shoulder -> elbow -> tip, three fingers back to the trailing
+	# edge, membrane between them (both faces, darker underneath).
+	for sx in [-1.0, 1.0]:
+		var S := Vector3(sx * 0.45, 1.1, 0.55)
+		var E := Vector3(sx * 1.9, 1.62, 0.32)
+		var T := Vector3(sx * 4.3, 1.95, -0.5)
+		var trail := [Vector3(sx * 3.5, 1.78, -1.5), Vector3(sx * 2.5, 1.6, -1.85), Vector3(sx * 1.35, 1.38, -1.45), Vector3(sx * 0.45, 1.1, -0.55)]
+		_part(st, MeshKit.tube(PackedVector3Array([S, E, T]), PackedFloat32Array([0.11, 0.07, 0.025]), seg.call(6)), Transform3D.IDENTITY, dark)
+		if fine:
+			_part(st, MeshKit.cyl(0.0, 0.07, 0.35, 4), Transform3D(Basis.looking_at(T - E).rotated(Basis.looking_at(T - E).x, -PI / 2), T + (T - E).normalized() * 0.12), bone)
+		for f in (3 if fine else 0):
+			_part(st, MeshKit.tube(PackedVector3Array([E, trail[f]]), PackedFloat32Array([0.05, 0.02]), seg.call(4)), Transform3D.IDENTITY, dark)
+		var poly := [S, E, T] + trail
+		var top := Color(0.24, 0.36, 0.5, 1.0)
+		var under := Color(0.36, 0.5, 0.62, 1.0)  # thin membrane: the underside catches the light through it
+		# Fan from the elbow over the outer panels, then the inner panel from the shoulder.
+		var tris := [[E, T, poly[3]], [E, poly[3], poly[4]], [E, poly[4], poly[5]], [E, poly[5], poly[6]], [S, E, poly[6]]]
+		for t in tris:
+			var n: Vector3 = (t[1] - t[0]).cross(t[2] - t[0]).normalized()
+			if n.y < 0.0:
+				n = -n
+			_tri(st, t[0], t[1], t[2], n, top)
+			_tri(st, t[0], t[1], t[2], -n, under)
+
+
+## One flat triangle facing `n` (wound to suit cull_back), in a vertex colour.
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, n: Vector3, color: Color) -> void:
+	if (b - a).cross(c - a).dot(n) > 0.0:
+		var t := b
+		b = c
+		c = t
+	for v in [a, b, c]:
+		st.set_color(color)
+		st.set_normal(n)
+		st.add_vertex(v)
