@@ -8,7 +8,7 @@
   "abilities": ["meteor", "frost_nova", "barrier"],
   "routes": {"west": {"points": [[-66, 30], [-46, 26], [-36, 10], [-20, 14], [-8, 2], [-4, -14], [-14, -28], [-6, -42]]}, "east": {"points": [[66, 34], [48, 30], [40, 14], [24, 4], [10, 8], [-8, 2], [-4, -14], [-14, -28], [-6, -42]]}, "air": {"points": [[66, 34], [20, -10], [-6, -42]], "air": true}},
   "build_slots": [[-5.8, -30.3], [-0.7, -2.5], [-11.3, -10.7], [-13.6, -2.5], [-13.9, -17.5], [-2.9, -22.7], [-6.2, 8.1], [0.6, -9.7], [-17.6, -25.8], [-17.3, -33.0], [-34.2, 19.0], [-22.1, 6.2], [52.9, 23.7], [-52.5, 20.8], [22.6, 11.4], [12.8, 0.7], [38.6, 24.7], [-46.5, 15.5]],
-  "world": {"size": 132, "seed": 55, "biome": "greenvale", "river": [[30, -150], [32, -66], [26, -30], [34, 0], [28, 30], [32, 66], [30, 150]], "bridges": [{"route": "east"}], "objective": {"pos": [-4, -52]}, "camera": {"focus": [-6, -4], "bounds": [-54, -48, 54, 30]}},
+  "world": {"size": 132, "seed": 55, "biome": "greenvale", "time": "evening", "river": [[30, -150], [32, -66], [26, -30], [34, 0], [28, 30], [32, 66], [30, 150]], "bridges": [{"route": "east"}], "objective": {"pos": [-4, -52]}, "camera": {"focus": [-6, -4], "bounds": [-54, -48, 54, 30]}},
   "waves": [
     {"groups": [{"enemy": "goblin_runner", "count": 10, "interval": 0.9, "route": "west"}, {"enemy": "goblin_runner", "count": 10, "interval": 0.9, "route": "east", "delay": 4}]},
     {"groups": [{"enemy": "orc_guard", "count": 6, "interval": 1.8, "route": "east"}, {"enemy": "goblin_runner", "count": 13, "interval": 0.8, "route": "west", "delay": 3}]},

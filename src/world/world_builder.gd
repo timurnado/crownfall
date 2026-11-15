@@ -12,7 +12,7 @@ const BIOMES := {
 		"pine_ratio": 0.22, "trees": 620, "rocks": 90,
 		"sun_color": Color(1.0, 0.94, 0.82), "sun_energy": 1.7, "sun_rot": Vector3(-52, 38, 0),
 		"sky_top": Color(0.30, 0.47, 0.72), "sky_horizon": Color(0.72, 0.80, 0.86), "fog": Color(0.66, 0.76, 0.82), "fog_density": 0.00045,
-		"ambient": 0.55,
+		"ambient": 0.55, "clouds": 0.22,
 	},
 	# Volcanic: ash and basalt ground, a lava flow instead of the river, burnt bare
 	# trees, smoky orange light and thick fog. Optional keys (defaults = greenvale):
@@ -23,7 +23,7 @@ const BIOMES := {
 		"pine_ratio": 0.0, "trees": 300, "rocks": 150, "outcrops": 52,
 		"sun_color": Color(1.0, 0.8, 0.64), "sun_energy": 1.5, "sun_rot": Vector3(-40, 28, 0),
 		"sky_top": Color(0.2, 0.17, 0.17), "sky_horizon": Color(0.5, 0.4, 0.36), "fog": Color(0.42, 0.36, 0.34), "fog_density": 0.0012,
-		"ambient": 0.5,
+		"ambient": 0.5, "clouds": 0.18,
 		"textures": {"grass": "ash", "forest": "basalt", "rock": "basalt", "dirt": "scorched", "pebbles": "basalt"},
 		"forest_tint": Color(1.2, 1.15, 1.12), "dirt_tint": Color(0.5, 0.47, 0.45), "ground_rock_tint": Color(1.25, 1.2, 1.15), "road_tint": Color(0.7, 0.66, 0.62),
 		"lava": true, "house_river_clear": 13.0, "tree_kind": "burnt", "shrubs": false, "tufts": false, "birds": false, "embers": true,
@@ -37,13 +37,27 @@ const BIOMES := {
 		"pine_ratio": 1.0, "trees": 560, "rocks": 130, "outcrops": 48,
 		"sun_color": Color(0.94, 0.96, 1.0), "sun_energy": 1.45, "sun_rot": Vector3(-38, 30, 0),
 		"sky_top": Color(0.42, 0.55, 0.72), "sky_horizon": Color(0.82, 0.86, 0.9), "fog": Color(0.8, 0.84, 0.9), "fog_density": 0.0011,
-		"ambient": 0.65,
+		"ambient": 0.65, "clouds": 0.15,
 		"textures": {"grass": "snow", "forest": "snowfield", "dirt": "icegravel", "pebbles": "icegravel"},
 		"forest_tint": Color(1.05, 1.06, 1.1), "dirt_tint": Color(1.05, 1.07, 1.12), "ground_rock_tint": Color(0.72, 0.76, 0.86), "road_tint": Color(0.86, 0.88, 0.92),
 		"ice": true, "snow": 1.0, "shrubs": false, "tufts": false, "birds": false, "snowfall": true,
 		"rock_tex": "rock", "rock_tint": Color(0.8, 0.83, 0.9), "bark_tint": Color(0.42, 0.36, 0.32),
 	},
 }
+
+## Time of day per level (level.world.time; default "day" = the biome's own light).
+## pitch/yaw move the sun from the biome's angle (a lower sun: longer shadows),
+## sun = tint on the sun colour, energy/ambient = factors, horizon/top = colour the
+## sky drifts towards (and how far). Kept mild: the field must stay readable.
+const TIMES := {
+	"day": {},
+	"morning": {"pitch": 14.0, "yaw": -70.0, "sun": Color(1.0, 0.88, 0.76), "energy": 0.92, "ambient": 0.92,
+		"horizon": [Color(0.96, 0.8, 0.68), 0.45], "top": [Color(0.42, 0.52, 0.74), 0.25]},
+	"evening": {"pitch": 17.0, "yaw": 65.0, "sun": Color(1.0, 0.74, 0.52), "energy": 0.88, "ambient": 0.86,
+		"horizon": [Color(1.0, 0.64, 0.44), 0.55], "top": [Color(0.3, 0.32, 0.52), 0.35]},
+}
+## Cloud shadows: strongest allowed darkening (world.clouds / biome clouds).
+const MAX_CLOUDS := 0.4
 
 ## Graphics quality (set by Game from the settings): scales vegetation density,
 ## shadow range and glow. "low" | "medium" | "high".
@@ -63,13 +77,18 @@ var biome: Dictionary
 var rng := RandomNumberGenerator.new()
 var _houses: Array[Vector2] = []
 var flow_map_ms := 0.0
+## Cloud shadow strength of the last built level (the `cloud_shadow` shader global).
+var clouds := 0.0
 
 
 func build(level_def: Dictionary, terrain_field: TerrainField) -> Node3D:
 	level = level_def
 	field = terrain_field
-	biome = BIOMES[level.world.get("biome", "greenvale")]
+	biome = lit(BIOMES[level.world.get("biome", "greenvale")], level.world.get("time", "day"))
 	RenderingServer.global_shader_parameter_set("snow_cover", float(biome.get("snow", 0.0)))
+	clouds = float(level.world.get("clouds", biome.get("clouds", 0.0)))
+	RenderingServer.global_shader_parameter_set("cloud_shadow", clouds)
+	RenderingServer.global_shader_parameter_set("cloud_wind", Vector2(2.6, 1.1))
 	rng.seed = int(level.world.seed) * 7919
 	var root := Node3D.new()
 	root.name = "World"
@@ -98,6 +117,23 @@ func build(level_def: Dictionary, terrain_field: TerrainField) -> Node3D:
 
 
 # ------------------------------------------------------------ light + sky
+
+## The biome's light at a time of day (TIMES); returns a copy, the table stays as it is.
+static func lit(base: Dictionary, time: String) -> Dictionary:
+	var t: Dictionary = TIMES.get(time, {})
+	if t.is_empty():
+		return base
+	var b := base.duplicate()
+	var rot: Vector3 = base.sun_rot
+	b.sun_rot = Vector3(rot.x + float(t.pitch), rot.y + float(t.yaw), rot.z)
+	b.sun_color = (base.sun_color as Color) * (t.sun as Color)
+	b.sun_energy = float(base.sun_energy) * float(t.energy)
+	b.ambient = float(base.ambient) * float(t.ambient)
+	b.sky_horizon = (base.sky_horizon as Color).lerp(t.horizon[0], t.horizon[1])
+	b.sky_top = (base.sky_top as Color).lerp(t.top[0], t.top[1])
+	b.fog = (base.fog as Color).lerp(t.horizon[0], float(t.horizon[1]) * 0.5)
+	return b
+
 
 func _environment() -> WorldEnvironment:
 	var sky_mat := ProceduralSkyMaterial.new()

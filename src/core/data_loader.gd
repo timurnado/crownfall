@@ -144,6 +144,11 @@ static func validate(db: Dictionary) -> PackedStringArray:
 					errs.append("level %s wave %d: unknown enemy %s" % [id, i + 1, g.enemy])
 				if db.enemies.get(g.enemy, {}).get("minion", false):
 					errs.append("level %s wave %d: %s only appears through a split" % [id, i + 1, g.enemy])
+		var world: Dictionary = lv.get("world", {})
+		if not WorldBuilder.TIMES.has(world.get("time", "day")):
+			errs.append("level %s: unknown time of day %s" % [id, world.time])
+		if float(world.get("clouds", 0.0)) < 0.0 or float(world.get("clouds", 0.0)) > WorldBuilder.MAX_CLOUDS:
+			errs.append("level %s: clouds %.2f outside 0..%.1f" % [id, float(world.clouds), WorldBuilder.MAX_CLOUDS])
 		if lv.get("mode", "") == "open_field":
 			errs.append_array(_validate_field(id, lv, db))
 			continue

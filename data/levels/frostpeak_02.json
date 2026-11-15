@@ -13,7 +13,7 @@
     "goals": [[19, 7], [19, 8]],
     "blocked": [[7, 0, "wall"], [7, 1, "wall"], [7, 2, "wall"], [7, 3, "wall"], [7, 5, "wall"], [7, 6, "wall"], [7, 7, "wall"], [7, 8, "wall"], [7, 9, "wall"], [12, 6, "wall"], [12, 7, "wall"], [12, 8, "wall"], [12, 9, "wall"], [12, 10, "wall"], [12, 11, "wall"], [12, 13, "wall"], [12, 14, "wall"], [12, 15, "wall"], [4, 11, "ruin"], [15, 3, "ruin"], [16, 12, "ruin"], [3, 4, "ruin"], [2, 13], [17, 1], [9, 12], [10, 3], [5, 7]]
   },
-  "world": {"size": 132, "seed": 82, "biome": "frostpeak", "objective": {"pos": [56, 0]}, "camera": {"focus": [2, 0], "bounds": [-50, -46, 54, 46]}},
+  "world": {"size": 132, "seed": 82, "biome": "frostpeak", "time": "morning", "objective": {"pos": [56, 0]}, "camera": {"focus": [2, 0], "bounds": [-50, -46, 54, 46]}},
   "waves": [
     {"groups": [{"enemy": "goblin_runner", "count": 22, "interval": 0.25, "route": "west"}]},
     {"groups": [{"enemy": "goblin_runner", "count": 22, "interval": 0.25, "route": "north"}, {"enemy": "orc_guard", "count": 5, "interval": 1.8, "route": "west", "delay": 5}]},

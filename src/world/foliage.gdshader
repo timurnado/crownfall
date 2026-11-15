@@ -9,6 +9,7 @@ uniform sampler2D leaf_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float wind = 0.1;
 global uniform float snow_cover;  // Frostpeak: snow on the tops of crowns
+#include "res://src/world/clouds.gdshaderinc"
 uniform float alpha_cut = 0.25;  // below the atlas mean coverage, so far mips stay solid instead of vanishing
 
 varying float tree_rand;
@@ -32,7 +33,7 @@ void fragment() {
 	// outer, lit parts of the crown (baked occlusion high) carry the snow, the inside stays green
 	float snow = snow_cover * smoothstep(0.45, 0.85, COLOR.r + (leaf.g - 0.35) * 0.5 + (tree_rand - 0.5) * 0.25) * 0.9;
 	col = mix(col, vec3(0.86, 0.9, 0.96) * mix(0.55, 1.0, COLOR.r), snow);
-	ALBEDO = col;
+	ALBEDO = col * cloud_shade((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, TIME);
 	float facing = abs(dot(normalize(card_view_n), VIEW));
 	ALPHA = leaf.a * smoothstep(0.1, 0.38, facing);
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;

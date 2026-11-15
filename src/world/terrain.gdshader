@@ -21,6 +21,7 @@ uniform vec3 rock_tint : source_color = vec3(1.0);
 uniform vec3 dirt_tint : source_color = vec3(1.0);
 uniform vec3 road_tint : source_color = vec3(0.92, 0.88, 0.82);
 uniform float lava_glow = 0.0;
+#include "res://src/world/clouds.gdshaderinc"
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -73,7 +74,7 @@ void fragment() {
 	vec3 nrm = mix(n_grass, n_rock, max(w_rock, w_bed));
 	nrm = mix(nrm, n_road, w_paved);
 
-	ALBEDO = col;
+	ALBEDO = col * cloud_shade(wpos, TIME);
 	NORMAL_MAP = nrm;
 	NORMAL_MAP_DEPTH = 1.1;
 	ROUGHNESS = mix(0.95, 0.78, w_paved);
