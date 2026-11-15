@@ -1084,6 +1084,9 @@ var _path_line: MeshInstance3D
 var _preview_line: MeshInstance3D
 var _ghost: Node3D
 var _ghost_key := ""
+## Over the maze preview: the new walk length and how much longer it gets.
+var _walk_label: Label3D
+var walk_label_text := ""  ## for tests and tools
 
 
 func _build_field() -> void:
@@ -1107,6 +1110,18 @@ func _build_field() -> void:
 	add_child(_grid)
 	_path_line = _line_node("FieldPath", PATH_COLOR)
 	_preview_line = _line_node("FieldPreview", PREVIEW_COLOR)
+	_walk_label = Label3D.new()
+	_walk_label.name = "WalkLength"
+	_walk_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_walk_label.no_depth_test = true
+	_walk_label.fixed_size = true
+	_walk_label.pixel_size = 0.0011
+	_walk_label.font_size = 36
+	_walk_label.outline_size = 10
+	_walk_label.outline_modulate = Color(0, 0, 0, 0.8)
+	_walk_label.render_priority = 6
+	_walk_label.visible = false
+	add_child(_walk_label)
 	refresh_paths()
 
 
@@ -1185,8 +1200,12 @@ func show_cell(slot: int, type_id: String, ok: bool) -> void:
 	if _ghost:
 		_ghost.queue_free()
 		_ghost = null
-	_preview_line.mesh = _lines_mesh(sim.maze.preview_lines(slot), 0.3) if ok else null
+	var lines: Array[PackedVector2Array] = []
+	if ok:
+		lines = sim.maze.preview_lines(slot)
+	_preview_line.mesh = _lines_mesh(lines, 0.3) if ok else null
 	_preview_line.visible = ok
+	_show_walk_length(lines, slot)
 	var ring_mat := _range_ring.material_override as StandardMaterial3D
 	ring_mat.albedo_color = OK_COLOR if ok else BAD_COLOR
 	if type_id == "":
@@ -1212,9 +1231,38 @@ func hide_cell() -> void:
 		_ghost = null
 	if _preview_line:
 		_preview_line.visible = false
+	if _walk_label:
+		_walk_label.visible = false
+	walk_label_text = ""
 	var ring_mat := _range_ring.material_override as StandardMaterial3D
 	ring_mat.albedo_color = Color(1.0, 0.92, 0.6, 0.8)
 	(_select_ring.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.85, 0.35, 0.95)
+
+
+## "84 m  +12": the walk with a tower on `slot` and the change from now, over
+## the middle of the longest preview line.
+func _show_walk_length(lines: Array, slot: int) -> void:
+	walk_label_text = ""
+	if lines.is_empty():
+		_walk_label.visible = false
+		return
+	var after := sim.maze.walk_length(slot)
+	var before := sim.maze.walk_length()
+	walk_label_text = walk_text(after, before)
+	var longest: PackedVector2Array = lines[0]
+	for pts in lines:
+		if SimRoute.from_points("", pts).length > SimRoute.from_points("", longest).length:
+			longest = pts
+	var r := SimRoute.from_points("", longest)
+	_walk_label.text = walk_label_text
+	_walk_label.modulate = PREVIEW_COLOR if after - before > 0.5 else Color(1.0, 0.95, 0.8)
+	_walk_label.position = ground(r.position_at(r.length * 0.5), 2.2)
+	_walk_label.visible = true
+
+
+static func walk_text(after: float, before: float) -> String:
+	var d := roundi(after - before)
+	return "%d m  %s%d" % [roundi(after), "+" if d >= 0 else "−", absi(d)]
 
 
 ## Grid fades in while building or choosing a cell, out during a wave.

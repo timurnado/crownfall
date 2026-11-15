@@ -59,6 +59,7 @@ func _meadow_one() -> void:
 	battle._on_build_chosen("archer")
 	await _frames(3)
 	_expect(battle.view._ghost != null and battle.view._preview_line.visible, "ghost tower and preview of the new walk")
+	_expect(battle.view.walk_label_text.ends_with("+0") or battle.view.walk_label_text.contains("+"), "walk length over the preview: %s" % battle.view.walk_label_text)
 	await _shot("02_ghost_ok")
 	battle.build_selected("archer")
 	await _frames(3)

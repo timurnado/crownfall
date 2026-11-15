@@ -355,10 +355,13 @@ func total_path(extra := -1) -> float:
 
 ## Walking lines from each spawn if a tower stood on `extra` too (the maze
 ## preview); the live field is untouched. Empty if that would cut a spawn off.
+## With `extra` -1, the current walking lines.
 func preview_lines(extra: int) -> Array[PackedVector2Array]:
 	var grid := blocked.duplicate()
-	grid[extra] = 2
-	var d := _costs(grid)
+	var d := dist
+	if extra >= 0:
+		grid[extra] = 2
+		d = _costs(grid)
 	var out: Array[PackedVector2Array] = []
 	for id in spawns:
 		var cells: Array = spawns[id].cells
@@ -367,3 +370,16 @@ func preview_lines(extra: int) -> Array[PackedVector2Array]:
 			return []
 		out.append(polyline(path, spawns[id].entry))
 	return out
+
+
+## Metres the enemies walk from the spawns to the gate (every spawn's walk
+## summed, corners rounded as they take them); `extra` as in preview_lines.
+## INF if that tower would cut a spawn off. Shown on the maze preview.
+func walk_length(extra := -1) -> float:
+	var lines := preview_lines(extra)
+	if lines.is_empty():
+		return INF
+	var total := 0.0
+	for pts in lines:
+		total += SimRoute.from_points("", pts).length
+	return total
