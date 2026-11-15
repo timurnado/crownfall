@@ -318,7 +318,7 @@ const PLOT_CLEAR := 3.6
 
 
 ## Metres trees, rocks and shrubs keep from a house wall (a tree crown reaches ~3 m).
-const HOUSE_CLEAR := 3.5
+const HOUSE_CLEAR := 5.0
 
 
 ## Is a house of these bounds, placed at xf, at least `margin` from every build slot?

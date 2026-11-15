@@ -44,7 +44,7 @@
 - [x] Maze feel: full refund until the first wave, walk length and its change over the maze preview, one-tap "Again" build (`tests/test_maze_feel.gd`, `tools/demo.tscn`)
 - [x] Greenvale Meadow 3 (Willowbrook Fords: creek with two fords, no flyers) and 4 (Old Rampart Green: ruined wall with breaches, two entrances) after Meadow 2; written by `tools/levels/make_meadow_levels.py`; the creek cells match the carved creek, enemies cross at fords and breaches (`tests/test_meadows.gd`); both won by the bot without abilities, lost with no defence, a mix beats every single type (Meadow 4: 27–28 vs 20.8)
 
-**Kaldığımız yer (2026-11-15, evening):** working through the owner's second list of 2026-11-15 ("Work plan of 2026-11-15, evening" below). Done: 1 (time of day merged to main after a visual check; Ashen's evening softened with `time_strength`; phone budget on medium 64–94 draws, ≤ 537k triangles), 2 (the Ancient Dragon: Frostpeak 3 boss, `tests/test_dragon.gd`, `tools/dragon_scene.tscn`). 3: every level shot mid-game with the bot (`tools/tour_scene.tscn`, one process per level); fixed houses overlapping tower plots, each other and tree crowns (placed by their real footprint now) and the toast text unreadable on snow (outline). Next: the balance report pass (`tools/balance_report.gd`) and tuning from level data only.
+**Kaldığımız yer (2026-11-15, evening):** the owner's second list of 2026-11-15 is done ("Work plan of 2026-11-15, evening" below). 1: time of day merged after a visual check (Ashen's evening softened with `time_strength`; medium preset 64–94 draws, ≤ 537k triangles). 2: the Ancient Dragon ends Frostpeak 3 (`tests/test_dragon.gd`, `tools/dragon_scene.tscn`); the model is a code-built stand-in until the owner's concept `art/concepts/enemies/ancient_dragon.png` exists. 3: every level played by the bot and shot (`tools/tour_scene.tscn`, one process per level, 76–94 draws, ≤ 554k triangles); fixed houses overlapping tower plots, each other and tree crowns (placed by their turned footprint), the toast unreadable on snow (dark backing); balance from level data only: Ashen 1 start gold 560 → 480 and Ashen 2 470 → 410 (both were won by every mix without abilities, best mix 39 / 37 of 40, now 37 / 29), Greenvale 3 waves 10–13 lighter (best mix 9.7 → 12.7: it was the hardest level of the campaign). Next: device build (milestone 1), the dragon concept → TripoSR model, human playtests (Greenvale 1–3 are still lost by the bot without abilities).
 
 ## Risk register
 
@@ -80,7 +80,7 @@
 
 - [x] 1. Finish the time of day: renders of Greenvale 2/5, Ashen 2, Frostpeak 2/3 checked, phone budget measured (TECH.md), merged, branch deleted
 - [x] 2. Frostpeak boss, the Ancient Dragon: wavy flight over road and maze, frost breath silences a tower, one landing at half health; data-driven, tested, last wave of Frostpeak 3; code-built stand-in model, enemy card, dive-in and ice-shatter death (GAME_DESIGN.md)
-- [ ] 3. General pass: every level played by the bot and shot, visual bugs fixed, balance report run and over-easy or over-hard levels tuned in level data only
+- [x] 3. General pass: every level played by the bot and shot (`tools/tour_scene.tscn`), visual bugs fixed (houses vs. plots, houses vs. houses and trees, toast text on snow), balance report run, Ashen 1/2 made harder and Greenvale 3 easier in level data only
 
 ## Next session (prepared 2026-11-14)
 

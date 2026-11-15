@@ -2,7 +2,7 @@
   "id": "ashen_01",
   "name_key": "level.ashen_01.name",
   "region": "ashen",
-  "start_gold": 560,
+  "start_gold": 480,
   "lives": 20,
   "towers": ["archer", "ballista", "cannon", "frost", "arcane", "venom"],
   "abilities": ["meteor", "frost_nova", "barrier"],

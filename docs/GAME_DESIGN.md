@@ -213,9 +213,13 @@ wave 3, so an all-Arcane answer to armour fails (it loses every Ashen level in t
 
 | Level | Layout | Slots | Waves | Start gold |
 |---|---|---|---|---|
-| Ashen 1 "Cinder Road" | west and north roads merge, then one bridge over the lava to the castle | 16 | 12 | 560 |
-| Ashen 2 "The Molten Ford" | lava runs north-south; the west road crosses it and joins the east road | 17 | 16 | 470 |
+| Ashen 1 "Cinder Road" | west and north roads merge, then one bridge over the lava to the castle | 16 | 12 | 480 |
+| Ashen 2 "The Molten Ford" | lava runs north-south; the west road crosses it and joins the east road | 17 | 16 | 410 |
 | Ashen 3 "Colossus Caldera" | three roads (north and east over two bridges) merge; Cinder Colossus finale | 18 | 18 | 620 |
+
+Start gold lowered on 2026-11-15 (Ashen 1 560 → 480, Ashen 2 470 → 410): every mix won both without
+abilities with 14–19 lives left, easier than Greenvale 6 before them; best mix now 37 and 29 of 40.
+Greenvale 3's waves 10–13 were trimmed by about 15 % the same day (best mix 9.7 → 12.7: it was the hardest level).
 
 Slots from `tools/design_slots.py`, then pushed at least 11 m from the lava line where that keeps them off
 the road; houses keep 13 m (`house_river_clear`). Balance report (lives left with / without abilities, best mix):
