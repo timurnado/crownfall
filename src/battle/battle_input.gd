@@ -11,9 +11,9 @@ signal grab                       ## a finger went down: stop any glide
 signal double_tap(screen_pos: Vector2)
 
 var double_tap_ms := 320
-const DOUBLE_TAP_PX := 48.0
+const DOUBLE_TAP_PX := 24.0  # the same spot: two quick taps on neighbouring cells are two taps
 
-const DRAG_THRESHOLD := 12.0
+const DRAG_THRESHOLD := 18.0  # canvas units; finger wobble on a phone stays a tap
 var tap_max_ms := 450
 
 var _touches: Dictionary = {}

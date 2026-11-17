@@ -350,6 +350,10 @@ func _set_targeting(id: String) -> void:
 func _on_double_tap(screen_pos: Vector2) -> void:
 	if paused or _ended or _targeting != "":
 		return
+	# While placing towers a second quick tap is a selection, not a zoom.
+	if _slot >= 0 or _enemy_uid >= 0 or sim.state == SimWorld.STATE_BUILD and sim.maze:
+		_on_tap(screen_pos)
+		return
 	var ray := cam.screen_ray(screen_pos)
 	var hit: Variant = field.raycast(ray[0], ray[1])
 	if hit != null:
@@ -370,8 +374,12 @@ func _on_tap(screen_pos: Vector2) -> void:
 	var best_slot := -1
 	var best_d := 54.0 * vp_scale
 	if sim.maze:
-		best_slot = _pick_cell(screen_pos)
-		best_d = 40.0 * vp_scale if best_slot >= 0 else best_d
+		# A built tower is picked by its body (the finger lands on the tower,
+		# whose ground cell is below and in front of it), else the ground cell.
+		best_slot = _pick_tower_body(screen_pos, 34.0 * vp_scale)
+		if best_slot < 0:
+			best_slot = _pick_cell(screen_pos)
+		best_d = 22.0 * vp_scale if best_slot >= 0 else best_d
 	for i in (0 if sim.maze else field.slots.size()):
 		var wp := view.slot_world_pos(i) + Vector3(0, 1.5, 0)
 		if cam.camera.is_position_behind(wp):
@@ -408,6 +416,22 @@ func _pick_cell(screen_pos: Vector2) -> int:
 	if hit == null:
 		return -1
 	return sim.maze.cell_at(Vector2(hit.x, hit.z))
+
+
+## Open field: the built tower whose body (half its height above the cell)
+## is closest to the finger on screen, within `radius`; -1 if none.
+func _pick_tower_body(screen_pos: Vector2, radius: float) -> int:
+	var best := -1
+	var best_d := radius
+	for slot in sim.towers:
+		var wp := view.slot_world_pos(slot) + Vector3(0, 3.0, 0)
+		if cam.camera.is_position_behind(wp):
+			continue
+		var d := cam.camera.unproject_position(wp).distance_to(screen_pos)
+		if d < best_d:
+			best_d = d
+			best = slot
+	return best
 
 
 ## The first time a level offers a tower the previous level did not, say so.
