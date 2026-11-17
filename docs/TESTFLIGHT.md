@@ -10,7 +10,8 @@ Derleme Codemagic'in Mac makinesinde olur; senin bilgisayarında Mac gerekmez. �
 4. **Codemagic'e depo:** codemagic.io → Apps → Add application → GitHub → `timurnado/crownfall` → proje türü: **Other** (codemagic.yaml kullanılır).
 5. **Değişken grubu:** Codemagic → uygulama → Environment variables → grup adı `towerward`, değişken `APPLE_TEAM_ID` = 3. adımdaki Team ID. Gizli olması gerekmez.
 6. **App Store Connect bağlantısı:** Kalan için kurulan `Kalan App Store Connect` entegrasyonu takımda varsa yeniden kullanılır. Adı farklıysa `codemagic.yaml` içindeki `app_store_connect:` satırını o adla değiştir.
-7. **İmza:** Codemagic → Team settings → Code signing identities → iOS certificates: Kalan'da kullanılan dağıtım sertifikası zaten varsa yeter; profil, `ios_signing` ile otomatik alınır.
+7. **İmza profili:** developer.apple.com → Profiles → **+** → Distribution: **App Store Connect** → App ID: `com.timurnado.towerward` → Kalan'da kullanılan **Apple Distribution** sertifikasını seç → ad: `Towerward App Store` → Generate.
+8. **Profili Codemagic'e al:** Codemagic → Team settings → Code signing identities → **iOS provisioning profiles** → **Fetch profiles** → `Towerward App Store`'u seç → referans adını değiştirmeden kaydet. Aynı sayfadaki **iOS certificates** sekmesinde Kalan'ın dağıtım sertifikası zaten görünüyor olmalı.
 
 ## Her derlemede
 
@@ -25,3 +26,4 @@ Derleme Codemagic'in Mac makinesinde olur; senin bilgisayarında Mac gerekmez. �
 - Uygulama simgesi henüz yok, Godot'nun varsayılan simgesi kullanılır. TestFlight için sorun değil; mağazaya çıkmadan önce simge gerekir.
 - Derleme numarası Codemagic'in kendi sayacından (`PROJECT_BUILD_NUMBER`) alınır, her derlemede artar.
 - Yalnızca iPhone hedeflenir (iPad yok), en düşük iOS 16.
+- Uygulama şifreleme beyanı (`ITSAppUsesNonExemptEncryption = false`) derlemeye gömülü; TestFlight her derlemede bu soruyu sormaz.
