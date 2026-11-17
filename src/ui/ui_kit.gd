@@ -45,7 +45,7 @@ static func style_button(b: Button, accent := false) -> void:
 	b.add_theme_stylebox_override("disabled", box(Color(0.08, 0.08, 0.08, 0.6), 10, Color(1, 1, 1, 0.08), 8))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.add_theme_color_override("font_color", INK)
-	b.add_theme_color_override("font_disabled_color", Color(0.5, 0.48, 0.45))
+	b.add_theme_color_override("font_disabled_color", Color(0.66, 0.63, 0.58))
 	b.add_theme_font_size_override("font_size", 18)
 	b.focus_mode = Control.FOCUS_NONE
 
