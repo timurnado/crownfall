@@ -85,3 +85,13 @@
 ## Next session (prepared 2026-11-14)
 
 - iPhone: `export_presets.cfg` (iOS, `com.timurnado.towerward`, Xcode project only) and `codemagic.yaml` (`ios-testflight`) are in the repo; owner steps in `docs/TESTFLIGHT.md`. Never built yet.
+
+### Work plan of 2026-11-17 (first phone playtest; GPU machine; resume from the first unchecked item)
+
+Owner's notes from TestFlight build 4 on an iPhone: menu scrolling did not work (fixed in the cloud: `TouchScroll`), only two towers at the start (to do here, item 0), taps sometimes picked the wrong cell (fixed: `tools/pick_check`), occasional freezes and stutters, enemies do not look good, the look can be better.
+
+- [ ] 0. Four towers from the first level: Archer, Cannon, Frost and Ballista on every meadow, Arcane and Venom unlocked on the next levels (one per level). The meadows' waves were tuned for two towers, so re-tune them (level data only: waves, start gold) until `test_balance` (mixed beats every single type; unlock order: first level offers four towers including those) and `test_open_field` (meadows won by the bot, lost without defence) pass. Tried in the cloud: with all six on Meadow 3 single Venom/Arcane beat the best mix, and Greenvale 1 with five towers was lost by the bot without abilities.
+- [ ] 1. Stutters: profile a whole meadow and a road level on this GPU with the frame-time tool; find hitches over 33 ms. Likely first-use shader/pipeline compiles of effects, projectiles and enemy materials, and per-shot allocations (CPUParticles, tweens, materials). Fix: warm every material, mesh and particle type once off-screen during the level load (behind the loading screen), pool or reuse particle emitters, avoid per-event `new()` in the hot path. Measure before/after (worst frame, 99th percentile) and write it in TECH.md.
+- [ ] 2. Enemies: convert the eight solo concepts `art/concepts/enemies/<id>_solo.png` with TripoSR into `assets/models/enemies/<id>.glb` plus their LODs (keep the old ones in `art/models_raw/enemies/` for comparison). Then the Ancient Dragon from `ancient_dragon.png` (wings code-drawn if TripoSR melts them). Check brightness per model so each reads clearly on grass, ash and snow from the game camera; keep the weapons that still melt as code-drawn parts.
+- [ ] 3. Look: a pass on a real GPU over a meadow, a road level, Ashen and Frostpeak: colour grading, contrast and saturation, shadow softness, foliage colour variety, ground texture tiling at the widest zoom, water. Before/after screenshots; keep the phone budget (draws < 120, triangles < 700k on medium).
+- [ ] 4. TestFlight: when 1–3 are pushed, tell the owner to start `iOS → TestFlight` in Codemagic (about 4 min); Codemagic is not reachable from here.
