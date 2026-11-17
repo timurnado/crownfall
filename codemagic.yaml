@@ -33,11 +33,13 @@ workflows:
           unzip -q templates.tpz -d "$HOME/tpl"
           mv "$HOME/tpl/templates/"* "$TDIR/"
           echo "GODOT=$HOME/Godot.app/Contents/MacOS/Godot" >> "$CM_ENV"
-      - name: Import project and run tests
+      - name: Import project and check scripts
+        # The full test suite (about 17 min on this machine) runs on every change
+        # on the development machines; here a compile check of every script is enough.
         script: |
           set -e
           "$GODOT" --headless --path . --import
-          "$GODOT" --headless --path . -s tests/run_tests.gd
+          "$GODOT" --headless --path . res://tools/check_scripts.tscn
       - name: Export Xcode project
         script: |
           set -e

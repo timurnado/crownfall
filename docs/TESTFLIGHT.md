@@ -22,8 +22,9 @@ Derleme Codemagic'in Mac makinesinde olur; senin bilgisayarında Mac gerekmez. �
 
 ## Bilinmesi gerekenler
 
-- İlk derleme hiç denenmedi: bu dosyalar Linux'ta hazırlandı; iOS dışa aktarım ayarı Godot tarafından geçerli bulundu ama iOS şablonu ve Mac olmadığı için tam dışa aktarma burada yapılamadı. İlk derlemede hata çıkarsa Codemagic günlüğünü (log) bana gönder.
-- Uygulama simgesi henüz yok, Godot'nun varsayılan simgesi kullanılır. TestFlight için sorun değil; mağazaya çıkmadan önce simge gerekir.
+- Xcode projesine kadar olan kısım Linux'ta Godot 4.7.2 ve iOS şablonuyla denendi (2026-11-17): proje, simgeler ve Info.plist doğru üretiliyor. İmzalama ve IPA derlemesi yalnızca Mac'te (Codemagic) yapılabilir.
+- Codemagic tam testleri çalıştırmaz (orada yaklaşık 17 dakika sürüyordu); her betiğin derlendiğini kontrol eder. Tam testler geliştirme makinelerinde çalışır.
+- Uygulama simgesi `icon.png` (1024 px, saydamlıksız); Godot bütün boyutları ondan üretir. Godot 4.7 iOS dışa aktarımı simgesiz çalışmıyor.
 - Derleme numarası Codemagic'in kendi sayacından (`PROJECT_BUILD_NUMBER`) alınır, her derlemede artar.
 - Yalnızca iPhone hedeflenir (iPad yok), en düşük iOS 16.
-- Uygulama şifreleme beyanı (`ITSAppUsesNonExemptEncryption = false`) derlemeye gömülü; TestFlight her derlemede bu soruyu sormaz.
+- Şifreleme beyanını (`ITSAppUsesNonExemptEncryption = false`) Godot kendisi ekler; TestFlight her derlemede bu soruyu sormaz.
