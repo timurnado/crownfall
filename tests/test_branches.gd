@@ -177,6 +177,8 @@ func test_bot_wins_a_level_with_every_branch() -> void:
 					continue
 				var sim := DataLoader.new_sim(db(), level_id)
 				var plan := BalanceBot.auto_plan(sim, 11.0, BalanceBot.MIX_SWARM).slice(0, 8)
+				if not plan.any(func(step): return step[1] == id):
+					plan[plan.size() - 1] = [plan[plan.size() - 1][0], id]  # the mix's ninth pick would be cut off
 				var r := BalanceBot.play(sim, plan, true, 1800.0, {id: bid})
 				var used := sim.towers.values().any(func(tw): return tw.branch == bid)
 				if r.state == SimWorld.STATE_VICTORY and used:

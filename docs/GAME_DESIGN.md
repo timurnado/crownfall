@@ -169,7 +169,7 @@ Greenvale 5 "Briarwatch Fork": west and east roads (the east one over a bridge) 
 Greenvale 6 "Crownfield Gate": north, west and east roads merge into one bridge before the castle, 18 slots, 16 waves; every tower, the hardest Greenvale level (needs abilities).
 Slots for 4–6 come from `tools/design_slots.py` (best road coverage, clear of road, river and castle).
 
-Tower unlocks (each level's `towers` list, tested): Greenvale 1 Archer + Cannon, 2 + Frost, 3 + Ballista (and the first armoured Siege Brutes), 4 + Arcane, 5 + Venom, 6 all. Enemy rosters follow: Siege Brutes do not appear before the Ballista.
+Tower unlocks (each level's `towers` list, tested; changed 2026-11-17 after the first phone playtest, where two towers at the start felt thin): every meadow offers Archer, Cannon, Frost and Ballista; Greenvale 1 adds Arcane, Greenvale 2 adds Venom, from Greenvale 3 on all six. Greenvale 1 brings the first Dark Shamans (waves 6, 8, 10) and Cursed Beasts (waves 7, 9, 10) so an all-Arcane answer fails, start gold 320 → 380 (best mix 27 vs Arcane/Prism only 25); Greenvale 3 has two more harpy groups (waves 10 and 13) so an all-Venom defence fails (best mix 11.6, best single type 3.4).
 
 Balance rule (tested on every level by `test_mixed_defence_beats_every_single_type`, reported by `tools/balance_report.gd`): the best of three mixed plans must score higher than filling the same slots with any single tower type. Score = lives left with abilities + lives left without (a loss counts the fraction of waves survived).
 
@@ -189,11 +189,14 @@ the player builds anywhere on a grid of 3.5 m cells to make that way longer. Rul
 
 | Level | Layout | Cells | Waves | Start gold | Towers |
 |---|---|---|---|---|---|
-| Greenvale M1 "Foxglove Meadow" (Yüksükotu Çayırı) | one spawn in the west forest clearing, gate east; 4 rocks, 3 shrubs | 20 × 14 | 8 | 300 | Archer, Cannon |
-| Greenvale M2 "Thistledown Commons" (Devedikeni Otlağı) | west and north spawns; 12 rocks and shrubs | 20 × 16 | 10 | 320 | Archer, Cannon |
+| Greenvale M1 "Foxglove Meadow" (Yüksükotu Çayırı) | one spawn in the west forest clearing, gate east; 4 rocks, 3 shrubs | 20 × 14 | 8 | 300 | Archer, Cannon, Frost, Ballista |
+| Greenvale M2 "Thistledown Commons" (Devedikeni Otlağı) | west and north spawns; 12 rocks and shrubs | 20 × 16 | 10 | 320 | Archer, Cannon, Frost, Ballista |
 
-Both open Greenvale (before Greenvale 1) and unlock only Archer + Cannon, so Greenvale 1 still introduces
-nothing new and Frost stays on Greenvale 2. Saves that already have stars on a later level keep it open.
+The meadows open Greenvale (before Greenvale 1) with four towers (Archer, Cannon, Frost, Ballista; until
+2026-11-17 only Archer + Cannon). With four towers (2026-11-17): M1 best mix 38 vs Cannon only 28; M2 32 vs
+Frost only 17; M3 got harpies in waves 6, 8 and 10 and start gold 330 → 380 (Cannon only had beaten every
+mix, 30 vs 28; now best mix 21 vs Archer/Marksman only 20.6, the bot's maze wins without abilities with 2
+lives); M4 24 vs Cannon only 20.8. Saves that already have stars on a later level keep it open.
 The bot builds a greedy maze (`BalanceBot.maze_cells`: on-path cells that lengthen the walk most, weighted
 with road cover). Balance report (`tools/maze_report.gd`): M1 walk 67 m → 102 m with the bot's maze, every
 mix wins with and without abilities, best mix 38 vs Archer only 18.9, Cannon only 28; M2 walk 118 m → 223 m,

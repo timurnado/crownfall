@@ -36,8 +36,9 @@ func test_towers_unlock_in_campaign_order() -> void:
 	for region in db().campaign.regions:
 		order.append_array(region.levels)
 	var first: Array = db().levels[order[0]].towers
-	eq(first.size(), 2, "first level offers two towers")
-	check("archer" in first and "cannon" in first, "the campaign starts with archer and cannon")
+	eq(first.size(), 4, "first level offers four towers")
+	for id in ["archer", "cannon", "frost", "ballista"]:
+		check(id in first, "the campaign starts with %s" % id)
 	var prev: Array = first
 	for i in range(1, order.size()):
 		var cur: Array = db().levels[order[i]].towers

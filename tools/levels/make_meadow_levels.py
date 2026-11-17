@@ -1,4 +1,5 @@
-"""Writes the open-field levels Greenvale Meadow 3 (a creek with two fords) and
+"""Writes the open-field levels Greenvale Meadow 3 (a creek with two fords; a few
+harpies from wave 6 so a cannon-only maze is not the best answer) and
 Meadow 4 (a ruined curtain wall and fallen stones, two entrances).
 
     python tools/levels/make_meadow_levels.py
@@ -94,7 +95,7 @@ def meadow_03():
     blocked += [[4, 4], [5, 4], [15, 11], [16, 11], [3, 12, "shrub"], [14, 3, "shrub"], [7, 9, "shrub"], [13, 7]]
     level = {
         "id": "greenvale_meadow_03", "name_key": "level.greenvale_meadow_03.name", "region": "greenvale",
-        "mode": "open_field", "start_gold": 330, "lives": 20, "towers": ["archer", "cannon"],
+        "mode": "open_field", "start_gold": 380, "lives": 20, "towers": ["archer", "ballista", "cannon", "frost"],
         "abilities": ["meteor", "frost_nova", "barrier"],
         "field": {"rect": rect, "gate": [46, 0],
                   "spawns": {"west": {"cells": [[0, 7], [0, 8]], "entry": [-52, 0]}},
@@ -107,11 +108,11 @@ def meadow_03():
             {"groups": [g("orc_guard", 5, 1.4, "west"), g("goblin_runner", 10, 0.7, "west", 5)]},
             {"groups": [g("goblin_archer", 4, 2.0, "west", 4), g("goblin_runner", 12, 0.6, "west")]},
             {"groups": [g("goblin_archer", 3, 2.0, "west"), g("orc_guard", 6, 1.2, "west", 4), g("goblin_runner", 12, 0.6, "west", 10)]},
-            {"groups": [g("stone_troll", 1, 1.0, "west"), g("goblin_runner", 18, 0.5, "west", 4)]},
+            {"groups": [g("stone_troll", 1, 1.0, "west"), g("harpy", 3, 2.0, "west", 6), g("goblin_runner", 18, 0.5, "west", 4)]},
             {"groups": [g("goblin_archer", 6, 1.5, "west", 6), g("orc_guard", 10, 0.9, "west"), g("goblin_runner", 14, 0.55, "west", 5)]},
-            {"groups": [g("stone_troll", 2, 6.0, "west"), g("goblin_archer", 5, 1.8, "west", 4), g("goblin_runner", 18, 0.5, "west", 8)]},
+            {"groups": [g("stone_troll", 2, 6.0, "west"), g("harpy", 4, 1.8, "west", 8), g("goblin_archer", 5, 1.8, "west", 4), g("goblin_runner", 18, 0.5, "west", 8)]},
             {"groups": [g("orc_guard", 14, 0.8, "west"), g("goblin_archer", 6, 1.3, "west", 6), g("goblin_runner", 22, 0.45, "west", 10)]},
-            {"groups": [g("stone_troll", 3, 5.0, "west"), g("orc_guard", 14, 0.8, "west", 3), g("goblin_archer", 5, 1.6, "west", 8), g("goblin_runner", 24, 0.45, "west", 12)]},
+            {"groups": [g("stone_troll", 3, 5.0, "west"), g("harpy", 5, 1.6, "west", 10), g("orc_guard", 14, 0.8, "west", 3), g("goblin_archer", 5, 1.6, "west", 8), g("goblin_runner", 24, 0.45, "west", 12)]},
         ],
     }
     write(level)
@@ -131,7 +132,7 @@ def meadow_04():
     blocked += [[2, 2, "shrub"], [17, 12, "shrub"], [15, 2]]
     level = {
         "id": "greenvale_meadow_04", "name_key": "level.greenvale_meadow_04.name", "region": "greenvale",
-        "mode": "open_field", "start_gold": 420, "lives": 20, "towers": ["archer", "cannon"],
+        "mode": "open_field", "start_gold": 420, "lives": 20, "towers": ["archer", "ballista", "cannon", "frost"],
         "abilities": ["meteor", "frost_nova", "barrier"],
         "field": {"rect": rect, "gate": [46, 0],
                   "spawns": {"west": {"cells": [[0, 6], [0, 7]], "entry": [-52, -5]},

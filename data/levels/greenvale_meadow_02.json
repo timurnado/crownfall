@@ -5,7 +5,7 @@
   "mode": "open_field",
   "start_gold": 320,
   "lives": 20,
-  "towers": ["archer", "cannon"],
+  "towers": ["archer", "ballista", "cannon", "frost"],
   "abilities": ["meteor", "frost_nova", "barrier"],
   "field": {
     "rect": [-35, -28, 35, 28], "cell": 3.5, "gate": [46, 0],
