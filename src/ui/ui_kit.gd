@@ -102,7 +102,7 @@ static func compact() -> bool:
 
 ## Wraps content in a scroll area that works with touch drags.
 static func scroller(content: Control, horizontal := false) -> ScrollContainer:
-	var sc := ScrollContainer.new()
+	var sc := TouchScroll.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if horizontal else ScrollContainer.SCROLL_MODE_DISABLED
 	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if horizontal else ScrollContainer.SCROLL_MODE_AUTO
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
