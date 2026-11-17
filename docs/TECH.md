@@ -177,6 +177,40 @@ Already in place: MultiMesh for all vegetation and rocks (chunked into 90 m cell
 Quality presets (`WorldBuilder.QUALITY`, chosen in settings; default medium on phones, high on desktop): low = 55 % trees, 1024 shadow atlas, 120 m shadows, no glow, no MSAA; medium = 80 % trees, 2048, 160 m, glow; high = all trees, 2048, 190 m, glow, 2× MSAA. Ground detail (`GroundDetail.QUALITY`): none on low, 3.5k grass tufts + 700 pebbles on medium, 7k + 1.4k on high; each set is one shadowless MultiMesh (9 / 32 triangles apiece). Rock outcrops on slopes join the existing rock MultiMeshes. The river's flow/foam map (256², baked from the river line and terrain depth in ~60 ms at load) drives water direction and bank foam on every preset. Glow is additive with an HDR threshold of 1.35 so only emissive parts (crystals, orb, venom, meteor) bloom.
 To do with a real device profile (not blindly): foliage LOD/impostors at far zoom, alpha-tested leaf overdraw, shadow distance, optional 30 fps cap and quality tiers.
 
+#### Stutters (2026-11-18, RTX 4060, 1280×720, medium, vsync 60, game speed ×3)
+
+`tools/hitch.tscn -- level=ID [speed=3] [quality=medium] [warm=0]` plays a whole level with the bot
+in real time and times every frame: mean, 99th percentile, worst, every frame over 33 ms with the
+renderer's pipeline compilations in it, and the bot's own taps over 8 ms.
+
+Causes found: (1) pipeline compiles the first time a material is drawn (first goblin 160–210 ms,
+first shots and towers 35–85 ms); (2) `TowerKit` modelled every new tower in GDScript (~20 ms each on
+this CPU); (3) on the open field every tap rebuilt the walk preview: two extra Dijkstra runs, terrain
+noise sampled four times per ribbon segment through `SurfaceTool`, and a new ghost material per tap
+(27 ms, then 10 ms more after building for the path line).
+
+Fixes: `BattleView.prewarm()` draws one of everything the level can show (each enemy at both details,
+health bar, every tower tier and branch as built, as batched heads and as merged bodies, the ghost,
+every projectile and effect batch, beam, flash light, floating text, meteor, ice) for three frames behind
+an opaque curtain at the start of the battle (load +0.5–1 s, 58 → ~155 compiles during load);
+`TowerKit` bakes each look once and later builds only make nodes; the walk preview reuses its lines
+for the length, caches the current walk per field version, samples terrain heights once per point on
+a 25 cm grid and builds `ArrayMesh` arrays directly; two cached ghost materials.
+
+| Level | Before: worst / >33 ms / >50 ms | After: worst / >33 ms / >50 ms |
+|---|---|---|
+| Greenvale 1 (road, 10 waves) | 159 ms / 7 / 1 | 21 ms / 0 / 0 |
+| Greenvale Meadow 2 (open field) | 187 ms / 42 / 23 | 38 ms / 5 / 0 |
+| Ashen 3 (Colossus) | – | 32 ms / 0 / 0 |
+| Frostpeak 3 (Dragon) | – | 24 ms / 0 / 0 |
+| Greenvale Meadow 3 (open field) | – | 41 ms / 6 / 0 |
+
+Mean 16.7 ms and p99 16.8–16.9 ms everywhere (vsync). A maze build tap still costs 10–17 ms of
+GDScript (preview Dijkstra 2.7 ms, `build_tower` with its flow-field recompute 3.1 ms, build menu
+1.5 ms, tower panel 1 ms), so on the meadows a frame can miss one vsync on a tap; on a phone that is
+several times slower, so `FlowField._costs` is the next thing to move to a worker thread if the
+device build still stutters on the open field.
+
 ## Phones
 
 - UI scale: on mobile `Game._apply_display` sets `content_scale_factor = clamp(4.4 / short-side-inches, 1.0, 1.7)`, so an iPhone gets ~1.7 (52-unit buttons ≈ 48 pt, 18-unit text ≈ 16 pt) and tablets stay at 1.0. Mobile is capped at 60 fps.
@@ -189,6 +223,7 @@ To do with a real device profile (not blindly): foliage LOD/impostors at far zoo
 - `tools/check.sh`: import → compile all scripts → run `tests/` (rules, data validation, save round-trip and corruption recovery, level solvability with the balance bot).
 - `tools/preview_fx.tscn -- out=DIR [level=ID]`: fires cannon/frost/venom hits, a meteor and live arrows at one spot and saves timed frames; prints the boss camera-shake offset.
 - `tools/perf.tscn`: frame time, draw calls and triangles per quality preset and zoom (see above).
+- `tools/hitch.tscn`: stutter hunt over a whole level played by the bot (see "Stutters").
 - `tools/demo.tscn`: drives the real game with synthetic input events and a scripted match, asserts on the results and saves screenshots. Works on a GPU-less machine through Mesa (lavapipe).
 - Device builds: Godot export templates + Codemagic (already used for the owner's other app, no GitHub Actions minutes). iOS: Godot exports an Xcode project, Codemagic's macOS machine signs and uploads to TestFlight. Android/Huawei: one Gradle build, two flavours (`play` with Google Billing/AdMob, `huawei` with HMS IAP/Ads Kit and no GMS dependency). Not set up yet: see ROADMAP.
 

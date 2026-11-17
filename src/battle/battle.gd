@@ -26,6 +26,12 @@ var _slot := -1
 var _enemy_uid := -1
 var _targeting := ""
 var _ended := false
+## Warm-up (BattleView.prewarm): a few frames that draw one of everything behind
+## an opaque curtain before play starts, so no pipeline compiles in the battle.
+const WARM_FRAMES := 3
+static var prewarm_enabled := true  ## tools/hitch.gd warm=0 measures without it
+var _warm_frames := 0
+var _curtain: ColorRect
 ## The tower type built last, offered as a one-tap "Again" in the build menu.
 var last_built := ""
 
@@ -98,12 +104,27 @@ func _ready() -> void:
 	var intro := EnemyIntro.new(self)
 	intro.name = "EnemyIntro"
 	add_child(intro)
+	_curtain = ColorRect.new()
+	_curtain.name = "Curtain"
+	_curtain.color = Color(0.05, 0.06, 0.08)
+	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_curtain)
+	if prewarm_enabled:
+		view.prewarm(view.ground(cam.focus))
+	_warm_frames = WARM_FRAMES
 	speed = int(Game.save.data.settings.get("speed", 1))
 	Game.music.play("battle")
 	_announce_new_tower()
 
 
 func _process(delta: float) -> void:
+	if _warm_frames > 0:
+		_warm_frames -= 1
+		if _warm_frames == 0:
+			view.end_prewarm()
+			_curtain.queue_free()  # a cut, like the menu -> battle swap (tools shoot early frames)
+		return
 	if not paused and not _ended:
 		_acc += delta * speed
 		var steps := 0
@@ -377,8 +398,15 @@ func _on_tap(screen_pos: Vector2) -> void:
 		# A built tower is picked by its body (the finger lands on the tower,
 		# whose ground cell is below and in front of it), else the ground cell.
 		best_slot = _pick_tower_body(screen_pos, 34.0 * vp_scale)
+		var cell := _pick_cell(screen_pos)
 		if best_slot < 0:
-			best_slot = _pick_cell(screen_pos)
+			best_slot = cell
+		elif cell >= 0 and not sim.towers.has(cell):
+			# an empty cell in front of a tower: whichever the finger is closer to
+			var body := cam.camera.unproject_position(view.slot_world_pos(best_slot) + Vector3(0, 3.0, 0))
+			var ground := cam.camera.unproject_position(view.slot_world_pos(cell))
+			if ground.distance_to(screen_pos) < body.distance_to(screen_pos):
+				best_slot = cell
 		best_d = 22.0 * vp_scale if best_slot >= 0 else best_d
 	for i in (0 if sim.maze else field.slots.size()):
 		var wp := view.slot_world_pos(i) + Vector3(0, 1.5, 0)

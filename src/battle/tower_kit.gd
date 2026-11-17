@@ -61,7 +61,39 @@ static func muzzle_height(type_id: String, level: int, branch := "") -> float:
 
 ## `branch` is the chosen tier-3 specialisation ("" for none); it changes the
 ## silhouette so a Marksman, a Volley tower, a Mortar and a Fire Bomb read apart.
+## Baked meshes per look ("type|level|branch"): building a look in code takes
+## ~20 ms on a desktop CPU (several times that on a phone), so it is done once,
+## during the battle's warm-up, and later builds only make the nodes.
+static var _baked: Dictionary = {}
+
+
 static func build(type_id: String, level: int, branch := "") -> Node3D:
+	var key := "%s|%d|%s" % [type_id, level, branch]
+	if not _baked.has(key):
+		var made := _make(type_id, level, branch)
+		var h := made.get_node_or_null("Head") as MeshInstance3D
+		_baked[key] = {"body": (made.get_node("Body") as MeshInstance3D).mesh, "head": h.mesh if h else null,
+			"head_y": h.position.y if h else 0.0}
+		made.free()
+	var d: Dictionary = _baked[key]
+	var k: float = TIER_SCALE[clampi(level, 0, 2)]
+	var root := Node3D.new()
+	root.add_child(_mesh_node("Body", d.body, 0.0, k))
+	if d.head:
+		root.add_child(_mesh_node("Head", d.head, d.head_y, k))
+	return root
+
+
+static func _mesh_node(node_name: String, mesh: Mesh, y: float, k: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = mesh
+	mi.position.y = y
+	mi.scale = Vector3.ONE * k
+	return mi
+
+
+static func _make(type_id: String, level: int, branch := "") -> Node3D:
 	var k: float = TIER_SCALE[clampi(level, 0, 2)]
 	var body := MeshKit.Assembly.new()
 	var head := MeshKit.Assembly.new()

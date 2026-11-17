@@ -1289,20 +1289,19 @@ var walk_label_text := ""  ## for tests and tools
 
 func _build_field() -> void:
 	var m := sim.maze
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var verts := PackedVector3Array()
 	var w := 0.09
 	var lo := m.origin
 	var hi := m.origin + Vector2(m.cols, m.rows) * m.cell
 	for c in m.cols + 1:
 		var x := lo.x + c * m.cell
-		_ribbon(st, PackedVector2Array([Vector2(x, lo.y), Vector2(x, hi.y)]), w, 0.07, 0.875)
+		_ribbon(verts, PackedVector2Array([Vector2(x, lo.y), Vector2(x, hi.y)]), w, 0.07, 0.875)
 	for r in m.rows + 1:
 		var z := lo.y + r * m.cell
-		_ribbon(st, PackedVector2Array([Vector2(lo.x, z), Vector2(hi.x, z)]), w, 0.07, 0.875)
+		_ribbon(verts, PackedVector2Array([Vector2(lo.x, z), Vector2(hi.x, z)]), w, 0.07, 0.875)
 	_grid = MeshInstance3D.new()
 	_grid.name = "FieldGrid"
-	_grid.mesh = st.commit()
+	_grid.mesh = _flat_mesh(verts)
 	_grid.material_override = _line_material(GRID_COLOR)
 	_grid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_grid)
@@ -1345,27 +1344,58 @@ func _line_node(node_name: String, color: Color) -> MeshInstance3D:
 
 ## A flat strip `width` wide along a polyline, `lift` above the ground, sampled
 ## every `step` metres so it follows the terrain.
-func _ribbon(st: SurfaceTool, pts: PackedVector2Array, width: float, lift: float, step := 0.6) -> void:
+func _ribbon(verts: PackedVector3Array, pts: PackedVector2Array, width: float, lift: float, step := 0.6) -> void:
 	for i in pts.size() - 1:
 		var a := pts[i]
 		var b := pts[i + 1]
 		var n := maxi(1, ceili(a.distance_to(b) / step))
 		var side := (b - a).normalized().orthogonal() * width * 0.5
+		var l0 := _line_ground(a + side, lift)
+		var r0 := _line_ground(a - side, lift)
 		for k in n:
-			var p := a.lerp(b, float(k) / n)
 			var q := a.lerp(b, float(k + 1) / n)
-			var v := [ground(p + side, lift), ground(p - side, lift), ground(q - side, lift), ground(q + side, lift)]
-			for j in [0, 1, 2, 0, 2, 3]:
-				st.set_normal(Vector3.UP)
-				st.add_vertex(v[j])
+			var l1 := _line_ground(q + side, lift)
+			var r1 := _line_ground(q - side, lift)
+			verts.append_array([l0, r0, r1, l0, r1, l1])
+			l0 = l1
+			r0 = r1
+
+
+## Terrain height for lines on the ground, cached on a 25 cm grid: the maze
+## preview redraws the whole walk on every tap and the terrain noise is slow.
+var _line_heights := {}
+
+func _line_ground(p: Vector2, lift: float) -> Vector3:
+	var key := Vector2i(roundi(p.x * 4.0), roundi(p.y * 4.0))
+	var h: float = _line_heights.get(key, NAN)
+	if is_nan(h):
+		h = field.walk_height(key.x * 0.25, key.y * 0.25)
+		_line_heights[key] = h
+	return Vector3(p.x, h + lift, p.y)
+
+
+static func _flat_mesh(verts: PackedVector3Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	if verts.is_empty():
+		return mesh
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	normals.fill(Vector3.UP)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 func _lines_mesh(lines: Array, width: float) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if lines.is_empty():
+		return null
+	var verts := PackedVector3Array()
 	for pts in lines:
-		_ribbon(st, _rounded(pts), width, 0.14)
-	return st.commit() if not lines.is_empty() else null
+		_ribbon(verts, _rounded(pts), width, 0.14)
+	return _flat_mesh(verts)
 
 
 ## The walk as the enemies take it (corners rounded the same way as SimRoute).
@@ -1412,14 +1442,24 @@ func show_cell(slot: int, type_id: String, ok: bool) -> void:
 	show_range(at, float(sim.tower_defs[type_id].levels[0].range))
 	_ghost = TowerModels.build(type_id, 0)
 	_ghost.position = at + Vector3(0, 0.25, 0)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(OK_COLOR if ok else BAD_COLOR, 0.38)
+	var mat := _ghost_material(ok)
 	for mi in _ghost.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_override = mat
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ghost)
+
+
+var _ghost_mats := {}
+
+## See-through green (may stand) or red (may not) for the ghost tower.
+func _ghost_material(ok: bool) -> StandardMaterial3D:
+	if not _ghost_mats.has(ok):
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(OK_COLOR if ok else BAD_COLOR, 0.38)
+		_ghost_mats[ok] = mat
+	return _ghost_mats[ok]
 
 
 func hide_cell() -> void:
@@ -1439,23 +1479,32 @@ func hide_cell() -> void:
 
 ## "84 m  +12": the walk with a tower on `slot` and the change from now, over
 ## the middle of the longest preview line.
-func _show_walk_length(lines: Array, slot: int) -> void:
+func _show_walk_length(lines: Array, _slot: int) -> void:
 	walk_label_text = ""
 	if lines.is_empty():
 		_walk_label.visible = false
 		return
-	var after := sim.maze.walk_length(slot)
-	var before := sim.maze.walk_length()
-	walk_label_text = walk_text(after, before)
-	var longest: PackedVector2Array = lines[0]
+	# the preview lines are the walk with the new tower (FlowField.walk_length)
+	var after := 0.0
+	var longest: SimRoute = null
 	for pts in lines:
-		if SimRoute.from_points("", pts).length > SimRoute.from_points("", longest).length:
-			longest = pts
-	var r := SimRoute.from_points("", longest)
+		var r := SimRoute.from_points("", pts)
+		after += r.length
+		if longest == null or r.length > longest.length:
+			longest = r
+	if _walk_version != sim.maze.version:
+		_walk_version = sim.maze.version
+		_walk_now = sim.maze.walk_length()
+	var before := _walk_now
+	walk_label_text = walk_text(after, before)
 	_walk_label.text = walk_label_text
 	_walk_label.modulate = PREVIEW_COLOR if after - before > 0.5 else Color(1.0, 0.95, 0.8)
-	_walk_label.position = ground(r.position_at(r.length * 0.5), 2.2)
+	_walk_label.position = ground(longest.position_at(longest.length * 0.5), 2.2)
 	_walk_label.visible = true
+
+
+var _walk_version := -1
+var _walk_now := 0.0
 
 
 static func walk_text(after: float, before: float) -> String:
@@ -1470,3 +1519,150 @@ func _sync_field(delta: float) -> void:
 	_grid.visible = _grid_alpha > 0.01
 	(_grid.material_override as StandardMaterial3D).albedo_color.a = GRID_COLOR.a * _grid_alpha
 	(_path_line.material_override as StandardMaterial3D).albedo_color.a = PATH_COLOR.a * lerpf(0.6, 1.0, _grid_alpha)
+
+
+# ------------------------------------------------------------------ warm-up
+# The first time the renderer draws a material on a mesh it compiles pipelines
+# (tens to hundreds of ms on a phone): the first goblin, the first tower, the
+# first cannon shell would each stutter. prewarm() draws one of everything this
+# level can show, for a few frames behind the battle's loading curtain; the
+# temporary nodes go again in end_prewarm(). Measured with tools/hitch.tscn.
+
+const PROJECTILE_KINDS := ["arrow", "snipe", "bolt", "shell", "mortar", "fireball", "frost", "vial"]
+const FX_LOOKS := ["puff", "debris", "smoke", "shard", "fire", "ring"]
+var _warm: Node3D
+
+
+## Every enemy type this level can field: its waves plus the spawns of splits.
+func level_enemy_types() -> Array:
+	var types := {}
+	for w in sim.level.get("waves", []):
+		for g in w.get("groups", []):
+			types[String(g.enemy)] = true
+	for id in types.keys():
+		var split: Dictionary = sim.enemy_defs.get(id, {}).get("split", {})
+		if split.has("spawn"):
+			types[String(split.spawn)] = true
+	return types.keys()
+
+
+func prewarm(at: Vector3) -> void:
+	_warm = Node3D.new()
+	_warm.name = "Warmup"
+	add_child(_warm)
+	var k := [0]
+	var spot := func() -> Vector3:  # a small grid around the view's centre
+		k[0] += 1
+		return at + Vector3((k[0] % 5 - 2) * 2.5, 0.0, (k[0] / 5 % 5 - 2) * 2.5)
+	# enemies, full and low detail, and a health bar
+	for id in level_enemy_types():
+		for low in [false, true]:
+			var b := UnitBatch.new(id)
+			b.set_low_detail(low)
+			_warm.add_child(b)
+			b.put(0, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * UNIT_SCALE), spot.call()), Color(0.3, 1.0, 0.0, 0.5))
+			b.flush()
+	var bars := UnitBatch.new("")
+	bars.multimesh.mesh = _bars.multimesh.mesh
+	bars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_warm.add_child(bars)
+	bars.put(0, Transform3D(Basis.IDENTITY, at + Vector3(0, 3, 0)), Color(0.5, 0, 0, 0))
+	bars.flush()
+	# towers: every tier and branch, as built, as batched heads and as merged bodies
+	var merge := MeshKit.Merge.new()
+	for id in sim.level.towers:
+		var def: Dictionary = sim.tower_defs[id]
+		var looks := []
+		for lv in def.levels.size():
+			looks.append([lv, ""])
+		for bid in def.get("branches", {}):
+			looks.append([def.levels.size(), bid])
+		for look in looks:
+			var node := TowerModels.build(id, look[0], look[1])
+			node.position = spot.call()
+			_warm.add_child(node)
+			var body := node.get_node_or_null("Body") as MeshInstance3D
+			if body:
+				merge.add(body.mesh, node.transform * body.transform)
+			var head := node.get_node_or_null("Head") as MeshInstance3D
+			if head:
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = MultiMesh.new()
+				mmi.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+				mmi.multimesh.mesh = head.mesh
+				mmi.multimesh.instance_count = 1
+				mmi.multimesh.set_instance_transform(0, node.transform * head.transform)
+				_warm.add_child(mmi)
+	var merged := MeshInstance3D.new()
+	merged.mesh = merge.bake()
+	_warm.add_child(merged)
+	if not sim.level.towers.is_empty():  # the open field's see-through ghost
+		var ghost := TowerModels.build(sim.level.towers[0], 0)
+		ghost.position = spot.call()
+		var mat := _ghost_material(true)
+		for mi in ghost.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_override = mat
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_warm.add_child(ghost)
+	# projectiles and their streaks (the batches stay; sync() empties them)
+	for kind in PROJECTILE_KINDS:
+		if not _proj_batches.has(kind):
+			_proj_batch(kind)
+		var xf := Transform3D(Basis.IDENTITY, spot.call() + Vector3(0, 2, 0))
+		_fill(_proj_batches[kind], [xf])
+		if _proj_batches.has(kind + ":streak"):
+			_fill(_proj_batches[kind + ":streak"], [xf])
+	# effects (the batches stay)
+	for look in FX_LOOKS:
+		_fx_batch(look).emit(spot.call() + Vector3(0, 1, 0), Vector3.ZERO, 0.3, 0.5, [[0.0, Color(1, 1, 1, 0.5)]])
+	# arcane beam, a flash light, floating text, the meteor and its tail, ice
+	var beam := MeshInstance3D.new()
+	beam.mesh = MeshKit.box(Vector3(0.16, 0.16, 1.0))
+	beam.material_override = MeshKit.plain(Color(0.8, 0.5, 1.0), 0.2, 0.0, 3.0)
+	beam.position = spot.call() + Vector3(0, 2, 0)
+	_warm.add_child(beam)
+	var light := OmniLight3D.new()
+	light.light_energy = 0.01
+	light.omni_range = 10.0
+	light.position = at + Vector3(0, 2, 0)
+	_warm.add_child(light)
+	var label := Label3D.new()
+	label.text = "+10"
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.fixed_size = true
+	label.pixel_size = 0.0011
+	label.font_size = 40
+	label.outline_size = 10
+	label.position = at + Vector3(0, 3, 0)
+	_warm.add_child(label)
+	var rock := MeshInstance3D.new()
+	rock.mesh = MeshKit.blob(1.3, 0.3, 71.0, 8)
+	rock.material_override = MeshKit.plain(Color(1.0, 0.45, 0.1), 0.5, 0.0, 3.0)
+	rock.position = spot.call() + Vector3(0, 3, 0)
+	rock.add_child(_meteor_tail())
+	_warm.add_child(rock)
+	var ice := MeshInstance3D.new()
+	ice.mesh = _ice_mesh()
+	ice.position = spot.call()
+	_warm.add_child(ice)
+	# rings and markers that are hidden until the player taps or a wave has flyers
+	show_range(at, 8.0)
+	_select_ring.visible = true
+	_select_ring.position = at + Vector3(0, 0.7, 0)
+	for n in [_air_hint, _barrier]:
+		if n:
+			n.set_meta("warm_was_visible", n.visible)
+			n.visible = true
+
+
+func end_prewarm() -> void:
+	if _warm:
+		_warm.queue_free()
+		_warm = null
+	show_range(Vector3.ZERO, 0.0)
+	_select_ring.visible = selected_slot >= 0
+	for n in [_air_hint, _barrier]:
+		if n and n.has_meta("warm_was_visible"):
+			n.visible = n.get_meta("warm_was_visible")
+			n.remove_meta("warm_was_visible")
