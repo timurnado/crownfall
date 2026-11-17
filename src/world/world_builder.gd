@@ -12,7 +12,7 @@ const BIOMES := {
 		"pine_ratio": 0.22, "trees": 620, "rocks": 90,
 		"sun_color": Color(1.0, 0.94, 0.82), "sun_energy": 1.7, "sun_rot": Vector3(-52, 38, 0),
 		"sky_top": Color(0.30, 0.47, 0.72), "sky_horizon": Color(0.72, 0.80, 0.86), "fog": Color(0.66, 0.76, 0.82), "fog_density": 0.00045,
-		"ambient": 0.55, "clouds": 0.22,
+		"ambient": 0.55, "clouds": 0.22, "grade": [0.98, 1.1, 1.0],
 	},
 	# Volcanic: ash and basalt ground, a lava flow instead of the river, burnt bare
 	# trees, smoky orange light and thick fog. Optional keys (defaults = greenvale):
@@ -23,7 +23,7 @@ const BIOMES := {
 		"pine_ratio": 0.0, "trees": 300, "rocks": 150, "outcrops": 52,
 		"sun_color": Color(1.0, 0.8, 0.64), "sun_energy": 1.5, "sun_rot": Vector3(-40, 28, 0),
 		"sky_top": Color(0.2, 0.17, 0.17), "sky_horizon": Color(0.5, 0.4, 0.36), "fog": Color(0.42, 0.36, 0.34), "fog_density": 0.0012,
-		"ambient": 0.5, "clouds": 0.18, "time_strength": 0.45,
+		"ambient": 0.58, "clouds": 0.18, "time_strength": 0.45, "grade": [1.04, 1.08, 1.12],
 		"textures": {"grass": "ash", "forest": "basalt", "rock": "basalt", "dirt": "scorched", "pebbles": "basalt"},
 		"forest_tint": Color(1.2, 1.15, 1.12), "dirt_tint": Color(0.5, 0.47, 0.45), "ground_rock_tint": Color(1.25, 1.2, 1.15), "road_tint": Color(0.7, 0.66, 0.62),
 		"lava": true, "house_river_clear": 13.0, "tree_kind": "burnt", "shrubs": false, "tufts": false, "birds": false, "embers": true,
@@ -37,7 +37,7 @@ const BIOMES := {
 		"pine_ratio": 1.0, "trees": 560, "rocks": 130, "outcrops": 48,
 		"sun_color": Color(0.94, 0.96, 1.0), "sun_energy": 1.45, "sun_rot": Vector3(-38, 30, 0),
 		"sky_top": Color(0.42, 0.55, 0.72), "sky_horizon": Color(0.82, 0.86, 0.9), "fog": Color(0.8, 0.84, 0.9), "fog_density": 0.0011,
-		"ambient": 0.65, "clouds": 0.15,
+		"ambient": 0.65, "clouds": 0.15, "grade": [1.1, 1.14, 0.97],
 		"textures": {"grass": "snow", "forest": "snowfield", "dirt": "icegravel", "pebbles": "icegravel"},
 		"forest_tint": Color(1.05, 1.06, 1.1), "dirt_tint": Color(1.05, 1.07, 1.12), "ground_rock_tint": Color(0.72, 0.76, 0.86), "road_tint": Color(0.86, 0.88, 0.92),
 		"ice": true, "snow": 1.0, "shrubs": false, "tufts": false, "birds": false, "snowfall": true,
@@ -160,8 +160,11 @@ func _environment() -> WorldEnvironment:
 	env.fog_density = biome.fog_density
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.06
-	env.adjustment_contrast = 1.05
+	# colour grading per biome (grade: saturation, contrast, brightness), tuned on a real GPU
+	var grade: Array = biome.get("grade", [1.06, 1.05, 1.0])
+	env.adjustment_saturation = grade[0]
+	env.adjustment_contrast = grade[1]
+	env.adjustment_brightness = grade[2]
 	# Soft bloom only on emissive things (crystals, orb, venom, meteor): high threshold.
 	env.glow_enabled = QUALITY[quality].glow
 	env.glow_intensity = 0.7
