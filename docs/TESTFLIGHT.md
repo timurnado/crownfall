@@ -8,7 +8,7 @@ Derleme Codemagic'in Mac makinesinde olur; senin bilgisayarında Mac gerekmez. �
 2. **Uygulama kaydı:** appstoreconnect.apple.com → Apps → **+** → New App → Platform iOS, Name `Towerward`, dil Türkçe veya İngilizce, Bundle ID: `com.timurnado.towerward`, SKU: `towerward` → Create.
 3. **Team ID:** developer.apple.com → Account → Membership details → **Team ID** (10 karakter). Bunu bir yere not et.
 4. **Codemagic'e depo:** codemagic.io → Apps → Add application → GitHub → `timurnado/crownfall` → proje türü: **Other** (codemagic.yaml kullanılır).
-5. **Değişken grubu:** Codemagic → uygulama → Environment variables → grup adı `towerward`, değişken `APPLE_TEAM_ID` = 3. adımdaki Team ID. Gizli olması gerekmez.
+5. **Team ID:** `codemagic.yaml` içinde `APPLE_TEAM_ID` olarak yazılı (`XU7S46R64P`); Codemagic'te ayrıca değişken gerekmez.
 6. **App Store Connect bağlantısı:** Kalan için kurulan `Kalan App Store Connect` entegrasyonu takımda varsa yeniden kullanılır. Adı farklıysa `codemagic.yaml` içindeki `app_store_connect:` satırını o adla değiştir.
 7. **İmza profili:** developer.apple.com → Profiles → **+** → Distribution: **App Store Connect** → App ID: `com.timurnado.towerward` → Kalan'da kullanılan **Apple Distribution** sertifikasını seç → ad: `Towerward App Store` → Generate.
 8. **Profili Codemagic'e al:** Codemagic → Team settings → Code signing identities → **iOS provisioning profiles** → **Fetch profiles** → `Towerward App Store`'u seç → referans adını değiştirmeden kaydet. Aynı sayfadaki **iOS certificates** sekmesinde Kalan'ın dağıtım sertifikası zaten görünüyor olmalı.
