@@ -52,9 +52,14 @@ workflows:
       - name: Code signing
         script: xcode-project use-profiles --project build/ios/Towerward.xcodeproj
       - name: Build IPA
-        script: xcode-project build-ipa --project build/ios/Towerward.xcodeproj --scheme Towerward
+        script: |
+          set -e
+          xcode-project build-ipa --project build/ios/Towerward.xcodeproj --scheme Towerward
+          ls -la build/ios/ipa
+          ls build/ios/ipa/*.ipa
     artifacts:
-      - build/ios/*.ipa
+      # xcode-project build-ipa writes the package to build/ios/ipa/
+      - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
     publishing:
       app_store_connect:
