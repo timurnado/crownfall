@@ -108,7 +108,7 @@ static func _make(type_id: String, level: int, branch := "") -> Node3D:
 				if branch == "volley":
 					_volley_bays(body)
 		"ballista":
-			head_y = _ballista_base(body)
+			head_y = _ballista_base(body, level)
 			match branch:
 				"siege": _ballista_head(head, 3)  # a longer, heavier bow with an iron mantlet
 				"repeater":
@@ -248,6 +248,24 @@ static func _archer(a: MeshKit.Assembly, level: int, lift := 0.0, roof := true) 
 	var ry := hy + hh
 	_square(a, [Vector2(1.72, ry - 0.05), Vector2(1.6, ry + 0.25), Vector2(0.05, ry + 2.3 + level * 0.25)], m.slate)
 	a.add(MeshKit.cyl(0.03, 0.07, 0.8, 6), MeshKit.at(Vector3(0, ry + 2.6 + level * 0.25, 0)), m.iron)
+	# ridge caps down the hips of the roof
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			var foot := Vector3(cx * 1.62, ry + 0.22, cz * 1.62)
+			var peak := Vector3(0, ry + 2.3 + level * 0.25, 0)
+			a.add(MeshKit.tube(PackedVector3Array([foot, peak]), PackedFloat32Array([0.07, 0.05]), 4), Transform3D.IDENTITY, m.beam)
+	# the archers themselves, one more per tier, bows up over the plank skirt
+	_archer_figures(a, 1 + level, hy + 0.14, 1.2)
+	if level >= 1:  # painted shields hung on the skirt
+		var shield := MeshKit.plain(Color(TowerModels.ACCENT.archer), 0.7)
+		var faces := [90.0, 270.0] if level == 1 else [0.0, 90.0, 180.0, 270.0]
+		for f in faces:
+			var b := Basis(Vector3.UP, deg_to_rad(f))
+			for sx in [-0.75, 0.75]:
+				a.add(MeshKit.cyl(0.26, 0.26, 0.06, 10), Transform3D(b * Basis(Vector3.RIGHT, PI * 0.5), b * Vector3(sx, hy + 0.42, 1.42)), shield)
+				a.add(MeshKit.sphere(0.07, 6), MeshKit.at(b * Vector3(sx, hy + 0.42, 1.46)), m.iron)
+	if level >= 2:
+		a.add(MeshKit.sphere(0.2, 10), MeshKit.at(Vector3(0, ry + 2.62 + level * 0.25, 0)), m.bronze)
 	return hy
 
 
@@ -291,7 +309,7 @@ static func _marksman_head(a: MeshKit.Assembly) -> void:
 
 # --------------------------------------------------------------- ballista
 
-static func _ballista_base(a: MeshKit.Assembly) -> float:
+static func _ballista_base(a: MeshKit.Assembly, level := 0) -> float:
 	var m := _mats()
 	a.add(MeshKit.lathe(PackedVector2Array([Vector2(1.62, 0.0), Vector2(1.5, 0.5), Vector2(1.45, 1.75)]), 22), Transform3D.IDENTITY, m.stone)
 	a.add(MeshKit.lathe(PackedVector2Array([Vector2(1.45, 1.75), Vector2(1.6, 1.9), Vector2(1.6, 2.05)]), 22), Transform3D.IDENTITY, m.stone_light)
@@ -299,6 +317,20 @@ static func _ballista_base(a: MeshKit.Assembly) -> float:
 	for i in 6:
 		a.add(MeshKit.box(Vector3(0.12, 0.05, 2.9)), Transform3D(Basis(Vector3.UP, i * PI / 6.0), Vector3(0, 2.18, 0)), m.beam)
 	_slit(a, 0.0, 1.5, 0.95, 0.75, 1.25, m.beam)
+	_door_studs(a, 0.0, 1.53, 0.95)
+	# sloped buttresses at the foot
+	for i in 4:
+		var ang := (i + 0.5) * TAU / 4.0
+		var b := Basis(Vector3.UP, -ang + PI * 0.5)
+		a.add(MeshKit.box(Vector3(0.45, 1.3, 0.5)), Transform3D(b * Basis(Vector3.RIGHT, deg_to_rad(-12)), Vector3(cos(ang), 0, sin(ang)) * 1.62 + Vector3(0, 0.6, 0)), m.stone_light)
+	if level == 0:  # a timber breastwork round the deck
+		for i in 14:
+			var ang := (i + 0.5) * TAU / 14.0
+			a.add(MeshKit.cyl(0.07, 0.08, 0.6, 5), MeshKit.at(Vector3(cos(ang) * 1.5, 2.45, sin(ang) * 1.5)), m.beam)
+		_ring(a, 1.5, 2.6, 0.1, m.wood, 14)
+	else:  # stone merlons on corbels; the bolts fly over them
+		_corbels(a, 1.62, 1.68, 12, m.stone)
+		_merlons(a, 1.55, 2.2, 6 + level * 2, 0.42, 0.45, m.stone_light)
 	return 2.2
 
 
@@ -353,6 +385,21 @@ static func _cannon_base(a: MeshKit.Assembly, level: int) -> float:
 	for f in [45.0, 135.0, 225.0, 315.0]:
 		_slit(a, f, 1.52, 1.6, 0.15, 0.6, m.slit)
 	_slit(a, 0.0, 1.53, 0.95, 0.75, 1.25, m.beam)
+	_door_studs(a, 0.0, 1.56, 0.95)
+	_corbels(a, 1.6, 2.45, 16, m.stone)
+	for side in [-1.0, 1.0]:  # dressed stones round the door
+		for i in 4:
+			a.add(MeshKit.box(Vector3(0.22 if i % 2 == 0 else 0.16, 0.3, 0.16)), MeshKit.at(Vector3(side * 0.5, 0.35 + i * 0.4, 1.5)), m.stone_light)
+	if level >= 1:  # powder barrels by the door
+		for p in [Vector3(1.0, 0.0, 1.35), Vector3(1.32, 0.0, 0.95)]:
+			a.add(MeshKit.lathe(PackedVector2Array([Vector2(0.24, 0.0), Vector2(0.3, 0.3), Vector2(0.24, 0.6)]), 10), MeshKit.at(p), m.wood)
+			for y in [0.12, 0.48]:
+				a.add(MeshKit.cyl(0.27, 0.27, 0.05, 10), MeshKit.at(p + Vector3(0, y, 0)), m.iron)
+	if level >= 2:  # gilded caps on the merlons and a bronze band round the parapet
+		_ring(a, 1.69, 2.95, 0.12, m.bronze, 24)
+		for i in [0, 2, 4, 6]:
+			var ang: float = (i + 0.5) * TAU / 8.0
+			a.add(MeshKit.sphere(0.13, 8), MeshKit.at(Vector3(cos(ang) * 1.55, 3.88, sin(ang) * 1.55)), m.bronze)
 	return 2.82
 
 
@@ -431,6 +478,19 @@ static func _frost(a: MeshKit.Assembly, level: int) -> void:
 		_slit(a, f, 0.99, 2.4, 0.14, 0.7, m.ice_glow)
 		_slit(a, f + 60.0, 0.97, 4.0, 0.14, 0.6, m.ice_glow)
 	_slit(a, 30.0, 1.06, 0.95, 0.7, 1.2, m.beam)
+	_door_studs(a, 30.0, 1.09, 0.95)
+	for i in 12:  # icicles under the crown, longer each tier
+		var ang := deg_to_rad(i * 30.0 + 15.0)
+		var ln := (0.35 + 0.25 * float(i % 3)) * (1.0 + level * 0.35)
+		a.add(MeshKit.cyl(0.06, 0.0, ln, 4), MeshKit.at(Vector3(cos(ang), 0, sin(ang)) * 1.08 + Vector3(0, 5.75 - ln * 0.5, 0), Vector3(180, 0, 0)), m.ice)
+	if level >= 1:  # frozen shards breaking out round the foot
+		var shard := PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.22, 0.3), Vector2(0.18, 1.0), Vector2(0.0, 1.4)])
+		for i in 3 + level * 2:
+			var ang := i * TAU / (3 + level * 2) + 0.3
+			var tilt := Basis(Vector3.UP, ang) * Basis(Vector3.RIGHT, deg_to_rad(22.0))
+			a.add(MeshKit.lathe(shard, 5, 0.0), Transform3D(tilt.scaled(Vector3.ONE * (0.8 + 0.25 * float(i % 2))), Vector3(sin(ang), 0, cos(ang)) * 1.15), m.ice)
+	if level >= 2:
+		_ring(a, 1.22, 5.9, 0.12, m.ice_glow, 6)
 	# crystal cluster
 	var crystal := PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.42, 0.55), Vector2(0.34, 1.7), Vector2(0.0, 2.45)])
 	a.add(MeshKit.lathe(crystal, 6, 0.0), MeshKit.at(Vector3(0, 6.05, 0), Vector3.ZERO, Vector3.ONE * (1.0 + level * 0.12)), m.ice)
@@ -469,6 +529,17 @@ static func _arcane(a: MeshKit.Assembly, level: int) -> void:
 	torus.outer_radius = 0.88
 	a.add(torus, MeshKit.at(Vector3(0, 7.15, 0), Vector3(70, 0, 20)), m.arcane)
 	a.add(MeshKit.cyl(0.5, 0.75, 0.25, 8), MeshKit.at(Vector3(0, 5.8, 0)), m.stone)
+	_door_studs(a, 45.0, 1.23, 0.95)
+	_corbels(a, 1.2, 4.88, 8, m.stone)
+	if level >= 1:  # rune stones hanging in the air round the shaft
+		for i in 2 + level:
+			var ang := i * TAU / (2 + level) + 0.7
+			var p := Vector3(cos(ang), 0, sin(ang)) * 1.95 + Vector3(0, 3.4 + 0.5 * float(i % 2), 0)
+			var b := Basis(Vector3.UP, -ang + PI * 0.5) * Basis(Vector3.FORWARD, 0.15 * float(i % 3 - 1))
+			a.add(MeshKit.box(Vector3(0.42, 0.75, 0.2)), Transform3D(b, p), m.stone_dark)
+			a.add(MeshKit.box(Vector3(0.1, 0.4, 0.04)), Transform3D(b, p + b * Vector3(0, 0, 0.12)), m.arcane)
+	if level >= 2:
+		_ring(a, 1.4, 5.38, 0.14, m.bronze, 8)
 
 
 # ---------------------------------------------------- tier-3 branch parts
@@ -584,6 +655,63 @@ static func _venom(a: MeshKit.Assembly, level: int) -> void:
 	a.add(MeshKit.box(Vector3(0.5, 0.12, 0.6)), MeshKit.at(Vector3(1.6, 2.98, 0.6)), m.beam)
 	var pipe := PackedVector3Array([Vector3(0.75, 6.8, 0.45), Vector3(1.3, 7.1, 0.55), Vector3(1.75, 6.6, 0.6), Vector3(1.75, 5.2, 0.6), Vector3(1.7, 4.6, 0.6)])
 	a.add(MeshKit.tube(pipe, PackedFloat32Array([0.07, 0.07, 0.07, 0.07, 0.07]), 6), Transform3D.IDENTITY, m.copper)
+	_door_studs(a, 0.0, 1.39, 0.95)
+	for p in [Vector3(-0.85, 0.0, 1.62), Vector3(0.9, 0.0, 1.62)]:  # sealed barrels of the brew
+		a.add(MeshKit.lathe(PackedVector2Array([Vector2(0.22, 0.0), Vector2(0.27, 0.28), Vector2(0.22, 0.56)]), 10), MeshKit.at(p), m.wood)
+		a.add(MeshKit.cyl(0.2, 0.2, 0.03, 10), MeshKit.at(p + Vector3(0, 0.57, 0)), m.venom)
+		for y in [0.1, 0.45]:
+			a.add(MeshKit.cyl(0.25, 0.25, 0.05, 10), MeshKit.at(p + Vector3(0, y, 0)), m.iron)
 	if level >= 1:
 		a.add(MeshKit.lathe(tank, 14), MeshKit.at(Vector3(-1.62, 4.2, -0.7), Vector3.ZERO, Vector3.ONE * 0.7), m.copper)
+		# slate pent roof over the stone floor
+		_square(a, [Vector2(1.75, 2.35), Vector2(1.4, 2.75)], m.slate)
+	if level >= 2:  # green lanterns on the deck corners
+		for c in [Vector2(1.35, 1.35), Vector2(-1.35, 1.35), Vector2(1.35, -1.35), Vector2(-1.35, -1.35)]:
+			a.add(MeshKit.cyl(0.05, 0.05, 0.7, 5), MeshKit.at(Vector3(c.x, 6.12, c.y)), m.iron)
+			a.add(MeshKit.sphere(0.13, 8), MeshKit.at(Vector3(c.x, 6.55, c.y)), m.venom)
 		a.add(MeshKit.tube(PackedVector3Array([Vector3(-0.7, 6.8, -0.5), Vector3(-1.4, 6.6, -0.65), Vector3(-1.62, 5.3, -0.7)]), PackedFloat32Array([0.06, 0.06, 0.06]), 6), Transform3D.IDENTITY, m.copper)
+
+
+# ------------------------------------------------- shared details
+
+## Machicolations: a ring of `n` stone corbels at radius `r`, height `y`.
+static func _corbels(a: MeshKit.Assembly, r: float, y: float, n: int, mat: Material) -> void:
+	for i in n:
+		var ang := (i + 0.5) * TAU / n
+		a.add(MeshKit.box(Vector3(0.2, 0.36, 0.3)), Transform3D(Basis(Vector3.UP, -ang + PI * 0.5), Vector3(cos(ang) * r, y, sin(ang) * r)), mat)
+
+
+## Crenellations: `n` merlons `w` wide and `h` tall on a round wall top at `y`.
+static func _merlons(a: MeshKit.Assembly, r: float, y: float, n: int, w: float, h: float, mat: Material) -> void:
+	for i in n:
+		var ang := (i + 0.5) * TAU / n
+		a.add(MeshKit.box(Vector3(w, h, 0.28)), Transform3D(Basis(Vector3.UP, -ang + PI * 0.5), Vector3(cos(ang) * r, y + h * 0.5, sin(ang) * r)), mat)
+
+
+## Iron straps and a ring pull on a door made by _slit(face, dist, 0.95, ...).
+static func _door_studs(a: MeshKit.Assembly, face_deg: float, dist: float, y: float) -> void:
+	var m := _mats()
+	var b := Basis(Vector3.UP, deg_to_rad(face_deg))
+	for dy in [-0.35, 0.3]:
+		a.add(MeshKit.box(Vector3(0.6, 0.06, 0.05)), Transform3D(b, b * Vector3(0, y + dy, dist + 0.04)), m.iron)
+	a.add(MeshKit.sphere(0.05, 6), MeshKit.at(b * Vector3(0.2, y, dist + 0.06)), m.iron)
+
+
+## Archers standing at the hoarding, helmets on and bows up, facing out.
+static func _archer_figures(a: MeshKit.Assembly, n: int, y: float, d: float) -> void:
+	var m := _mats()
+	var tunic := MeshKit.plain(Color(TowerModels.ACCENT.archer).darkened(0.1), 0.85)
+	var skin := MeshKit.plain(Color(0.78, 0.58, 0.44), 0.8)
+	var faces := [0.0, 180.0, 90.0, 270.0]
+	for k in mini(n, faces.size()):
+		var side := float(k % 2 * 2 - 1)
+		var b := Basis(Vector3.UP, deg_to_rad(faces[k] + 20.0 * side))
+		var p := b * Vector3(0.25 * side, y, d)
+		a.add(MeshKit.cyl(0.17, 0.22, 0.75, 7), MeshKit.at(p + Vector3(0, 0.38, 0)), tunic)
+		a.add(MeshKit.sphere(0.15, 7), MeshKit.at(p + Vector3(0, 0.88, 0)), skin)
+		a.add(MeshKit.cyl(0.02, 0.19, 0.2, 7), MeshKit.at(p + Vector3(0, 1.02, 0)), m.iron)
+		var bow := PackedVector3Array([p + b * Vector3(0.0, 0.25, 0.3), p + b * Vector3(0.0, 0.7, 0.45), p + b * Vector3(0.0, 1.15, 0.3)])
+		a.add(MeshKit.tube(bow, PackedFloat32Array([0.035, 0.045, 0.035]), 5), Transform3D.IDENTITY, m.beam)
+		a.add(MeshKit.tube(PackedVector3Array([bow[0], bow[2]]), PackedFloat32Array([0.012, 0.012]), 3), Transform3D.IDENTITY, m.rope)
+		# an arrow on the string, pointing out past the eaves
+		a.add(MeshKit.tube(PackedVector3Array([p + b * Vector3(0.0, 0.7, 0.05), p + b * Vector3(0.0, 0.72, 0.75)]), PackedFloat32Array([0.025, 0.025]), 3), Transform3D.IDENTITY, m.wood)
