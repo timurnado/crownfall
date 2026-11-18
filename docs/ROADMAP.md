@@ -44,7 +44,7 @@
 - [x] Maze feel: full refund until the first wave, walk length and its change over the maze preview, one-tap "Again" build (`tests/test_maze_feel.gd`, `tools/demo.tscn`)
 - [x] Greenvale Meadow 3 (Willowbrook Fords: creek with two fords, no flyers) and 4 (Old Rampart Green: ruined wall with breaches, two entrances) after Meadow 2; written by `tools/levels/make_meadow_levels.py`; the creek cells match the carved creek, enemies cross at fords and breaches (`tests/test_meadows.gd`); both won by the bot without abilities, lost with no defence, a mix beats every single type (Meadow 4: 27–28 vs 20.8)
 
-**Kaldığımız yer (2026-11-18, morning):** "Work plan of 2026-11-17" (below): 0, 1 and 2 done and pushed (four towers from the first meadow; stutters fixed; all nine enemies and the Ancient Dragon regenerated from the solo concepts with their own weapons); 3 partly done (colour grading per biome only). Next: finish item 3 (shadows, foliage, tiling, water; goblins on ash), then item 4 (ask the owner to start TestFlight).
+**Kaldığımız yer (2026-11-18, morning):** "Work plan of 2026-11-17" (below): 0, 1 and 2 done and pushed (four towers from the first meadow; stutters fixed; all nine enemies and the Ancient Dragon regenerated from the solo concepts with their own weapons); 3 partly done (colour grading per biome only). Next: finish item 3 (shadows, foliage, tiling, water; goblins on ash), then item 4 (ask the owner to start TestFlight). Full test suite after item 2: 111 tests, 0 failed.
 
 ## Risk register
 
