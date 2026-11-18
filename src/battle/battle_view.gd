@@ -581,7 +581,7 @@ func _breath_fx(ev: Dictionary) -> void:
 	var n: Dictionary = _enemies.get(ev.uid, {})
 	var body: Vector3 = n.pos if not n.is_empty() else enemy_world_pos(src)
 	var yaw := float(n.get("yaw", 0.0))
-	var from := body + Vector3(sin(yaw) * 4.2, UnitModels.height(src.type_id) * UNIT_SCALE * 0.45, cos(yaw) * 4.2)  # the jaws
+	var from := body + Vector3(sin(yaw) * 2.8, UnitModels.height(src.type_id) * UNIT_SCALE * 0.62, cos(yaw) * 2.8)  # the jaws (generated model, wings raised)
 	var to := slot_world_pos(ev.slot) + Vector3(0, 2.5, 0)
 	var mist := [[0.0, Color(0.85, 0.95, 1.0, 0.0)], [0.12, Color(0.8, 0.93, 1.0, 0.75)], [1.0, Color(0.9, 0.96, 1.0, 0.0)]]
 	var b := _fx_batch("smoke")

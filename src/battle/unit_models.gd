@@ -9,7 +9,7 @@ static var _cache: Dictionary = {}
 const HEIGHT := {
 	"goblin_runner": 1.25, "goblin_archer": 1.3, "orc_guard": 2.0, "dark_shaman": 1.9, "harpy": 1.6,
 	"siege_brute": 2.7, "stone_troll": 3.2, "cursed_beast": 1.7, "warlord": 3.5,
-	"cinder_colossus": 4.4, "cinder_spawn": 1.0, "ancient_dragon": 2.4,
+	"cinder_colossus": 4.4, "cinder_spawn": 1.0, "ancient_dragon": 4.4,
 }
 
 
@@ -30,11 +30,12 @@ const LOD_PATH := "res://assets/models/enemies/lod/%s.glb"
 const LIGHT := 0.62
 const CONCEPT_RATIO := {
 	"goblin_runner": 1.57, "goblin_archer": 1.43, "orc_guard": 1.84, "dark_shaman": 1.57, "harpy": 1.35,
-	"siege_brute": 2.09, "stone_troll": 1.23, "cursed_beast": 1.42, "warlord": 1.63,
-	"cinder_colossus": 1.7, "cinder_spawn": 1.46, "ancient_dragon": 1.05,
+	"siege_brute": 2.09, "stone_troll": 1.23, "cursed_beast": 1.62, "warlord": 1.87,
+	"cinder_colossus": 1.7, "cinder_spawn": 1.46, "ancient_dragon": 1.26,
 }
-## The beast and the Cinder Spawn were drawn side-on, so they are turned to face +Z.
-const GLB_YAW := {"cursed_beast": 90.0, "cinder_spawn": -90.0}
+## The Cinder Spawn was drawn side-on, the beast and the dragon in three-quarter
+## view (measured: body axis 63° off +Z), so they are turned to face +Z.
+const GLB_YAW := {"cursed_beast": 63.0, "cinder_spawn": -90.0, "ancient_dragon": 63.0}
 ## Gait for unit.gdshader, from each model's proportions (width and leg gap by
 ## height, measured on the meshes): hip height, where the arms start, swing.
 const GAIT := {
@@ -51,8 +52,9 @@ const GAIT := {
 	"cinder_spawn": {"hip": 0.5, "stride": 0.5, "quad": 1.0, "sway": 0.4},
 	"ancient_dragon": {"hip": 0.2, "stride": 0.0, "wings": 1.0},
 }
-## Enemies modelled in code with vertex colours (stand-ins until a concept and a
-## generated model exist); drawn with unit.gdshader like the generated ones.
+## Enemies with a model built in code with vertex colours, drawn with unit.gdshader
+## like the generated ones. The dragon now has a generated model (2026-11-18);
+## the code one is the fallback when the GLB is missing.
 const CODE_MODELS := ["ancient_dragon"]
 ## Metres a unit (at true scale) covers per gait cycle, as a fraction of its height.
 const STRIDE_LENGTH := 1.1
@@ -156,33 +158,22 @@ static func _vertex_colour_material(type_id: String) -> StandardMaterial3D:
 	return _mats[b]
 
 
-## Thin parts TripoSR melts (the axe head), drawn in code and baked
+## Thin parts TripoSR melts, drawn in code and baked
 ## into the unit mesh so they move with it. Vertex alpha tells unit.gdshader what
 ## a part is: 1 body, 0.5 held (swings rigidly with the arm, never as a leg),
 ## 0 held and glowing. Colours are sRGB like the generated vertex colours.
 ## Positions are in the model's frame (feet at 0, facing +Z), hands measured on the meshes.
 ## The solo-concept models (2026-11-18) keep their own weapons: the goblins'
-## knife and bow, the orc's sword and shield, the shaman's staff and the
-## brute's tower shield come out of TripoSR whole.
+## knife and bow, the orc's sword and shield, the shaman's staff, the brute's
+## tower shield and the warlord's axe come out of TripoSR whole.
 const IRON := Color(0.33, 0.33, 0.36, 0.5)
 const WOOD := Color(0.22, 0.15, 0.09, 0.5)
 
 
-static func _add_weapons(st: SurfaceTool, type_id: String) -> void:
-	match type_id:
-		"warlord":
-			# Great axe across the body: haft through the right fist, double blade up at the left.
-			var head := Vector3(-0.8, 2.05, 0.38)
-			var butt := Vector3(0.95, 1.4, 0.3)
-			_shaft(st, head + Vector3(0, 0.1, 0), butt, 0.05, WOOD)
-			var dir := (butt - head).normalized()
-			var b := Basis(dir.cross(Vector3.BACK).normalized(), dir, Vector3.BACK).orthonormalized()
-			for s in [-1.0, 1.0]:
-				# Blade: a flat wedge, narrow at the haft, flaring to the cutting edge.
-				var out: Vector3 = b.x * s
-				var blade := Basis(b.y, out, b.z).orthonormalized().scaled(Vector3(1.0, 1.0, 0.12))
-				_part(st, MeshKit.cyl(0.1, 0.28, 0.36, 4), Transform3D(blade, head + out * 0.2 + b.y * 0.08), IRON)
-			_part(st, MeshKit.cyl(0.05, 0.0, 0.3, 4), Transform3D(b.rotated(b.z, PI), head - dir * 0.3), IRON)
+static func _add_weapons(_st: SurfaceTool, _type_id: String) -> void:
+	# Every generated enemy now carries its own weapon (see above). Kept, with
+	# _shaft and _part, for the next model whose weapon melts.
+	pass
 
 
 ## A cylinder from a to b.
