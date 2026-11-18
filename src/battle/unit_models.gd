@@ -30,7 +30,7 @@ const LOD_PATH := "res://assets/models/enemies/lod/%s.glb"
 const LIGHT := 0.62
 const CONCEPT_RATIO := {
 	"goblin_runner": 1.57, "goblin_archer": 1.43, "orc_guard": 1.84, "dark_shaman": 1.57, "harpy": 1.35,
-	"siege_brute": 2.09, "stone_troll": 1.23, "cursed_beast": 1.62, "warlord": 1.87,
+	"siege_brute": 2.09, "stone_troll": 1.23, "cursed_beast": 1.2, "warlord": 1.87,
 	"cinder_colossus": 1.7, "cinder_spawn": 1.46, "ancient_dragon": 1.26,
 }
 ## The Cinder Spawn was drawn side-on, the beast and the dragon in three-quarter
@@ -140,8 +140,67 @@ static func _glb_mesh(type_id: String, low := false) -> Mesh:
 	st.append_from(geo, 0, xf)
 	st.deindex()
 	_add_weapons(st, type_id)
-	var out := st.commit()
+	var out := _graded(st.commit(), type_id)
 	out.surface_set_material(0, _glb_mat)
+	return out
+
+
+## Colour grade of the generated vertex colours, per enemy, so each reads like
+## its concept from the game camera instead of soft and grey: `sat` scales
+## saturation (goblin green, leather brown, crystal magenta), `con` pushes each
+## colour away from the model's mean brightness (dark leather and hair against
+## lit skin and steel), `metal` lifts bright grey parts (blades, helmets, armour)
+## so weapons and helmets stand out. Measured against the solo concepts.
+const GRADE := {
+	"goblin_runner": {"sat": 2.4, "con": 1.45, "metal": 1.25},
+	"goblin_archer": {"sat": 2.4, "con": 1.45, "metal": 1.25},
+	"orc_guard": {"sat": 1.5, "con": 1.4, "metal": 1.12},
+	"dark_shaman": {"sat": 1.7, "con": 1.45, "metal": 1.2},
+	"harpy": {"sat": 1.6, "con": 1.4, "metal": 1.1},
+	"siege_brute": {"sat": 1.5, "con": 1.35, "metal": 1.05},
+	"stone_troll": {"sat": 1.5, "con": 1.35, "metal": 1.0},
+	"cursed_beast": {"sat": 1.7, "con": 1.5, "metal": 1.0},
+	"warlord": {"sat": 1.6, "con": 1.4, "metal": 1.12},
+	"cinder_colossus": {"sat": 1.2, "con": 1.25, "metal": 1.0},
+	"cinder_spawn": {"sat": 1.2, "con": 1.25, "metal": 1.0},
+	"ancient_dragon": {"sat": 1.45, "con": 1.35, "metal": 1.1},
+}
+
+
+static func _graded(m: ArrayMesh, type_id: String) -> ArrayMesh:
+	if not GRADE.has(type_id) or m.get_surface_count() == 0:
+		return m
+	var arrays := m.surface_get_arrays(0)
+	if arrays[Mesh.ARRAY_COLOR] == null:
+		return m
+	arrays[Mesh.ARRAY_COLOR] = grade_colours(arrays[Mesh.ARRAY_COLOR], GRADE[type_id])
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out
+
+
+## The grade itself (sRGB colours in, sRGB out, alpha kept: it marks glow and held parts).
+static func grade_colours(cols: PackedColorArray, g: Dictionary) -> PackedColorArray:
+	var mean := 0.0
+	for c in cols:
+		mean += c.get_luminance()
+	mean /= maxf(cols.size(), 1)
+	var sat: float = g.get("sat", 1.0)
+	var con: float = g.get("con", 1.0)
+	var metal: float = g.get("metal", 1.0)
+	var out := PackedColorArray()
+	out.resize(cols.size())
+	for i in cols.size():
+		var c := cols[i]
+		var l := c.get_luminance()
+		var grey := Color(l, l, l)
+		var s := maxf(c.r, maxf(c.g, c.b)) - minf(c.r, minf(c.g, c.b))
+		var v := grey + (c - grey) * sat
+		var l2 := maxf(mean + (l - mean) * con, 0.02)
+		var k := l2 / maxf(l, 0.02)
+		if s < 0.1 and l > mean:
+			k *= metal
+		out[i] = Color(clampf(v.r * k, 0.0, 1.0), clampf(v.g * k, 0.0, 1.0), clampf(v.b * k, 0.0, 1.0), c.a)
 	return out
 
 
