@@ -42,6 +42,8 @@ var _toast_tween: Tween
 var _wave_box: VBoxContainer
 var _tip: PanelContainer
 var _tip_label: Label
+var _res: Control      # lives / gold / wave, top-left
+var _ctl: Control      # speed / pause, top-right
 
 
 func _ready() -> void:
@@ -62,6 +64,7 @@ func _ready() -> void:
 	_wave = _stat(row, "wave", UiKit.INK)
 	root.add_child(res)
 	res.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_res = res
 
 	# top-right: speed + pause
 	var ctl := UiKit.hbox(8)
@@ -74,6 +77,7 @@ func _ready() -> void:
 	root.add_child(ctl)
 	ctl.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	ctl.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_ctl = ctl
 
 	# bottom-left: abilities
 	var abil := UiKit.hbox(8)
@@ -98,15 +102,16 @@ func _ready() -> void:
 	wave_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	wave_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
-	# bottom-centre: context panel
+	# bottom-centre: context panel, placed by _fit_panel (inside the safe area,
+	# below the top bar, scaled down if it would not fit)
 	_context = UiKit.panel(10)
+	_context.name = "Context"
 	_context_body = UiKit.vbox(8)
 	_context.add_child(_context_body)
 	_context.visible = false
-	root.add_child(_context)
-	_context.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_context.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_context.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(_context)
+	_context.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	get_viewport().size_changed.connect(_fit_panel)
 
 	# top-centre: toast + targeting hint
 	_toast = UiKit.label("", 26, UiKit.GOLD)
@@ -322,13 +327,54 @@ func set_targeting(active: bool) -> void:
 
 func _open_panel() -> void:
 	for c in _context_body.get_children():
+		_context_body.remove_child(c)  # now, so the old content does not size the new panel
 		c.queue_free()
 	_build_btns.clear()
 	_upgrade_btn = null
 	_upgrade_btns.clear()
 	_context.visible = true
-	_context.reset_size()
 	_set_bottom_bar(false)
+	_fit_panel.call_deferred()
+	_refit_next_frame()
+
+
+func panel_open() -> bool:
+	return _context.visible
+
+
+## Wrapped labels report their real height only after a layout pass: fit again then.
+func _refit_next_frame() -> void:
+	await get_tree().process_frame
+	_fit_panel()
+
+
+## The rect the context panel may use: inside the notch / home-indicator insets
+## and below the top bar (lives, gold, wave, speed, pause), in HUD coordinates.
+func panel_area() -> Rect2:
+	var vp := get_viewport_rect().size
+	var ins := UiKit.safe_insets()
+	var top := ins.y + 10.0
+	for c in [_res, _ctl]:
+		if c and c.is_visible_in_tree():
+			top = maxf(top, c.get_global_rect().end.y + 8.0)
+	var left := ins.x + 8.0
+	var bottom := vp.y - ins.w - 8.0
+	return Rect2(left, top, vp.x - ins.z - 8.0 - left, bottom - top)
+
+
+## Bottom centre of the safe area, always whole: shrunk to fit when it is
+## taller or wider than the room left under the top bar.
+func _fit_panel() -> void:
+	if not _context.visible:
+		return
+	_context.scale = Vector2.ONE
+	_context.reset_size()
+	var sz := _context.get_combined_minimum_size()
+	_context.size = sz
+	var area := panel_area()
+	var k := minf(1.0, minf(area.size.x / maxf(sz.x, 1.0), area.size.y / maxf(sz.y, 1.0)))
+	_context.scale = Vector2(k, k)
+	_context.position = Vector2(area.position.x + (area.size.x - sz.x * k) * 0.5, area.end.y - sz.y * k)
 
 
 ## The context panel sits where the ability bar and wave button live on narrow

@@ -372,7 +372,7 @@ func _on_double_tap(screen_pos: Vector2) -> void:
 	if paused or _ended or _targeting != "":
 		return
 	# While placing towers a second quick tap is a selection, not a zoom.
-	if _slot >= 0 or _enemy_uid >= 0 or sim.state == SimWorld.STATE_BUILD and sim.maze:
+	if _slot >= 0 or _enemy_uid >= 0 or sim.state == SimWorld.STATE_BUILD and sim.maze or tower_at(screen_pos) >= 0:
 		_on_tap(screen_pos)
 		return
 	var ray := cam.screen_ray(screen_pos)
@@ -394,20 +394,25 @@ func _on_tap(screen_pos: Vector2) -> void:
 	var vp_scale := get_viewport().get_visible_rect().size.y / 720.0
 	var best_slot := -1
 	var best_d := 54.0 * vp_scale
+	# A built tower is picked anywhere on it, foot to roof, and wins over
+	# enemies walking past it.
+	var tower := tower_at(screen_pos)
 	if sim.maze:
-		# A built tower is picked by its body (the finger lands on the tower,
-		# whose ground cell is below and in front of it), else the ground cell.
-		best_slot = _pick_tower_body(screen_pos, 34.0 * vp_scale)
+		best_slot = tower
 		var cell := _pick_cell(screen_pos)
 		if best_slot < 0:
 			best_slot = cell
 		elif cell >= 0 and not sim.towers.has(cell):
-			# an empty cell in front of a tower: whichever the finger is closer to
-			var body := cam.camera.unproject_position(view.slot_world_pos(best_slot) + Vector3(0, 3.0, 0))
+			# an empty cell behind a tower's body: whichever centre the finger is
+			# closer to, the cell's or the tower's (half its height up)
 			var ground := cam.camera.unproject_position(view.slot_world_pos(cell))
-			if ground.distance_to(screen_pos) < body.distance_to(screen_pos):
+			if ground.distance_to(screen_pos) < cam.camera.unproject_position(view.slot_world_pos(tower) + Vector3(0, _tower_h(tower) * 0.5, 0)).distance_to(screen_pos):
 				best_slot = cell
+				tower = -1
 		best_d = 22.0 * vp_scale if best_slot >= 0 else best_d
+	elif tower >= 0:
+		best_slot = tower
+		best_d = 0.0
 	for i in (0 if sim.maze else field.slots.size()):
 		var wp := view.slot_world_pos(i) + Vector3(0, 1.5, 0)
 		if cam.camera.is_position_behind(wp):
@@ -424,12 +429,12 @@ func _on_tap(screen_pos: Vector2) -> void:
 		if d < best_ed:
 			best_ed = d
 			best_enemy = e.uid
-	if best_enemy >= 0 and (best_slot < 0 or best_ed < best_d):
+	if best_enemy >= 0 and tower < 0 and (best_slot < 0 or best_ed < best_d):
 		deselect()
 		_enemy_uid = best_enemy
 		hud.show_enemy(sim, sim.enemy_by_uid(best_enemy))
 	elif best_slot >= 0:
-		if best_slot == _slot:
+		if best_slot == _slot and hud.panel_open():
 			return
 		select_slot(best_slot)
 	else:
@@ -446,20 +451,54 @@ func _pick_cell(screen_pos: Vector2) -> int:
 	return sim.maze.cell_at(Vector2(hit.x, hit.z))
 
 
-## Open field: the built tower whose body (half its height above the cell)
-## is closest to the finger on screen, within `radius`; -1 if none.
-func _pick_tower_body(screen_pos: Vector2, radius: float) -> int:
+## Model heights of the towers in metres at tier 1 (TowerKit); each tier adds a little.
+const TOWER_HEIGHT := {"archer": 7.5, "ballista": 4.5, "cannon": 4.2, "frost": 8.0, "arcane": 8.5, "venom": 7.0}
+
+
+## The built tower under the finger, or -1. Each tower is a screen-space
+## capsule from its foot to its roof, as wide as the tower, so the body, the top
+## and the base all pick it at any zoom and camera angle; the nearest wins.
+func tower_at(screen_pos: Vector2) -> int:
 	var best := -1
-	var best_d := radius
+	var best_d := INF
 	for slot in sim.towers:
-		var wp := view.slot_world_pos(slot) + Vector3(0, 3.0, 0)
-		if cam.camera.is_position_behind(wp):
-			continue
-		var d := cam.camera.unproject_position(wp).distance_to(screen_pos)
-		if d < best_d:
-			best_d = d
+		var d := _tower_screen_distance(slot, screen_pos)
+		if d <= 0.0 and (best < 0 or _tower_axis_distance(slot, screen_pos) < best_d):
+			best_d = _tower_axis_distance(slot, screen_pos)
 			best = slot
 	return best
+
+
+func _tower_h(slot: int) -> float:
+	var t: SimTower = sim.towers[slot]
+	return float(TOWER_HEIGHT.get(t.type_id, 7.0)) * (1.0 + 0.08 * t.level)
+
+
+func _tower_axis(slot: int) -> Array:
+	var base := view.slot_world_pos(slot)
+	var top := base + Vector3(0, _tower_h(slot), 0)
+	var right := cam.camera.global_transform.basis.x.normalized() * 1.7
+	if cam.camera.is_position_behind(base) or cam.camera.is_position_behind(top):
+		return []
+	var a := cam.camera.unproject_position(base)
+	var b := cam.camera.unproject_position(top)
+	var r := maxf(cam.camera.unproject_position(base + right).distance_to(a), 26.0 * get_viewport().get_visible_rect().size.y / 720.0)
+	return [a, b, r]
+
+
+func _tower_axis_distance(slot: int, screen_pos: Vector2) -> float:
+	var ax := _tower_axis(slot)
+	if ax.is_empty():
+		return INF
+	return screen_pos.distance_to(Geometry2D.get_closest_point_to_segment(screen_pos, ax[0], ax[1]))
+
+
+## Distance from the finger to the tower's outline on screen (<= 0: on it).
+func _tower_screen_distance(slot: int, screen_pos: Vector2) -> float:
+	var ax := _tower_axis(slot)
+	if ax.is_empty():
+		return INF
+	return _tower_axis_distance(slot, screen_pos) - float(ax[2])
 
 
 ## The first time a level offers a tower the previous level did not, say so.

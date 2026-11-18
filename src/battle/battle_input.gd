@@ -14,7 +14,7 @@ var double_tap_ms := 320
 const DOUBLE_TAP_PX := 24.0  # the same spot: two quick taps on neighbouring cells are two taps
 
 const DRAG_THRESHOLD := 18.0  # canvas units; finger wobble on a phone stays a tap
-var tap_max_ms := 450
+var tap_max_ms := 800  # a deliberate press on a phone often lasts over half a second
 
 var _touches: Dictionary = {}
 var _start := Vector2.ZERO
