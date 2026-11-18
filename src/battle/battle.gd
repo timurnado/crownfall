@@ -71,6 +71,7 @@ func _ready() -> void:
 	input.zoom.connect(cam.zoom_by)
 	input.fling.connect(cam.fling)
 	input.grab.connect(cam.stop_glide)
+	input.rotate.connect(cam.rotate_by)
 	input.double_tap.connect(_on_double_tap)
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -87,6 +88,7 @@ func _ready() -> void:
 	hud.ability_pressed.connect(_on_ability_pressed)
 	hud.targeting_cancelled.connect(func(): _set_targeting(""))
 	hud.panel_closed.connect(deselect)
+	hud.north_pressed.connect(cam.reset_north)
 	hud.pause_pressed.connect(func(): set_paused(true))
 	hud.resume_pressed.connect(func(): set_paused(false))
 	hud.speed_pressed.connect(toggle_speed)
@@ -101,6 +103,8 @@ func _ready() -> void:
 	tutorial.name = "Tutorial"
 	add_child(tutorial)
 	hud.hint_dismissed.connect(tutorial.dismiss)
+	hud.tour_next.connect(tutorial.tour_next)
+	hud.tour_skip.connect(tutorial.tour_skip)
 	var intro := EnemyIntro.new(self)
 	intro.name = "EnemyIntro"
 	add_child(intro)
@@ -125,6 +129,7 @@ func _process(delta: float) -> void:
 			view.end_prewarm()
 			_curtain.queue_free()  # a cut, like the menu -> battle swap (tools shoot early frames)
 		return
+	hud.set_heading(cam.turned())
 	if not paused and not _ended:
 		_acc += delta * speed
 		var steps := 0

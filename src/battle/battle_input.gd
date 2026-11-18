@@ -9,6 +9,11 @@ signal zoom(factor: float)
 signal fling(velocity: Vector2)  ## pixels per second at release, for inertia
 signal grab                       ## a finger went down: stop any glide
 signal double_tap(screen_pos: Vector2)
+signal rotate(degrees: float)     ## turn the view: two-finger twist, Q / E, right-button drag
+
+const KEY_TURN_DEG := 15.0
+const RIGHT_DRAG_DEG_PER_PX := 0.3
+var _right_down := false
 
 var double_tap_ms := 320
 const DOUBLE_TAP_PX := 24.0  # the same spot: two quick taps on neighbouring cells are two taps
@@ -49,6 +54,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var after: float = (event.position - other).length()
 			if before > 1.0 and after > 1.0:
 				zoom.emit(before / after)
+				# twist: the turn of the line between the two fingers
+				var turn := rad_to_deg((_touches[event.index] - other).angle_to(event.position - other))
+				if absf(turn) > 0.05:
+					rotate.emit(turn)  # the map turns with the fingers
 			pan.emit(event.relative * 0.5)
 			_touches[event.index] = event.position
 		elif _touches.has(event.index):
@@ -61,12 +70,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				_begin(event.position)
 			else:
 				_end(event.position)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_right_down = event.pressed
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			zoom.emit(0.9)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			zoom.emit(1.1)
+	elif event is InputEventMouseMotion and _right_down and event.device != InputEvent.DEVICE_ID_EMULATION:
+		rotate.emit(event.relative.x * RIGHT_DRAG_DEG_PER_PX)
 	elif event is InputEventMouseMotion and _mouse_down and event.device != InputEvent.DEVICE_ID_EMULATION:
 		_move(event.position, event.relative)
+	elif event is InputEventKey and event.pressed and (event.keycode == KEY_Q or event.keycode == KEY_E):
+		rotate.emit(-KEY_TURN_DEG if event.keycode == KEY_Q else KEY_TURN_DEG)
 	elif event is InputEventMagnifyGesture:
 		zoom.emit(1.0 / event.factor)
 	elif event is InputEventPanGesture:

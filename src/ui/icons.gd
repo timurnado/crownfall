@@ -11,6 +11,11 @@ extends Control
 	set(v):
 		color = v
 		queue_redraw()
+## "compass": radians the needle is turned (the map's north on screen).
+var turn := 0.0:
+	set(v):
+		turn = v
+		queue_redraw()
 
 
 func _init(icon_id := "", min_size := 28.0, tint := Color(0.96, 0.9, 0.78)) -> void:
@@ -46,6 +51,13 @@ func _draw() -> void:
 		"fast":
 			draw_colored_polygon(PackedVector2Array([p.call(3, 5), p.call(12, 12), p.call(3, 19)]), color)
 			draw_colored_polygon(PackedVector2Array([p.call(12, 5), p.call(21, 12), p.call(12, 19)]), color)
+		"compass":
+			# A ring and a needle whose red end points to the map's north.
+			draw_arc(c, 10 * u, 0, TAU, 32, color, w * 0.6)
+			var n := Vector2(sin(turn), -cos(turn))
+			var side := Vector2(-n.y, n.x) * 2.8 * u
+			draw_colored_polygon(PackedVector2Array([c + n * 8 * u, c + side, c - side]), Color(0.9, 0.3, 0.25))
+			draw_colored_polygon(PackedVector2Array([c - n * 8 * u, c - side, c + side]), color)
 		"close":
 			draw_line(p.call(6, 6), p.call(18, 18), color, w * 1.2)
 			draw_line(p.call(18, 6), p.call(6, 18), color, w * 1.2)

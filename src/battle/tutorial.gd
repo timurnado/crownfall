@@ -8,6 +8,7 @@ const SUGGESTED_SLOT := 11  # next to the junction, covers both roads
 var battle: Battle
 var _current := ""
 var _pulse := 0.0
+var _tour_step := 0
 
 
 func _init(b: Battle) -> void:
@@ -31,12 +32,51 @@ func dismiss() -> void:
 	_mark(_current)
 	_current = ""
 	battle.hud.hide_hint()
+	battle.hud.hide_ability_tour()
+
+
+# ------------------------------------------------------------------ ability tour
+
+## First meadow, before the first wave: one balloon per ability button (what it
+## does, when to use it, its recharge). Next steps through, Skip ends it; either
+## way it is remembered (seen_hints.abilities) and never shown again.
+func _tour_ids() -> Array:
+	return battle.sim.level.get("abilities", [])
+
+
+func tour_text(id: String) -> String:
+	return AbilityTour.fill(id, tr("tour." + id), battle.sim.ability_defs[id])
+
+
+func _show_tour_step() -> void:
+	var ids := _tour_ids()
+	if _tour_step >= ids.size():
+		dismiss()
+		return
+	battle.hud.hide_hint()
+	battle.hud.show_ability_tour(ids[_tour_step], tour_text(ids[_tour_step]), _tour_step, ids.size())
+
+
+func tour_next() -> void:
+	if _current != "abilities":
+		return
+	_tour_step += 1
+	_show_tour_step()
+
+
+func tour_skip() -> void:
+	if _current == "abilities":
+		dismiss()
 
 
 func _show(key: String) -> void:
 	if _current == key:
 		return
 	_current = key
+	if key == "abilities":
+		_tour_step = 0
+		_show_tour_step()
+		return
 	# open fields have their own wording where the road one would not fit
 	var text_key := "hint.%s_field" % key if battle.sim.maze and key in ["start"] else "hint." + key
 	battle.hud.show_hint(tr(text_key))
@@ -90,6 +130,8 @@ func _next_hint(sim: SimWorld) -> String:
 		return "slot"
 	if battle._slot >= 0 and not sim.towers.has(battle._slot) and not _seen("build"):
 		return "build"
+	if building and sim.wave_index < 0 and not sim.towers.is_empty() and battle._slot < 0 and not _seen("abilities") and battle.level_id == Game.level_order()[0] and not _tour_ids().is_empty():
+		return "abilities"
 	if building and sim.wave_index < 0 and not sim.towers.is_empty() and battle._slot < 0 and not _seen("start"):
 		return "start"
 	if building and sim.wave_index == 0 and not _seen("upgrade"):
@@ -108,6 +150,7 @@ func _done(key: String, sim: SimWorld) -> bool:
 		"slot", "field": return battle._slot >= 0
 		"build": return not sim.towers.is_empty()
 		"start": return sim.state == SimWorld.STATE_WAVE
+		"abilities": return sim.state == SimWorld.STATE_WAVE  # started the wave instead: seen
 		"upgrade": return sim.state == SimWorld.STATE_WAVE or _any_upgraded(sim)
 		"air", "boss": return sim.state == SimWorld.STATE_WAVE
 		"ability":

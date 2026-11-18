@@ -20,6 +20,9 @@ signal quit_pressed
 signal panel_closed
 signal hint_dismissed
 signal next_pressed
+signal north_pressed
+signal tour_next
+signal tour_skip
 
 var _lives: Label
 var _gold: Label
@@ -44,6 +47,12 @@ var _tip: PanelContainer
 var _tip_label: Label
 var _res: Control      # lives / gold / wave, top-left
 var _ctl: Control      # speed / pause, top-right
+var _tour: PanelContainer     # ability tour balloon, above the ability it explains
+var _tour_title: Label
+var _tour_label: Label
+var _tour_next: Button
+var _tour_for := ""
+var north_btn: Button  # compass: back to the map's own heading; shown while the view is turned
 
 
 func _ready() -> void:
@@ -68,6 +77,12 @@ func _ready() -> void:
 
 	# top-right: speed + pause
 	var ctl := UiKit.hbox(8)
+	north_btn = UiKit.icon_button("compass", 52)
+	north_btn.name = "North"
+	north_btn.tooltip_text = tr("hud.north")
+	north_btn.pressed.connect(func(): north_pressed.emit())
+	north_btn.visible = false
+	ctl.add_child(north_btn)
 	_speed_btn = UiKit.icon_button("play", 52)
 	_speed_btn.pressed.connect(func(): speed_pressed.emit())
 	ctl.add_child(_speed_btn)
@@ -163,6 +178,33 @@ func _ready() -> void:
 	_tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_tip.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_tip.offset_top = 56 if small else 64
+
+	# ability tour: a balloon over one ability button at a time (first meadow)
+	_tour = PanelContainer.new()
+	_tour.name = "AbilityTour"
+	_tour.add_theme_stylebox_override("panel", UiKit.box(Color(0.08, 0.07, 0.04, 0.94), 12, Color(1, 0.82, 0.4, 0.8), 12))
+	var tv := UiKit.vbox(8)
+	_tour_title = UiKit.label("", 18, UiKit.GOLD)
+	tv.add_child(_tour_title)
+	_tour_label = UiKit.label("", 16)
+	_tour_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tour_label.custom_minimum_size.x = 360
+	tv.add_child(_tour_label)
+	var tour_row := UiKit.hbox(10)
+	tour_row.alignment = BoxContainer.ALIGNMENT_END
+	var skip := UiKit.button(tr("tour.skip"), Vector2(110, 44))
+	skip.name = "Skip"
+	skip.pressed.connect(func(): tour_skip.emit())
+	tour_row.add_child(skip)
+	_tour_next = UiKit.button(tr("tour.next"), Vector2(130, 44), true)
+	_tour_next.name = "Next"
+	_tour_next.pressed.connect(func(): tour_next.emit())
+	tour_row.add_child(_tour_next)
+	tv.add_child(tour_row)
+	_tour.add_child(tv)
+	_tour.visible = false
+	add_child(_tour)
+	_tour.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 
 	# full-screen overlay (pause / result)
 	_overlay = ColorRect.new()
@@ -312,8 +354,64 @@ func show_hint(text: String) -> void:
 	create_tween().tween_property(_tip, "modulate:a", 1.0, 0.3)
 
 
+## One step of the ability tour: a balloon over ability `id`'s button.
+func show_ability_tour(id: String, text: String, step: int, count: int) -> void:
+	_tour_for = id
+	_tour_title.text = "%s  (%d / %d)" % [tr("ability." + id), step + 1, count]
+	_tour_label.text = text
+	_tour_next.text = tr("tour.next") if step + 1 < count else tr("hint.got_it")
+	_tour.visible = true
+	_place_tour.call_deferred()
+	_place_tour_next_frame()
+	for other in _ability_btns:
+		if other != "_box":
+			(_ability_btns[other] as Control).modulate = Color(1.35, 1.25, 0.9) if other == id else Color.WHITE
+
+
+func hide_ability_tour() -> void:
+	_tour.visible = false
+	_tour_for = ""
+	for other in _ability_btns:
+		if other != "_box":
+			(_ability_btns[other] as Control).modulate = Color.WHITE
+
+
+func ability_tour_visible() -> bool:
+	return _tour.visible
+
+
+func _place_tour_next_frame() -> void:
+	await get_tree().process_frame
+	_place_tour()
+
+
+## Above the button it explains, its arrow side lined up with the button,
+## kept inside the safe area.
+func _place_tour() -> void:
+	if not _tour.visible or not _ability_btns.has(_tour_for):
+		return
+	_tour.reset_size()
+	var sz := _tour.get_combined_minimum_size()
+	_tour.size = sz
+	var btn: Control = _ability_btns[_tour_for]
+	var r := btn.get_global_rect()
+	var area := panel_area()
+	var x := clampf(r.position.x, area.position.x, area.end.x - sz.x)
+	var y := clampf(r.position.y - sz.y - 12.0, area.position.y, area.end.y - sz.y)
+	_tour.position = Vector2(x, y)
+
+
 func hide_hint() -> void:
 	_tip.visible = false
+
+
+## The compass shows while the view is turned; its needle points to the map's north.
+func set_heading(turned_deg: float) -> void:
+	var show := absf(turned_deg) > 0.5
+	if north_btn.visible != show:
+		north_btn.visible = show
+	if show:
+		(north_btn.find_child("Icon", true, false) as IconRect).turn = deg_to_rad(turned_deg)
 
 
 func set_targeting(active: bool) -> void:

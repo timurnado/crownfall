@@ -22,6 +22,8 @@ var camera := Camera3D.new()
 var _target_focus := Vector2.ZERO
 var _target_distance := 115.0
 var _shake := 0.0        # metres of jitter now, decays
+var north_yaw := 0.0     # the level's own heading (yaw_deg from its data): "north" for the reset button
+var _target_yaw := 0.0
 var _shake_decay := 1.0
 
 
@@ -31,6 +33,8 @@ func _ready() -> void:
 	camera.near = 2.0
 	camera.far = 900.0
 	_target_distance = distance
+	_target_yaw = yaw_deg
+	north_yaw = yaw_deg
 	_apply()
 
 
@@ -44,7 +48,29 @@ func configure(cfg: Dictionary) -> void:
 		if cfg.has(key):
 			set(key, float(cfg[key]))
 	_target_distance = distance
+	north_yaw = yaw_deg
+	_target_yaw = yaw_deg
 	_apply()
+
+
+## Turn the view about the focus point (two-finger twist, Q / E, right drag).
+## Positive turns the map clockwise on screen.
+func rotate_by(degrees: float) -> void:
+	_target_yaw = wrapf(_target_yaw + degrees, -180.0, 180.0)
+
+
+## Back to the level's own heading (the compass button).
+func reset_north() -> void:
+	_target_yaw = north_yaw
+
+
+## Degrees the view is turned away from the level's heading, -180..180.
+func turned() -> float:
+	return wrapf(_target_yaw - north_yaw, -180.0, 180.0)
+
+
+func is_turned() -> bool:
+	return absf(turned()) > 0.5
 
 
 func jump_to(p: Vector2) -> void:
@@ -102,6 +128,7 @@ func _process(delta: float) -> void:
 	var k := 1.0 - exp(-smoothing * delta)
 	focus = focus.lerp(_target_focus, k)
 	distance = lerpf(distance, _target_distance, k)
+	yaw_deg = wrapf(yaw_deg + wrapf(_target_yaw - yaw_deg, -180.0, 180.0) * k, -180.0, 180.0)
 	_apply()
 	if _shake > 0.0:
 		var s := Time.get_ticks_msec() * 0.001
