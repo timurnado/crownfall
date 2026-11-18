@@ -29,7 +29,7 @@ const LOD_PATH := "res://assets/models/enemies/lod/%s.glb"
 ## real GPU (software Vulkan renders vertex colours and textures darker).
 const LIGHT := 0.62
 const CONCEPT_RATIO := {
-	"goblin_runner": 1.56, "goblin_archer": 1.65, "orc_guard": 1.79, "dark_shaman": 2.04, "harpy": 1.63,
+	"goblin_runner": 1.57, "goblin_archer": 1.43, "orc_guard": 1.84, "dark_shaman": 2.04, "harpy": 1.63,
 	"siege_brute": 2.3, "stone_troll": 1.23, "cursed_beast": 1.42, "warlord": 1.63,
 	"cinder_colossus": 1.7, "cinder_spawn": 1.46, "ancient_dragon": 1.05,
 }
@@ -156,43 +156,25 @@ static func _vertex_colour_material(type_id: String) -> StandardMaterial3D:
 	return _mats[b]
 
 
-## Thin parts TripoSR melts (spear, staff, bow, axe head), drawn in code and baked
+## Thin parts TripoSR melts (staff, axe head), drawn in code and baked
 ## into the unit mesh so they move with it. Vertex alpha tells unit.gdshader what
 ## a part is: 1 body, 0.5 held (swings rigidly with the arm, never as a leg),
 ## 0 held and glowing. Colours are sRGB like the generated vertex colours.
 ## Positions are in the model's frame (feet at 0, facing +Z), hands measured on the meshes.
+## The solo-concept models (2026-11-18) keep their own weapons: the goblins'
+## knife and bow and the orc's sword and shield come out of TripoSR whole.
 const IRON := Color(0.33, 0.33, 0.36, 0.5)
 const WOOD := Color(0.22, 0.15, 0.09, 0.5)
 
 
 static func _add_weapons(st: SurfaceTool, type_id: String) -> void:
 	match type_id:
-		"orc_guard":
-			# Spear in the right hand, butt on the ground, leaf blade above the head.
-			var hand := Vector3(-0.47, 1.2, 0.12)
-			_shaft(st, Vector3(hand.x, 0.05, hand.z + 0.05), Vector3(hand.x, 2.35, hand.z - 0.04), 0.035, WOOD)
-			_part(st, MeshKit.cyl(0.07, 0.0, 0.42, 4), Transform3D(Basis.IDENTITY.scaled(Vector3(1, 1, 0.35)), Vector3(hand.x, 2.55, hand.z - 0.05)), IRON)
 		"dark_shaman":
 			# Gnarled staff in the right hand, skull and a green light on top.
 			var hand := Vector3(-0.36, 0.95, 0.1)
 			_shaft(st, Vector3(hand.x + 0.04, 0.03, hand.z + 0.04), Vector3(hand.x - 0.03, 2.25, hand.z), 0.04, WOOD)
 			_part(st, MeshKit.sphere(0.13, 8), MeshKit.at(Vector3(hand.x - 0.03, 2.38, hand.z)), Color(0.62, 0.58, 0.5, 0.5))
 			_part(st, MeshKit.sphere(0.1, 8), MeshKit.at(Vector3(hand.x - 0.03, 2.18, hand.z + 0.02)), Color(0.25, 0.8, 0.3, 0.0))
-		"goblin_archer":
-			# Short bow in the left hand, held low in front; string to the tips.
-			var c := Vector3(0.27, 0.66, 0.16)
-			var prev := Vector3.ZERO
-			for i in 9:
-				var u := -1.0 + i * 0.25
-				var p := c + Vector3(0.0, u * 0.48, (1.0 - u * u) * 0.16)
-				if i > 0:
-					_shaft(st, prev, p, 0.022, WOOD)
-				prev = p
-			_shaft(st, c + Vector3(0, -0.48, 0), c + Vector3(0, 0.48, 0), 0.006, Color(0.8, 0.75, 0.62, 0.5))
-		"goblin_runner":
-			# Knife blade out of the right fist.
-			var hand := Vector3(-0.43, 0.72, -0.12)
-			_part(st, MeshKit.box(Vector3(0.05, 0.34, 0.012)), Transform3D(Basis(Vector3.BACK, -0.5), hand + Vector3(-0.08, -0.14, 0.05)), IRON)
 		"warlord":
 			# Great axe across the body: haft through the right fist, double blade up at the left.
 			var head := Vector3(-0.8, 2.05, 0.38)
