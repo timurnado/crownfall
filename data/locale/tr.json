@@ -40,7 +40,7 @@
   "settings.reset_confirm": "Tüm yıldızları silmek için tekrar dokun",
   "settings.reset_done": "İlerleme sıfırlandı",
   "credits.title": "Emeği geçenler",
-  "credits.body": "Tasarım, kod ve bölüm tasarımı\nTowerward ekibi için Claude Code ile geliştirildi\n\nMotor\nGodot Engine 4.7 (MIT)\n\nDokular\nPoly Haven (CC0)\n\nSes efektleri ve müzik\nElevenLabs ile üretildi\n\nKonsept çizimler\nOpenArt ile üretildi\n\nYazı tipi\nOpen Sans (SIL OFL)",
+  "credits.body": "Tasarım, kod ve bölüm tasarımı\nTowerward ekibi\n\nMotor\nGodot Engine 4.7 (MIT)\n\nDokular\nPoly Haven (CC0)\n\nSes efektleri ve müzik\nTowerward için yapıldı\n\nKonsept çizimler ve modeller\nTowerward için yapıldı\n\nYazı tipi\nOpen Sans (SIL OFL)",
   "level.waves": "%d dalga",
   "level.boss": "Boss: %s",
   "hint.slot": "Kule kurmak için taş bir alana dokun.",
