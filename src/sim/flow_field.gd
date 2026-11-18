@@ -237,8 +237,10 @@ func still_open(extra: int, must_reach: Array) -> bool:
 # ------------------------------------------------------------------ paths
 
 ## Cells from `start` to a goal cell following the flow field (`d`: costs to use,
-## default the live field). Ties keep the previous direction, so straight runs
-## stay straight. Empty if `start` is cut off.
+## default the live field). Empty if `start` is cut off.
+## The step out of a cell depends on that cell only (next_cell), never on how a
+## walker got there, so the maze preview, a new enemy and an enemy rerouted from
+## the middle of the path all take the same way at every fork.
 func cells_from(start: int, d: PackedInt32Array = PackedInt32Array(), grid: PackedByteArray = PackedByteArray()) -> Array[int]:
 	if d.is_empty():
 		d = dist
@@ -248,31 +250,50 @@ func cells_from(start: int, d: PackedInt32Array = PackedInt32Array(), grid: Pack
 	if start < 0 or d[start] >= UNREACHED:
 		return out
 	var i := start
-	var last := Vector2i.ZERO
 	out.append(i)
 	while d[i] > 0 and out.size() <= size():
-		var c := col(i)
-		var r := row(i)
-		var best := -1
-		var best_d := d[i]
-		var best_dir := Vector2i.ZERO
-		for nb in NEIGHBOURS:
-			var nc: int = c + nb[0]
-			var nr: int = r + nb[1]
-			if not _step_ok(grid, c, r, nc, nr):
-				continue
-			var j := index(nc, nr)
-			var dir := Vector2i(nb[0], nb[1])
-			if d[j] < best_d or (d[j] == best_d and best >= 0 and dir == last and best_dir != last):
-				best = j
-				best_d = d[j]
-				best_dir = dir
-		if best < 0:
+		i = next_cell(i, d, grid)
+		if i < 0:
 			break
-		last = best_dir
-		i = best
 		out.append(i)
 	return out
+
+
+## The next cell on the shortest way from `i`: the neighbour with the least
+## step + remaining cost; among equal ways the one that leaves the least to go
+## (a diagonal, so walkers cut across first and finish straight), then the
+## fixed neighbour order (east, west, south, north, then the diagonals), so the
+## choice at a fork is stable.
+func next_cell(i: int, d: PackedInt32Array = PackedInt32Array(), grid: PackedByteArray = PackedByteArray()) -> int:
+	if d.is_empty():
+		d = dist
+	if grid.is_empty():
+		grid = blocked
+	var c := col(i)
+	var r := row(i)
+	var best := -1
+	var best_cost := UNREACHED
+	var best_left := UNREACHED
+	for nb in NEIGHBOURS:
+		var nc: int = c + nb[0]
+		var nr: int = r + nb[1]
+		if not _step_ok(grid, c, r, nc, nr):
+			continue
+		var j := index(nc, nr)
+		if d[j] >= UNREACHED:
+			continue
+		var cost: int = d[j] + nb[2]
+		if cost < best_cost or (cost == best_cost and d[j] < best_left):
+			best = j
+			best_cost = cost
+			best_left = d[j]
+	return best
+
+
+## The cell every enemy of spawn `id` starts its walk from (and the preview draws from).
+func spawn_cell(id: String) -> int:
+	var cells: Array = spawns[id].cells
+	return cells[cells.size() / 2]
 
 
 ## The walking line for a path of cells: cell centres (straight runs merged),
@@ -293,13 +314,12 @@ func polyline(cells: Array[int], from: Vector2) -> PackedVector2Array:
 	return pts
 
 
-## Route for a new enemy of spawn `id` entering at spawn cell `k` (index into
-## the spawn's cells): from the forest entry to that cell, then the flow path.
-func spawn_route(id: String, k := -1) -> SimRoute:
-	var s: Dictionary = spawns[id]
-	var cells: Array = s.cells
-	var start: int = cells[cells.size() / 2] if k < 0 else cells[k % cells.size()]
-	var pts := polyline(cells_from(start), s.entry)
+## Route for a new enemy of spawn `id`: from the forest entry to the spawn's
+## middle cell, then the flow path, the very line the maze preview draws.
+## (`k`, the enemy's turn at this spawn, is kept for callers; the sideways
+## spread of a group is the enemies' own jitter.)
+func spawn_route(id: String, _k := -1) -> SimRoute:
+	var pts := polyline(cells_from(spawn_cell(id)), spawns[id].entry)
 	return SimRoute.from_points(id, pts)
 
 
@@ -368,8 +388,7 @@ func preview_lines(extra: int) -> Array[PackedVector2Array]:
 		d = _costs(grid)
 	var out: Array[PackedVector2Array] = []
 	for id in spawns:
-		var cells: Array = spawns[id].cells
-		var path := cells_from(cells[cells.size() / 2], d, grid)
+		var path := cells_from(spawn_cell(id), d, grid)
 		if path.is_empty():
 			return []
 		out.append(polyline(path, spawns[id].entry))

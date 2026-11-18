@@ -95,7 +95,7 @@ def meadow_03():
     blocked += [[4, 4], [5, 4], [15, 11], [16, 11], [3, 12, "shrub"], [14, 3, "shrub"], [7, 9, "shrub"], [13, 7]]
     level = {
         "id": "greenvale_meadow_03", "name_key": "level.greenvale_meadow_03.name", "region": "greenvale",
-        "mode": "open_field", "start_gold": 380, "lives": 20, "towers": ["archer", "ballista", "cannon", "frost"],
+        "mode": "open_field", "start_gold": 460, "lives": 20, "towers": ["archer", "ballista", "cannon", "frost"],
         "abilities": ["meteor", "frost_nova", "barrier"],
         "field": {"rect": rect, "gate": [46, 0],
                   "spawns": {"west": {"cells": [[0, 7], [0, 8]], "entry": [-52, 0]}},

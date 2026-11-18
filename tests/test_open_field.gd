@@ -254,3 +254,83 @@ func test_old_saves_keep_their_levels_open() -> void:
 	check(fresh.is_open(order, "greenvale_meadow_04"), "the fourth meadow opens after the third")
 	fresh.record_result("greenvale_meadow_04", 1)
 	check(fresh.is_open(order, "greenvale_01"), "Greenvale 1 opens after the fourth meadow")
+
+
+## A field with a wall in the middle: going round it above or below is exactly
+## as long. `spawns`: the entrances (west, and south-west with two).
+func fork_sim(two_entrances := false) -> SimWorld:
+	var spawns := {"w": {"cells": [[0, 3], [0, 4]], "entry": [-8, 14.0]}}
+	if two_entrances:
+		spawns["s"] = {"cells": [[2, 8]], "entry": [8.75, 38.0]}
+	var level := {
+		"id": "test_fork", "mode": "open_field", "start_gold": 100000, "lives": 50, "towers": db().towers.keys(),
+		"abilities": db().abilities.keys(),
+		"field": {"rect": [0, 0, 42, 31.5], "cell": 3.5, "gate": [49, 14.0],
+			"spawns": spawns, "goals": [[11, 3], [11, 4]],
+			"blocked": [[5, 2], [5, 3], [5, 4], [5, 5], [6, 2], [6, 3], [6, 4], [6, 5]]},
+		"waves": [{"groups": [{"enemy": "goblin_runner", "count": 8, "interval": 0.6, "route": "w"},
+			{"enemy": "orc_guard", "count": 4, "interval": 1.0, "route": "s" if two_entrances else "w"}]}],
+	}
+	return SimWorld.new(level, db().towers, db().enemies, db().abilities, db().economy, 1)
+
+
+static func _dist_to_line(p: Vector2, line: PackedVector2Array) -> float:
+	var best := INF
+	for k in line.size() - 1:
+		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[k], line[k + 1])))
+	return best
+
+
+func test_enemies_walk_the_previewed_path_at_an_even_fork() -> void:
+	var sim := fork_sim()
+	var m := sim.maze
+	# The fork is even: the cost to the goal is the same round either side.
+	var d_up := m.dist[m.index(5, 1)]
+	var d_down := m.dist[m.index(5, 6)]
+	eq(d_up, d_down, "both ways round the wall are as long")
+	# A tower that does not touch either way: the preview is the walk it would make.
+	var tower := m.index(9, 7)
+	var preview := m.preview_lines(tower)
+	eq(preview.size(), 1, "one line per entrance")
+	# Every cell on the path continues exactly like the path from the spawn, so
+	# an enemy rerouted mid-way stays on the previewed line.
+	var path := m.cells_from(m.spawn_cell("w"))
+	for k in path.size():
+		eq(m.cells_from(path[k]), path.slice(k), "from cell %d the way goes on along the preview" % path[k])
+	sim.build_tower(tower, "archer")
+	_silence(sim)
+	sim.start_wave()
+	var worst := 0.0
+	var built_mid := false
+	for tick in 30 * 120:
+		_silence(sim)
+		sim.step(1.0 / 30.0)
+		sim.events.clear()
+		if tick == 30 * 4 and not built_mid:
+			# a tower elsewhere mid-wave makes everyone reroute from where they stand
+			built_mid = sim.build_tower(m.index(9, 0), "archer")
+			preview = m.preview_lines(-1)
+		for e in sim.enemies:
+			if m.cell_at(e.centre()) >= 0:
+				worst = maxf(worst, _dist_to_line(e.centre(), preview[0]))
+		if sim.state != SimWorld.STATE_WAVE:
+			break
+	check(built_mid, "a tower went up mid-wave")
+	check(worst < m.cell * 0.75, "every enemy stayed on the previewed line (worst %.2f m off)" % worst)
+	eq(sim.state, SimWorld.STATE_VICTORY, "the wave ended")
+
+
+func test_each_entrance_gets_its_own_preview_line() -> void:
+	var sim := fork_sim(true)
+	var m := sim.maze
+	var lines := m.preview_lines(m.index(9, 7))
+	eq(lines.size(), 2, "two entrances, two lines")
+	near(lines[0][0].distance_to(m.spawns["w"].entry), 0.0, "first line starts at the west entrance")
+	near(lines[1][0].distance_to(m.spawns["s"].entry), 0.0, "second line starts at the south entrance")
+	for id in m.spawns:
+		var route := m.spawn_route(id)
+		var line: PackedVector2Array = lines[0 if id == "w" else 1]
+		for k in 40:
+			var p := route.position_at(route.length * k / 40.0)
+			if m.cell_at(p) >= 0:
+				check(_dist_to_line(p, line) < m.cell * 0.75, "%s route follows its own preview line at %.0f %%" % [id, k * 2.5])

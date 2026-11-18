@@ -3,7 +3,7 @@
   "name_key": "level.greenvale_meadow_03.name",
   "region": "greenvale",
   "mode": "open_field",
-  "start_gold": 380,
+  "start_gold": 460,
   "lives": 20,
   "towers": ["archer", "ballista", "cannon", "frost"],
   "abilities": ["meteor", "frost_nova", "barrier"],
