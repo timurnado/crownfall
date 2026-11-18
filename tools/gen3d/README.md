@@ -131,3 +131,32 @@ for f in assets/models/enemies/cinder_*.glb assets/models/enemies/lod/cinder_*.g
 Auto tilt: 0° (colossus), 15° (spawn). `mark_glow.py` gives orange vertices alpha 0.85 (glowing body in
 `unit.gdshader`) and pushes them toward lava orange; about 6 % of the colossus and 19 % of the spawn glow.
 Brightness ratios (concept / vertex luminance): colossus 1.70, spawn 1.46.
+
+## Enemies from solo concepts (2026-11-18)
+
+The owner's solo concepts (`art/concepts/enemies/<id>_solo.png`, plain background, full body) replaced the
+lineup crops. Run TripoSR alone (no Godot test run alongside: both together ran the machine out of memory),
+one model per command:
+
+```bash
+for p in goblin_runner:1.25 goblin_archer:1.3 orc_guard:2.0 dark_shaman:1.9 harpy:1.6 siege_brute:2.7 cursed_beast:1.7; do
+  python tools/gen3d/image_to_glb.py --triposr /c/gen3d/TripoSR --weights /c/gen3d/weights --height ${p##*:} --faces 6000 \
+      --save-input /tmp/${p%%:*}_in.png art/concepts/enemies/${p%%:*}_solo.png art/models_raw/enemies/${p%%:*}_solo.glb
+done
+python tools/gen3d/image_to_glb.py ... --height 3.5 --faces 6000 --tilt 8 art/concepts/enemies/warlord_solo.png art/models_raw/enemies/warlord_solo.glb
+python tools/gen3d/image_to_glb.py ... --height 2.4 --faces 8000 art/concepts/enemies/ancient_dragon.png art/models_raw/enemies/ancient_dragon.glb
+# game copies: 1500 / 375 (beast LOD 520), warlord and dragon 3000 / 750
+python tools/gen3d/decimate_glb.py art/models_raw/enemies/<id>_solo.glb assets/models/enemies/<id>.glb 1500
+python tools/gen3d/decimate_glb.py art/models_raw/enemies/<id>_solo.glb assets/models/enemies/lod/<id>.glb 375
+python tools/gen3d/concept_ratio.py /tmp/<id>_in.png assets/models/enemies/<id>.glb   # -> UnitModels.CONCEPT_RATIO
+```
+
+- All clean; every weapon survives (knife, bow, sword and shield, staff, tower shield, great axe), so nothing is
+  drawn in code any more. The dragon's wings survive too.
+- Warlord: auto tilt (22°) laid him back because of the flaring cape; `--tilt 8` stands him upright.
+- Beast and dragon are drawn in three-quarter view: their body axis is 63° off +Z (`UnitModels.GLB_YAW`).
+- The dragon's model height is 4.4 m in game (`UnitModels.HEIGHT`): its wings are raised, so at the old 2.4 m it
+  was smaller than a troll.
+- Old lineup-crop models stay in `art/models_raw/enemies/<id>.glb` for comparison.
+- Check: `tools/shot.sh res://tools/preview_units.tscn -- out=/tmp/u.png biome=ashen cam=top` (each biome's ground
+  and light, from about the game camera's angle).
