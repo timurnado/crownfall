@@ -160,3 +160,53 @@ python tools/gen3d/concept_ratio.py /tmp/<id>_in.png assets/models/enemies/<id>.
 - Old lineup-crop models stay in `art/models_raw/enemies/<id>.glb` for comparison.
 - Check: `tools/shot.sh res://tools/preview_units.tscn -- out=/tmp/u.png biome=ashen cam=top` (each biome's ground
   and light, from about the game camera's angle).
+
+## Hunyuan3D-2mini (2026-11-19, optional model set)
+
+Tencent Hunyuan3D-2mini shape model, **Tencent Hunyuan 3D 2.0 Community License**: not valid in the EU, the UK or
+South Korea, outputs included (see `docs/ASSET_REGISTER.md`). So its models live in `assets/units_hunyuan/`
+(+ `lod/`), next to the TripoSR ones, and the game draws them only with the project setting
+`towerward/models/hunyuan_enemies = true` (default false; `UnitModels.use_hunyuan`, `set_hunyuan()`). An enemy
+without a Hunyuan file keeps its TripoSR model. A build for every store should also leave the folder out of the
+export (`exclude_filter`), since shipping the files counts as distributing them.
+
+Setup (outside the repo, separate venv, nothing from TripoSR touched):
+
+```bash
+mkdir -p /c/gen3d/hunyuan && cd /c/gen3d/hunyuan
+git clone --depth 1 https://github.com/Tencent-Hunyuan/Hunyuan3D-2.git
+py -3.11 -m venv venv
+./venv/Scripts/pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+./venv/Scripts/pip install "transformers==4.48.3" "diffusers==0.32.2" einops opencv-python numpy omegaconf tqdm \
+    trimesh pymeshlab pygltflib xatlas accelerate rembg onnxruntime huggingface_hub fast-simplification scipy pyyaml
+cd Hunyuan3D-2 && ../venv/Scripts/pip install -e . --no-deps && cd ..
+HF_HOME=/c/gen3d/hunyuan/hf ./venv/Scripts/python -c "from huggingface_hub import snapshot_download as d; \
+  d('tencent/Hunyuan3D-2mini', allow_patterns=['hunyuan3d-dit-v2-mini/config.yaml','hunyuan3d-dit-v2-mini/model.fp16.safetensors'])"
+D=$(ls -d hf/hub/models--tencent--Hunyuan3D-2mini/snapshots/*/hunyuan3d-dit-v2-mini)
+./venv/Scripts/python /path/to/repo/tools/gen3d/split_safetensors.py $D/model.fp16.safetensors mini_split && cp $D/config.yaml mini_split/
+```
+
+- transformers 5.x renamed DINOv2's attention weights, so the checkpoint does not load: keep 4.48.
+- The paint (texture) model needs `custom_rasterizer`, a CUDA/C++ extension; without Visual Studio C++ and the CUDA
+  toolkit it cannot be built, so colour comes from the concept image instead (`hunyuan_color.py`).
+- The stock loader (`from_pretrained` + `enable_model_cpu_offload`) fails: the shape pipeline lacks the
+  `components` attribute accelerate's offload needs, and with the whole model resident the 8 GB card spilled into
+  shared memory (41 s per step). `--split` runs the image encoder and the DiT+VAE in separate processes, weights
+  read straight onto the GPU: 70–80 s per model, peak 2.4 GB VRAM.
+- rembg ≥ 2.0.6x defaults to BRIA RMBG-2.0 (CC BY-NC); the scripts ask for `u2net` (Apache-2.0) explicitly.
+
+Per enemy (one command each, no Godot or tests running alongside):
+
+```bash
+HF_HOME=/c/gen3d/hunyuan/hf /c/gen3d/hunyuan/venv/Scripts/python tools/gen3d/hunyuan_shape.py \
+    --repo /c/gen3d/hunyuan/Hunyuan3D-2 --split /c/gen3d/hunyuan/mini_split \
+    art/concepts/enemies/<id>_solo.png /c/gen3d/hunyuan/out/<id>.glb          # raw, ~650k tris, stays outside the repo
+/c/gen3d/hunyuan/venv/Scripts/python tools/gen3d/hunyuan_color.py /c/gen3d/hunyuan/out/<id>.glb \
+    art/models_raw/enemies/<id>_hy.glb --height <HEIGHT>                     # coloured, 6k tris
+/c/gen3d/hunyuan/venv/Scripts/python tools/gen3d/decimate_glb.py art/models_raw/enemies/<id>_hy.glb assets/units_hunyuan/<id>.glb 1500
+/c/gen3d/hunyuan/venv/Scripts/python tools/gen3d/decimate_glb.py art/models_raw/enemies/<id>_hy.glb assets/units_hunyuan/lod/<id>.glb 375
+```
+
+Then measure `UnitModels.HY_RATIO` (concept / vertex luminance, times ~1.3 for the darker projected steel to read
+from the game camera) and compare: `tools/preview_units.tscn -- hy=0|1 ids=<id> [cam=top]`.
+Hunyuan models keep their own weapons inside the mesh (nothing is drawn in code: `UnitModels._add_weapons` is empty).

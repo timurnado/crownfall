@@ -109,3 +109,11 @@ Owner's notes from TestFlight build 4 on an iPhone: menu scrolling did not work 
 - [x] 5. Credits: no AI tool names on screen, licences kept (`tests/test_credits.gd`); `ASSET_REGISTER.md` untouched.
 - [x] 6. Towers: more detail and a visible step per tier (archers with bows, shields, merlons, machicolations, icicles, rune stones, barrels, lanterns); no new materials. Medium: draws unchanged (64–89), +13–20k triangles (≤ 548k). `docs/screenshots/59–61_towers_*`.
 - [x] 7. Enemies: per-model colour grade toward the concepts (saturation, contrast, steel lifted), Cursed Beast darker; `tests/test_unit_grade.gd`; `docs/screenshots/62–63_enemies_*`. TripoSR not re-run. Not done: bigger weapons and helmets. They are part of the generated meshes, so making them bigger means new models or code-drawn parts (`UnitModels._add_weapons`). Siege Brute armour still looks patchy up close.
+
+### Hunyuan3D-2mini enemy models (owner's request, 2026-11-19; resume from the first unchecked item)
+
+Rule (owner): Hunyuan models never replace the TripoSR ones. They live in `assets/units_hunyuan/`, and one project setting, `towerward/models/hunyuan_enemies`, turns them on. It stays **off** until the store decision is made. Licence: not for the EU, the UK or South Korea (`docs/ASSET_REGISTER.md`). **Owner:** before shipping a build to every store, add `assets/units_hunyuan/*` to the export's `exclude_filter`.
+
+- [x] 1. Setup in `C:\gen3d\hunyuan` (separate venv, shape model only; the paint model cannot be built here, see `tools/gen3d/README.md`). It needed a reboot first: a leaking Windows Storage Service held the 8 GB page file.
+- [x] 2. Orc Guard trial: clearly better than TripoSR (real armour plates, helmet, belt, legs; colours projected from the concept). `docs/screenshots/64_orc_guard_triposr_vs_hunyuan.png`, `tests/test_hunyuan_models.gd`.
+- [ ] 3. The other eleven, one by one (goblin_runner, goblin_archer, dark_shaman, harpy, siege_brute, cursed_beast, warlord, stone_troll, cinder_spawn, cinder_colossus, ancient_dragon).

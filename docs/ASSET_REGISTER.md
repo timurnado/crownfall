@@ -45,3 +45,13 @@
 | Font | Godot built-in default font (Open Sans) | SIL OFL 1.1 | ships with the engine |
 
 Downloaded 2026-11-12. No paid, trademarked or third-party character assets are used.
+
+## Hunyuan3D-2mini (being evaluated, 2026-11-19; nothing in the game uses it yet)
+
+Tencent Hunyuan3D-2mini (shape model), installed outside the repo in `C:\gen3d\hunyuan` (code from github.com/Tencent-Hunyuan/Hunyuan3D-2, weights from huggingface.co/tencent/Hunyuan3D-2mini). Free download, nothing bought. Licence: **Tencent Hunyuan 3D 2.0 Community License** (not MIT and not Apache). Terms that matter for us, from the licence text in the repo:
+
+- **Territory:** the licence does not apply in the **European Union, the United Kingdom or South Korea**. Using, distributing or *displaying* the model **or its outputs** outside the Territory is unlicensed (sections 1.l, 5.c; acceptable-use policy item 1). A game that ships Hunyuan-made meshes must not be offered in EU/UK/KR storefronts. Otherwise the models need replacing for those regions.
+- **User cap:** above **1 million monthly active users** (all products together), a separate licence from Tencent is needed (section 4).
+- **Outputs:** Tencent claims no rights in outputs (6.d), but the outputs must not be used to improve any other AI model (5.b). They also fall under the territory limit above.
+- **Distribution:** shipping Hunyuan works (the model or derivatives) to third parties needs a copy of the licence and a "Notice" file (3.a, 3.d). Plain outputs inside our game are not "works" by definition 1.k, but the territory and acceptable-use terms still apply to them. If the game ships them, the store listing or terms of use must carry the use restrictions of 5.a/5.b. AUP item 12 requires labelling machine-generated content placed in public. "Powered by Tencent Hunyuan" marking is encouraged, not required (3.c).
+- Background removal for the inputs uses rembg with **u2net (Apache-2.0)**. The newer rembg default (BRIA RMBG-2.0, CC BY-NC 4.0, non-commercial) was deleted and is not used.

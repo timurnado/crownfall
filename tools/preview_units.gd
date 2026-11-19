@@ -4,6 +4,7 @@ extends Node3D
 ## low=1: the low-detail meshes drawn at far zoom and in big crowds. ids=a,b,c: only these enemies.
 ## biome=greenvale|ashen|frostpeak: that biome's light, grade and ground (grass, ash, snow).
 ## cam=top: from about the game camera's angle, to judge how each reads on the ground.
+## hy=1: the Hunyuan3D-2mini models where they exist (UnitModels.use_hunyuan), hy=0 forces TripoSR.
 
 func _ready() -> void:
 	var args := {}
@@ -23,6 +24,8 @@ func _ready() -> void:
 	var tex: String = wb.biome.get("textures", {}).get("grass", "grass")
 	ground.material_override = MeshKit.pbr(tex, 0.15, Color(0.75, 0.85, 0.55) if tex == "grass" else Color(1, 1, 1))
 	add_child(ground)
+	if args.has("hy"):
+		UnitModels.set_hunyuan(args.hy == "1")
 	if args.has("beast_yaw"):
 		UnitModels.yaw_override["cursed_beast"] = float(args.beast_yaw)
 	var ids := ["goblin_runner", "goblin_archer", "orc_guard", "dark_shaman", "harpy", "siege_brute", "stone_troll", "cursed_beast", "warlord", "ancient_dragon"]

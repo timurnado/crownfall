@@ -61,6 +61,48 @@ const STRIDE_LENGTH := 1.1
 static var _mats: Dictionary = {}
 static var _glb_mat: StandardMaterial3D
 
+## Hunyuan3D-2mini models (tools/gen3d/hunyuan_shape.py + hunyuan_color.py), kept
+## apart from the TripoSR ones because of their licence: Tencent's terms exclude
+## the EU, the UK and South Korea (docs/ASSET_REGISTER.md). One project setting,
+## towerward/models/hunyuan_enemies (default off), turns them on; an enemy with no
+## Hunyuan file keeps its TripoSR model. Off, a build ships nothing of Hunyuan's
+## on screen and can go to every store (the export may still exclude the folder).
+const HY_SETTING := "towerward/models/hunyuan_enemies"
+const HY_PATH := "res://assets/units_hunyuan/%s.glb"
+const HY_LOD_PATH := "res://assets/units_hunyuan/lod/%s.glb"
+static var use_hunyuan: bool = bool(ProjectSettings.get_setting(HY_SETTING, false))
+## Brightness ratios (concept / vertex luminance) of the Hunyuan models: their
+## colours are projected from the concept itself, so they sit near 1.
+const HY_RATIO := {"orc_guard": 1.45}
+## Milder grade than the TripoSR one: projected colours are not washed out.
+const HY_GRADE_DEFAULT := {"sat": 1.2, "con": 1.25, "metal": 1.15}
+const HY_GRADE := {}
+const HY_YAW := {}
+const HY_GAIT := {}
+
+
+## Switch model sets (tools, tests); clears the cached meshes.
+static func set_hunyuan(on: bool) -> void:
+	use_hunyuan = on
+	_cache.clear()
+
+
+## True when this enemy is drawn with its Hunyuan model right now.
+static func is_hunyuan(type_id: String) -> bool:
+	return use_hunyuan and ResourceLoader.exists(HY_PATH % type_id)
+
+
+static func glb_path(type_id: String, low := false) -> String:
+	if is_hunyuan(type_id):
+		return (HY_LOD_PATH if low else HY_PATH) % type_id
+	return (LOD_PATH if low else GLB_PATH) % type_id
+
+
+static func grade(type_id: String) -> Dictionary:
+	if is_hunyuan(type_id):
+		return HY_GRADE.get(type_id, HY_GRADE_DEFAULT)
+	return GRADE.get(type_id, {})
+
 
 static func has_generated(type_id: String) -> bool:
 	return type_id in CODE_MODELS or ResourceLoader.exists(GLB_PATH % type_id)
@@ -72,6 +114,8 @@ const GLOWS := ["cinder_colossus", "cinder_spawn"]
 
 
 static func gait(type_id: String) -> Dictionary:
+	if is_hunyuan(type_id) and HY_GAIT.has(type_id):
+		return HY_GAIT[type_id]
 	return GAIT.get(type_id, {})
 
 
@@ -82,7 +126,8 @@ static func brightness(type_id: String) -> float:
 
 
 static func _body_brightness(type_id: String) -> float:
-	return float(CONCEPT_RATIO.get(type_id, 1.6)) * LIGHT
+	var ratio: float = HY_RATIO.get(type_id, 1.1) if is_hunyuan(type_id) else CONCEPT_RATIO.get(type_id, 1.6)
+	return ratio * LIGHT
 
 
 static func mesh(type_id: String) -> Mesh:
@@ -122,16 +167,17 @@ static func _load_glb(path: String) -> Mesh:
 
 
 static func _glb_mesh(type_id: String, low := false) -> Mesh:
-	var src := _load_glb(GLB_PATH % type_id)
+	var src := _load_glb(glb_path(type_id))
 	if src == null:
 		return null
-	var geo := _load_glb(LOD_PATH % type_id) if low else src
+	var geo := _load_glb(glb_path(type_id, true)) if low else src
 	if geo == null:
 		return null
 	_glb_mat = _vertex_colour_material(type_id)
 	var aabb := src.get_aabb()
 	var k := height(type_id) / maxf(aabb.size.y, 0.01)
-	var turn := Basis(Vector3.UP, deg_to_rad(float(yaw_override.get(type_id, GLB_YAW.get(type_id, 0.0)))))
+	var yaw: float = (HY_YAW if is_hunyuan(type_id) else GLB_YAW).get(type_id, 0.0)
+	var turn := Basis(Vector3.UP, deg_to_rad(float(yaw_override.get(type_id, yaw))))
 	var xf := Transform3D(turn.scaled(Vector3.ONE * k), turn * Vector3(-aabb.get_center().x * k, 0, -aabb.get_center().z * k) * 1.0 + Vector3(0, -aabb.position.y * k, 0))
 	# No UVs in generated meshes, so no tangents: copy the surface directly.
 	# Placed by the full model's bounds, so both detail levels line up exactly.
@@ -168,12 +214,13 @@ const GRADE := {
 
 
 static func _graded(m: ArrayMesh, type_id: String) -> ArrayMesh:
-	if not GRADE.has(type_id) or m.get_surface_count() == 0:
+	var g := grade(type_id)
+	if g.is_empty() or m.get_surface_count() == 0:
 		return m
 	var arrays := m.surface_get_arrays(0)
 	if arrays[Mesh.ARRAY_COLOR] == null:
 		return m
-	arrays[Mesh.ARRAY_COLOR] = grade_colours(arrays[Mesh.ARRAY_COLOR], GRADE[type_id])
+	arrays[Mesh.ARRAY_COLOR] = grade_colours(arrays[Mesh.ARRAY_COLOR], g)
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return out
