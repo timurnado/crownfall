@@ -75,7 +75,8 @@ static var use_hunyuan: bool = bool(ProjectSettings.get_setting(HY_SETTING, fals
 ## colours are projected from the concept itself, so they sit near 1.
 const HY_RATIO := {"orc_guard": 1.45, "goblin_runner": 1.47, "goblin_archer": 1.5,
 	"dark_shaman": 1.2, "harpy": 1.4, "siege_brute": 1.45,
-	"cursed_beast": 1.15, "warlord": 1.45, "stone_troll": 1.1}
+	"cursed_beast": 1.15, "warlord": 1.45, "stone_troll": 1.1,
+	"ancient_dragon": 1.6}
 ## Milder grade than the TripoSR one: projected colours are not washed out.
 const HY_GRADE_DEFAULT := {"sat": 1.2, "con": 1.25, "metal": 1.15}
 const HY_GRADE := {
@@ -84,7 +85,10 @@ const HY_GRADE := {
 	"dark_shaman": {"sat": 1.8, "con": 1.3, "metal": 1.15},
 	"cursed_beast": {"sat": 2.1, "con": 1.45, "metal": 1.0},
 }
-## Hunyuan drew the beast side-on (head toward -X) from its three-quarter concept.
+## Hunyuan drew the beast side-on (head toward -X) from its three-quarter concept;
+## the dragon came out facing +Z. The Cinder Spawn and Colossus keep their TripoSR
+## models (Hunyuan's were no better: a ground plate under the spawn, less lava on
+## the colossus), so they have no Hunyuan file.
 const HY_YAW := {"cursed_beast": 90.0}
 const HY_GAIT := {}
 
