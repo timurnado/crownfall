@@ -73,12 +73,14 @@ const HY_LOD_PATH := "res://assets/units_hunyuan/lod/%s.glb"
 static var use_hunyuan: bool = bool(ProjectSettings.get_setting(HY_SETTING, false))
 ## Brightness ratios (concept / vertex luminance) of the Hunyuan models: their
 ## colours are projected from the concept itself, so they sit near 1.
-const HY_RATIO := {"orc_guard": 1.45, "goblin_runner": 1.47, "goblin_archer": 1.5}
+const HY_RATIO := {"orc_guard": 1.45, "goblin_runner": 1.47, "goblin_archer": 1.5,
+	"dark_shaman": 1.2, "harpy": 1.4, "siege_brute": 1.45}
 ## Milder grade than the TripoSR one: projected colours are not washed out.
 const HY_GRADE_DEFAULT := {"sat": 1.2, "con": 1.25, "metal": 1.15}
 const HY_GRADE := {
 	"goblin_runner": {"sat": 2.0, "con": 1.3, "metal": 1.15},
 	"goblin_archer": {"sat": 2.0, "con": 1.3, "metal": 1.15},
+	"dark_shaman": {"sat": 1.8, "con": 1.3, "metal": 1.15},
 }
 const HY_YAW := {}
 const HY_GAIT := {}
