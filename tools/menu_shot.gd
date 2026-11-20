@@ -13,6 +13,10 @@ func _ready() -> void:
 	for id in ["greenvale_meadow_01", "greenvale_meadow_02", "greenvale_meadow_03"]:
 		Game.save.data.levels[id] = {"stars": 3 if id.ends_with("1") else 2, "wins": 1}
 	var menu := MenuScreen.new(args.get("page", "levels"))
+	if args.has("tab"):
+		menu._codex_tab = args.tab
+	if args.has("locale"):
+		Game.set_locale(args.locale)
 	add_child(menu)
 	for i in 30:
 		await get_tree().process_frame

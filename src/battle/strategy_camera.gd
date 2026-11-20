@@ -73,6 +73,12 @@ func is_turned() -> bool:
 	return absf(turned()) > 0.5
 
 
+## Set the heading at once, with no easing (scripted orbits such as the menu).
+func snap_yaw(degrees: float) -> void:
+	yaw_deg = wrapf(degrees, -180.0, 180.0)
+	_target_yaw = yaw_deg
+
+
 func jump_to(p: Vector2) -> void:
 	focus = _clamp_focus(p)
 	_target_focus = focus

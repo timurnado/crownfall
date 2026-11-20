@@ -13,6 +13,7 @@ var _t := 0.0
 var _page := "title"
 var _reset_armed := false
 var _castle := Vector2.ZERO
+var _codex_tab := "towers"
 var _region := ""  # campaign tab on show; empty = the region of the next level to play
 
 
@@ -39,7 +40,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	# Slow orbit around the castle; the title sits on the left third.
-	_cam.yaw_deg = 150.0 + _t * 2.2
+	_cam.snap_yaw(150.0 + _t * 2.2)
 	var yaw := deg_to_rad(_cam.yaw_deg)
 	var right := Vector2(cos(yaw), -sin(yaw))
 	_cam.jump_to(_castle - Vector2(0, 9) + right * -16.0)
@@ -61,6 +62,7 @@ func _rebuild() -> void:
 		"shards": _shards(margins)
 		"daily": _daily(margins)
 		"achievements": _achievements(margins)
+		"codex": _codex(margins)
 		_: _title(margins)
 
 
@@ -148,6 +150,9 @@ func _title(parent: Control) -> void:
 	var settings := _menu_button(tr("menu.settings"))
 	settings.pressed.connect(func(): _go("settings"))
 	col.add_child(settings)
+	var codex := _menu_button(tr("menu.codex"))
+	codex.pressed.connect(func(): _go("codex"))
+	col.add_child(codex)
 	var ach := _menu_button(tr("menu.achievements"))
 	ach.pressed.connect(func(): _go("achievements"))
 	col.add_child(ach)
@@ -545,6 +550,151 @@ func _achievements(parent: Control) -> void:
 		if not got:
 			card.modulate.a = 0.75
 		grid.add_child(card)
+
+
+## Codex: every tower with its tiers and specialisations, every enemy with
+## its numbers, what it does and what beats it. All read from data/*.json.
+func _codex(parent: Control) -> void:
+	var small := UiKit.compact()
+	var v := UiKit.vbox(12)
+	parent.add_child(v)
+	var head := _page_header(v, "menu.codex")
+	for tab in ["towers", "enemies"]:
+		var b := UiKit.button(tr("codex." + tab), Vector2(150 if small else 180, 44), tab == _codex_tab)
+		b.pressed.connect(func():
+			Game.sfx_tap()
+			_codex_tab = tab
+			_rebuild())
+		head.add_child(b)
+	var list := UiKit.vbox(10)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sc := UiKit.scroller(list)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sc)
+	var db: Dictionary = Game.db.towers if _codex_tab == "towers" else Game.db.enemies
+	for id in db:
+		if id.begins_with("_"):
+			continue
+		if _codex_tab == "towers":
+			list.add_child(_tower_card(id, db[id]))
+		else:
+			list.add_child(_enemy_card(id, db[id]))
+
+
+func _codex_card() -> Array:
+	var card := UiKit.panel(14)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := UiKit.hbox(14)
+	card.add_child(row)
+	return [card, row]
+
+
+static func _wrap(text: String, size: int, color: Color) -> Label:
+	var l := UiKit.label(text, size, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
+func _tower_card(id: String, t: Dictionary) -> Control:
+	var small := UiKit.compact()
+	var cr := _codex_card()
+	var row: HBoxContainer = cr[1]
+	row.add_child(IconRect.new(id, 56 if small else 72, UiKit.GOLD))
+	var col := UiKit.vbox(4)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var title := UiKit.hbox(12)
+	title.add_child(UiKit.label(tr(t.name_key), 22, UiKit.GOLD))
+	var tags := "%s · %s" % [tr("dmg." + str(t.damage_type)), tr("codex.air" if t.get("targets_air", false) else "codex.ground")]
+	title.add_child(UiKit.label(tags, 15, UiKit.DIM))
+	col.add_child(title)
+	col.add_child(_wrap(tr(t.role_key), 16, UiKit.INK))
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 18 if not small else 10)
+	grid.add_theme_constant_override("v_separation", 3)
+	col.add_child(grid)
+	for h in ["", "hud.damage", "codex.shots", "hud.range", "codex.cost", "codex.special"]:
+		grid.add_child(UiKit.label(tr(h) if h != "" else "", 14, UiKit.DIM))
+	var tiers: Array = []
+	for i in t.levels.size():
+		tiers.append([tr("codex.tier") % (i + 1), t.levels[i]])
+	for b in t.get("branches", {}):
+		tiers.append([tr(t.branches[b].name_key), t.branches[b]])
+	for i in tiers.size():
+		var st: Dictionary = tiers[i][1]
+		var branch: bool = i >= t.levels.size()
+		grid.add_child(UiKit.label(tiers[i][0], 15, UiKit.GOLD if branch else UiKit.INK))
+		var dmg: String = str(int(st.damage))
+		if int(st.get("multishot", 1)) > 1:
+			dmg += "×%d" % int(st.multishot)
+		grid.add_child(UiKit.label(dmg, 15))
+		grid.add_child(UiKit.label("%.1f" % (1.0 / float(st.cooldown)), 15))
+		grid.add_child(UiKit.label("%.1f m" % float(st.range), 15))
+		grid.add_child(UiKit.label(str(int(st.cost)), 15))
+		grid.add_child(UiKit.label(_tower_special(st), 14, UiKit.DIM))
+	return cr[0]
+
+
+static func _tower_special(s: Dictionary) -> String:
+	var bits: Array[String] = []
+	var T := TranslationServer
+	if s.has("splash"):
+		bits.append(T.translate("codex.splash") % float(s.splash))
+	if s.has("slow"):
+		bits.append(T.translate("codex.slow") % [int(round(float(s.slow) * 100.0)), float(s.get("slow_duration", 0.0))])
+	if s.has("poison_dps"):
+		bits.append(T.translate("codex.poison") % [int(s.poison_dps), float(s.get("poison_duration", 0.0))])
+	if s.has("burn_dps"):
+		bits.append(T.translate("codex.burn") % [int(s.burn_dps), float(s.get("burn_duration", 0.0))])
+	if s.has("armor_pierce"):
+		bits.append(T.translate("codex.pierce") % int(round(float(s.armor_pierce) * 100.0)))
+	return ", ".join(bits) if bits.size() > 0 else "—"
+
+
+func _enemy_card(id: String, e: Dictionary) -> Control:
+	var small := UiKit.compact()
+	var cr := _codex_card()
+	var row: HBoxContainer = cr[1]
+	var side := 96 if small else 128
+	var pic := TextureRect.new()
+	var path := "res://assets/ui/portraits/%s.jpg" % id
+	if ResourceLoader.exists(path):
+		pic.texture = load(path)
+	pic.custom_minimum_size = Vector2(side, side)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	row.add_child(pic)
+	var col := UiKit.vbox(4)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var title := UiKit.hbox(12)
+	title.add_child(UiKit.label(tr(e.name_key), 22, UiKit.GOLD))
+	var tags: Array[String] = []
+	if e.get("boss", false):
+		tags.append(tr("codex.boss"))
+	if e.get("flying", false):
+		tags.append(tr("codex.flying"))
+	if e.has("shield"):
+		tags.append(tr("codex.shield") % int(e.shield))
+	if e.has("regen"):
+		tags.append(tr("codex.regen") % int(e.regen))
+	if tags.size() > 0:
+		title.add_child(UiKit.label(" · ".join(tags), 15, Color(1.0, 0.62, 0.45)))
+	col.add_child(title)
+	var stats := "%s %d   %s %.1f   %s %d%%   %s %d%%   %s %d   %s %d" % [
+		tr("hud.health"), int(e.health), tr("hud.speed"), float(e.speed),
+		tr("hud.armor"), int(round(float(e.armor) * 100.0)), tr("hud.resist"), int(round(float(e.magic_resist) * 100.0)),
+		tr("codex.reward"), int(e.reward), tr("codex.leak"), int(e.leak)]
+	col.add_child(_wrap(stats, 15, UiKit.INK))
+	var dk: String = e.name_key + ".desc"
+	if tr(dk) != dk:
+		col.add_child(_wrap(tr(dk), 15, UiKit.DIM))
+	var ck: String = e.name_key + ".counter"
+	if tr(ck) != ck:
+		col.add_child(_wrap(tr("codex.counter") % tr(ck), 15, Color(0.62, 0.86, 0.6)))
+	return cr[0]
 
 
 static func _perk_text(pk: Dictionary, rank: int) -> String:
