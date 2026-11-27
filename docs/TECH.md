@@ -174,7 +174,7 @@ leaf tint) over-brightened on real hardware; they were re-tuned on the RTX 4060 
 approved screenshots. Judge colour on a real GPU only.
 
 Already in place: MultiMesh for all vegetation and rocks (chunked into 90 m cells so off-screen trees are culled), one baked mesh per unit/tower/structure, pooled projectiles, FX cap, no screen-space effects, no per-frame allocations in the sim hot loop beyond event dictionaries.
-Quality presets (`WorldBuilder.QUALITY`, chosen in settings; default medium on phones, high on desktop): low = 55 % trees, 1024 shadow atlas, 120 m shadows, no glow, no MSAA; medium = 80 % trees, 2048, 160 m, glow; high = all trees, 2048, 190 m, glow, 2× MSAA. Ground detail (`GroundDetail.QUALITY`): none on low, 3.5k grass tufts + 700 pebbles on medium, 7k + 1.4k on high; each set is one shadowless MultiMesh (9 / 32 triangles apiece). Rock outcrops on slopes join the existing rock MultiMeshes. The river's flow/foam map (256², baked from the river line and terrain depth in ~60 ms at load) drives water direction and bank foam on every preset. Glow is additive with an HDR threshold of 1.35 so only emissive parts (crystals, orb, venom, meteor) bloom.
+Quality presets (`WorldBuilder.QUALITY`, chosen in settings; default medium on phones, high on desktop): low = 55 % trees, 1024 shadow atlas, 120 m shadows, no glow, no MSAA; medium = 80 % trees, 2048, 160 m in one shadow split, glow; high = all trees, 2048, 190 m, glow, 2× MSAA. Ground detail (`GroundDetail.QUALITY`): none on low, 3.5k grass tufts + 700 pebbles on medium, 7k + 1.4k on high; each set is one shadowless MultiMesh (9 / 32 triangles apiece). Rock outcrops on slopes join the existing rock MultiMeshes. The river's flow/foam map (256², baked from the river line and terrain depth in ~60 ms at load) drives water direction and bank foam on every preset. Glow is additive with an HDR threshold of 1.35 so only emissive parts (crystals, orb, venom, meteor) bloom.
 To do with a real device profile (not blindly): foliage LOD/impostors at far zoom, alpha-tested leaf overdraw, shadow distance, optional 30 fps cap and quality tiers.
 
 #### Stutters (2026-11-18, RTX 4060, 1280×720, medium, vsync 60, game speed ×3)
@@ -211,6 +211,67 @@ GDScript (preview Dijkstra 2.7 ms, `build_tower` with its flow-field recompute 3
 several times slower, so `FlowField._costs` is the next thing to move to a worker thread if the
 device build still stutters on the open field.
 
+#### Stutter pass of 2026-11-27 (RTX 4060, 1280×720, medium, vsync 60, ×3, all 16 levels)
+
+Before: 12 of 16 levels had no frame over 33 ms. Frostpeak 2 had 7 (worst 51.7 ms), the four meadows
+2–3 each (worst 44.9 / 88.1 / 99.9 / 50.7 ms). No pipeline compiles in any of them (the prewarm
+holds), render CPU ≤ 0.7 ms and GPU ≤ 3.2 ms in every hitch frame: every one was GDScript on a tap.
+`hitch.gd` now splits the bot's taps (select + menu / build or upgrade + panel / deselect) and
+`tools/tap_probe.tscn` times single taps:
+- the panel was rebuilt twice per build/upgrade tap (build menu, then the tower panel in the same
+  frame); an upgrade tap was 7.7 ms median, opening the tower panel right after it 4.1 ms (max 38 ms
+  with the branch choice cards);
+- the 82 / 70 ms meadow frames were an upgrade tap, the t = 0 frames the bot placing 3–4 towers at once;
+- every effect was already one `FxBatch` MultiMesh per look and every projectile a MultiMesh, but each
+  flash was a new `OmniLight3D`, each arcane shot a new node with a new `BoxMesh`, each "+5" a new
+  `Label3D`, all freed again; particle counts were the same on every preset.
+
+Fixes:
+- `Battle._reselect_next_frame`: after a build or upgrade the panel closes and reopens on the next
+  frame (skipped if the player picked something else); upgrade tap 7.7 → 2.7 ms median, build 4.5 → 3.4 ms.
+- `UiKit.shared_box`: buttons and panels share their style boxes (5 new ones per button before);
+  tower panel 4.1 → 1.8 ms median.
+- `BattleView.FX_BUDGET` (low / medium / high): flash lights 2 / 3 / 8, beams 6 / 8 / 16, floating
+  texts 8 / 10 / 12, made once at setup and reused (oldest first when all are busy); every burst's
+  particle count and each `FxBatch` cap × 0.5 / 0.65 / 1.0.
+- Shadows on medium: `QUALITY.shadow_splits` 1 (one orthogonal map instead of two PSSM splits; the same
+  look in A/B shots, near zoom 544k → 446k triangles, far / default unchanged), and units cast no
+  shadow while a crowd is over the preset's `unit_tris` (`UnitBatch.set_shadow`; 300 extra enemies:
+  789k → 641k triangles, 116 → 101 draws, back inside the 700k budget).
+
+| Level | Before: worst / >33 / >50 ms | After |
+|---|---|---|
+| Greenvale 1–6 | 20.4–22.6 / 0 / 0 | 20.0–27.3 / 0 / 0 |
+| Frostpeak 1, 3 | 20.5, 21.9 / 0 / 0 | 20.0, 20.1 / 0 / 0 |
+| Frostpeak 2 | 51.7 / 7 / 1 | 49.0 / 6 / 0 |
+| Ashen 1–3 | 32.6, 21.9, 29.6 / 0 / 0 | 20.7, 21.8, 20.0 / 0 / 0 |
+| Meadow 1 | 44.9 / 2 / 0 | 31.7 / 0 / 0 |
+| Meadow 2 | 88.1 / 3 / 1 | 48.1 / 3 / 0 |
+| Meadow 3 | 99.9 / 2 / 1 | 81.0 / 2 / 1 |
+| Meadow 4 | 50.7 / 3 / 1 | 48.1 / 3 / 0 |
+
+Mean 16.7 ms and p99 ≤ 16.9 ms everywhere. What is left over 33 ms is the bot doing what a finger
+cannot: several taps in one frame (t = 0: 3–4 towers; Meadow 3 at 76.6 s: 13 build attempts on
+blocked cells, 63.5 ms) or "select empty cell + build" together, ~12–22 ms of GDScript, which a player
+spreads over two taps. Still open: opening the build menu costs ~8 ms through `Battle.select_slot`
+but 2–3 ms when its steps are called one by one (tap_probe, headless); not found within the time box,
+worth a profiler run on the device build.
+
+Main menu (`tools/menu_hitch.tscn`, 60 s on the title page, medium): no frame over 33 ms before or
+after (worst 17.3 / 17.4 ms), GPU 3.6–3.8 ms. Its `ab=1` pass turns parts off one at a time: outer
+scenery −0.6 ms, glow −0.4, sun shadow −0.35, grass tufts / pebbles −0.3 each, one shadow split −0.2.
+The menu backdrop (`WorldBuilder.menu`) now uses one shadow split over 120 m, half the grass tufts and
+no pebbles: 546k → 404k triangles, 63 → 62 draws, no visible change from the orbit
+(`docs/screenshots/79`). On this GPU the time hardly moves (noise ±0.3 ms); on a phone the triangles are
+what counts.
+
+Looks checked on the same GPU: the type rim of `unit.gdshader` painted whole units (Cinder Colossus
+orange, Warlord red; their generated normals put most of the model at the rim) and the
+luminance-kept wash reached 3–4× in one channel for saturated accents, since `accent` arrives linear.
+Now rim 0.15 at power 6 and the wash capped at 2× per channel (`docs/screenshots/77`, three biomes).
+Tier bands: the gold (emission 0.45) read as a flat yellow plate and the bronze vanished on the plot;
+now a deeper gold (emission 0.2) and a lighter bronze (`docs/screenshots/78`, `perf.gd tiers=1`).
+
 ## Phones
 
 - UI scale: on mobile `Game._apply_display` sets `content_scale_factor = clamp(4.4 / short-side-inches, 1.0, 1.7)`, so an iPhone gets ~1.7 (52-unit buttons ≈ 48 pt, 18-unit text ≈ 16 pt) and tablets stay at 1.0. Mobile is capped at 60 fps.
@@ -224,6 +285,8 @@ device build still stutters on the open field.
 - `tools/preview_fx.tscn -- out=DIR [level=ID]`: fires cannon/frost/venom hits, a meteor and live arrows at one spot and saves timed frames; prints the boss camera-shake offset.
 - `tools/perf.tscn`: frame time, draw calls and triangles per quality preset and zoom (see above).
 - `tools/hitch.tscn`: stutter hunt over a whole level played by the bot (see "Stutters").
+- `tools/menu_hitch.tscn -- [quality=medium] [seconds=60] [ab=1]`: the same for the main menu backdrop; `ab=1` measures the GPU with one part of the scene off at a time.
+- `tools/tap_probe.tscn -- level=ID`: GDScript time of single taps (select, build, upgrade, deselect) through `Battle`.
 - `tools/demo.tscn`: drives the real game with synthetic input events and a scripted match, asserts on the results and saves screenshots. Works on a GPU-less machine through Mesa (lavapipe).
 - Device builds: Godot export templates + Codemagic (already used for the owner's other app, no GitHub Actions minutes). iOS: Godot exports an Xcode project, Codemagic's macOS machine signs and uploads to TestFlight. Android/Huawei: one Gradle build, two flavours (`play` with Google Billing/AdMob, `huawei` with HMS IAP/Ads Kit and no GMS dependency). Not set up yet: see ROADMAP.
 
