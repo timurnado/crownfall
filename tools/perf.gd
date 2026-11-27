@@ -5,6 +5,7 @@ extends Node
 ## Prints one line per (quality, view) and a FAIL line when the phone budget
 ## from docs/TECH.md (700k triangles, 120 draw calls at every zoom) is exceeded.
 ## Options: towers=0 enemies=0 shadows=0 crowd=N views=far,default hide=Prefix,... list=1 shots=<dir>
+## tiers=1: towers stand at tier 1, 2 and 3 in turn (to judge the tier bands)
 
 const VIEWS := {"far": 1.0, "default": 0.55, "near": 0.0}  # zoom fraction: 1 = widest
 const FRAMES := 240
@@ -74,6 +75,13 @@ func _measure(level_id: String, q: String, towers: bool, shadows: bool, enemies:
 		battle.select_slot(slot)
 		battle.build_selected(kinds[i % kinds.size()])
 		i += 1
+	if _args.get("tiers", "0") == "1":
+		var k := 0
+		for slot in battle.sim.towers.keys():
+			for n in k % 3:
+				var br := BalanceBot.branch_for(battle.sim.towers[slot], {})
+				battle.sim.upgrade_tower(slot, br)
+			k += 1
 	battle.deselect()
 	battle.speed = 1
 	# Wait in real time, not frames: with vsync off a frame is ~1 ms, and build

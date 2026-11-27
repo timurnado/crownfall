@@ -185,7 +185,9 @@ static func _tier_band(a: MeshKit.Assembly, level: int) -> void:
 	if level < 1:
 		return
 	var gold := level >= 2
-	var mat := MeshKit.plain(Color(1.0, 0.78, 0.3), 0.3, 1.0, 0.45) if gold else MeshKit.plain(Color(0.72, 0.48, 0.24), 0.4, 0.9)
+	# Checked from the game camera on an RTX 4060: the first gold (emission 0.45)
+	# read as a flat yellow plate, the first bronze vanished on the brown plot.
+	var mat := MeshKit.plain(Color(0.95, 0.7, 0.26), 0.3, 1.0, 0.2) if gold else MeshKit.plain(Color(0.86, 0.56, 0.3), 0.35, 0.6, 0.08)
 	a.add(MeshKit.lathe(PackedVector2Array([Vector2(2.25, 0.0), Vector2(2.25, 0.3), Vector2(1.9, 0.38), Vector2(1.75, 0.3)]), 28, 0.0, false), Transform3D.IDENTITY, mat)
 	if gold:
 		for i in 4:
