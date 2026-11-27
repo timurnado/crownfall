@@ -64,11 +64,12 @@ const MAX_CLOUDS := 0.4
 static var quality := "high"
 const QUALITY := {
 	# outer_shadows: trees outside the battlefield cast shadows (a shadow draw per side and species)
+	# shadow_splits: 1 draws the shadow casters once (one orthogonal map), 2 twice (PSSM)
 	# unit_tris: triangles the enemies on screen may cost (shadow pass included) before
 	# they switch to their low-detail meshes (BattleView._update_view_lod)
-	"low": {"trees": 0.55, "shrubs": 0.5, "shadow_distance": 120.0, "glow": false, "outer_shadows": false, "unit_tris": 150000},
-	"medium": {"trees": 0.8, "shrubs": 0.75, "shadow_distance": 160.0, "glow": true, "outer_shadows": false, "unit_tris": 140000},
-	"high": {"trees": 1.0, "shrubs": 1.0, "shadow_distance": 190.0, "glow": true, "outer_shadows": true, "unit_tris": 500000},
+	"low": {"trees": 0.55, "shrubs": 0.5, "shadow_distance": 120.0, "glow": false, "outer_shadows": false, "shadow_splits": 2, "unit_tris": 150000},
+	"medium": {"trees": 0.8, "shrubs": 0.75, "shadow_distance": 160.0, "glow": true, "outer_shadows": false, "shadow_splits": 1, "unit_tris": 140000},
+	"high": {"trees": 1.0, "shrubs": 1.0, "shadow_distance": 190.0, "glow": true, "outer_shadows": true, "shadow_splits": 2, "unit_tris": 500000},
 }
 
 var field: TerrainField
@@ -194,6 +195,8 @@ func _sun() -> DirectionalLight3D:
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = QUALITY[quality].shadow_distance
+	if int(QUALITY[quality].shadow_splits) == 1:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	if menu:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		sun.directional_shadow_max_distance = minf(sun.directional_shadow_max_distance, 120.0)

@@ -6,8 +6,15 @@ extends Node3D
 const FLY_ALTITUDE := 6.5
 ## Units are drawn larger than life so they stay readable from the strategy camera.
 const UNIT_SCALE := 1.6
-## Floating texts and beams are nodes (a draw call each); keep few at once.
-const MAX_FX := 12
+## Floating texts, beams and flash lights are nodes (a draw call or a light
+## each): a fixed pool per quality preset is made at setup and reused, so a busy
+## wave neither adds nor frees nodes. `particles` scales every burst's count and
+## each FxBatch's cap (simultaneous particles per look).
+const FX_BUDGET := {
+	"low": {"lights": 2, "beams": 6, "texts": 8, "particles": 0.5},
+	"medium": {"lights": 3, "beams": 8, "texts": 10, "particles": 0.65},
+	"high": {"lights": 8, "beams": 16, "texts": 12, "particles": 1.0},
+}
 
 var sim: SimWorld
 var field: TerrainField
@@ -40,7 +47,13 @@ var _air_hint: MeshInstance3D
 var _barrier: MeshInstance3D
 var _ring_mesh: ArrayMesh
 var _iced: Dictionary = {}          # slot -> ice crust node over a tower hit by a breath
-var _fx_count := 0
+var _budget: Dictionary = FX_BUDGET.medium
+var _lights: Array[OmniLight3D] = []
+var _beams: Array[MeshInstance3D] = []
+var _texts: Array[Label3D] = []
+var _next_light := 0
+var _next_beam := 0
+var _next_text := 0
 
 
 func setup(sim_world: SimWorld, terrain_field: TerrainField) -> void:
@@ -58,6 +71,7 @@ func setup(sim_world: SimWorld, terrain_field: TerrainField) -> void:
 	_bars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_bars)
 	_ring_mesh = _annulus(0.93, 1.0)
+	_build_fx_pools()
 	if sim.maze == null:
 		_build_slots()
 	_range_ring = _flat_ring(Color(1.0, 0.92, 0.6, 0.8))
@@ -285,8 +299,10 @@ func _update_view_lod() -> void:
 	var budget := float(WorldBuilder.QUALITY[WorldBuilder.quality].unit_tris)
 	_low_detail = cost > budget or (_low_detail and cost > budget * 0.8)
 	var far := rig != null and rig.distance >= lerpf(rig.min_distance, rig.max_distance, LOD_ZOOM)
+	var shadows := not (_low_detail and WorldBuilder.quality == "medium")
 	for b in _batches.values():
 		b.set_low_detail(_low_detail or far)
+		b.set_shadow(shadows)
 
 
 func _sync_enemies(delta: float) -> void:
@@ -592,7 +608,7 @@ func _breath_fx(ev: Dictionary) -> void:
 	var to := slot_world_pos(ev.slot) + Vector3(0, 2.5, 0)
 	var mist := [[0.0, Color(0.85, 0.95, 1.0, 0.0)], [0.12, Color(0.8, 0.93, 1.0, 0.75)], [1.0, Color(0.9, 0.96, 1.0, 0.0)]]
 	var b := _fx_batch("smoke")
-	for i in 48:
+	for i in _amount(48):
 		var f := randf()
 		var p := from.lerp(to, f) + _in_sphere(0.3 + f * 0.8)
 		var v := (to - from).normalized() * randf_range(5.0, 9.0) + _in_sphere(0.8)
@@ -1067,6 +1083,7 @@ func _fx_batch(look: String) -> FxBatch:
 		_:  # "ring": flat annulus on the ground, growing and fading
 			b = FxBatch.new(_ring_mesh, _fx_material("ring"), FxBatch.Orient.FLAT, 64)
 			b.ease_out = true
+	b.set_cap(maxi(16, roundi(b.cap * float(_budget.particles))))
 	b.name = "Fx_" + look
 	add_child(b)
 	_fx[look] = b
@@ -1092,7 +1109,7 @@ func ring(center: Vector3, radius: float, color: Color, time: float, expand := t
 func puff(center: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
 	var ramp := [[0.0, Color(color, color.a * 0.9)], [1.0, Color(color, 0.0)]]
 	var b := _fx_batch("puff")
-	for i in amount:
+	for i in _amount(amount):
 		b.emit(center, _cone(75.0) * randf_range(0.4, 1.0) * speed, 0.6, size * randf_range(0.6, 1.2), ramp)
 
 
@@ -1160,7 +1177,7 @@ static func _curve(points: Array) -> Curve:
 ## Chunks of earth and stone thrown out and falling back (lit, tumbling).
 func debris(center: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
 	var b := _fx_batch("debris")
-	for i in amount:
+	for i in _amount(amount):
 		b.emit(center, _cone(50.0) * randf_range(0.5, 1.0) * speed, 0.9, size * randf_range(0.5, 1.3), [[0.0, color]], 1.0, 1.0, randf_range(-7.0, 7.0), 0.8)
 
 
@@ -1168,21 +1185,21 @@ func debris(center: Vector3, color: Color, amount: int, speed: float, size: floa
 func smoke(center: Vector3, color: Color, amount: int, size: float, lifetime: float) -> void:
 	var ramp := [[0.0, Color(color, 0.0)], [0.15, Color(color, 0.7)], [1.0, Color(color, 0.0)]]
 	var b := _fx_batch("smoke")
-	for i in amount:
+	for i in _amount(amount):
 		b.emit(center + _in_sphere(0.6), _cone(40.0) * randf_range(0.6, 1.6), lifetime * randf_range(0.85, 1.0), size * randf_range(0.7, 1.1), ramp, 0.5, 1.0)
 
 
 ## Bright splinters flying outward (ice, venom droplets), stretched along their flight.
 func shards(center: Vector3, color: Color, amount: int, speed: float, size: float) -> void:
 	var b := _fx_batch("shard")
-	for i in amount:
+	for i in _amount(amount):
 		b.emit(center, _cone(80.0) * randf_range(0.5, 1.0) * speed, 0.55, size * randf_range(0.6, 1.2), [[0.0, color]], 1.0, 0.9, 0.0, 0.6)
 
 
 ## A burst of flame quads (fire bomb hits): additive, rising, short.
 func fire_burst(center: Vector3, size: float) -> void:
 	var b := _fx_batch("fire")
-	for i in 22:
+	for i in _amount(22):
 		b.emit(center + Vector3(0, 0.5, 0) + _in_sphere(1.2 * size), _cone(30.0) * randf_range(1.5, 4.0), 0.8 * randf_range(0.8, 1.0),
 			size * randf_range(1.4, 2.4), FIRE_RAMP, 0.6, 1.0)
 
@@ -1223,54 +1240,112 @@ func _quad() -> QuadMesh:
 
 
 func float_text(at: Vector3, text: String, color: Color, size := 1.0) -> void:
-	if _fx_count >= MAX_FX:
+	var l: Label3D = _take(_texts, _next_text)
+	_next_text = (_next_text + 1) % _texts.size()
+	if l == null:
 		return
-	_fx_count += 1
-	var l := Label3D.new()
 	l.text = text
 	l.modulate = color
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
-	l.fixed_size = true
 	l.pixel_size = 0.0011 * size
-	l.font_size = 40
-	l.outline_size = 10
-	l.outline_modulate = Color(0, 0, 0, 0.8)
 	l.position = at
-	add_child(l)
-	var tw := create_tween().set_parallel()
+	l.visible = true
+	var tw := _restart_tween(l).set_parallel()
 	tw.tween_property(l, "position", at + Vector3(0, 2.5, 0), 0.8).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "modulate:a", 0.0, 0.8).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(func(): l.queue_free(); _fx_count -= 1)
+	tw.chain().tween_callback(l.hide)
 
 
-func _beam(from: Vector3, to: Vector3, color: Color) -> void:
+func _beam(from: Vector3, to: Vector3, _color: Color) -> void:
 	var d := to - from
 	if d.length_squared() < 0.01 or absf(d.normalized().y) > 0.995:
 		return
-	var mi := MeshInstance3D.new()
-	mi.mesh = MeshKit.box(Vector3(0.16, 0.16, 1.0))
-	mi.material_override = MeshKit.plain(color, 0.2, 0.0, 3.0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	var mi: MeshInstance3D = _take(_beams, _next_beam)
+	_next_beam = (_next_beam + 1) % _beams.size()
+	if mi == null:
+		return
+	mi.scale = Vector3.ONE
 	mi.look_at_from_position((from + to) * 0.5, to, Vector3.UP)
 	mi.scale = Vector3(1, 1, from.distance_to(to))
-	var tw := create_tween()
+	mi.visible = true
+	var tw := _restart_tween(mi)
 	tw.tween_property(mi, "scale:x", 0.05, 0.16)
 	tw.parallel().tween_property(mi, "scale:y", 0.05, 0.16)
-	tw.tween_callback(mi.queue_free)
+	tw.tween_callback(mi.hide)
 
 
 func _flash(at: Vector3, color: Color, light_range: float) -> void:
-	var light := OmniLight3D.new()
+	var light: OmniLight3D = _take(_lights, _next_light)
+	_next_light = (_next_light + 1) % _lights.size()
+	if light == null:
+		return
 	light.light_color = color
 	light.light_energy = 6.0
 	light.omni_range = light_range
 	light.position = at
-	add_child(light)
-	var tw := create_tween()
+	light.visible = true
+	var tw := _restart_tween(light)
 	tw.tween_property(light, "light_energy", 0.0, 0.45)
-	tw.tween_callback(light.queue_free)
+	tw.tween_callback(light.hide)
+
+
+## The next node of a ring pool: a free one if there is one, else the oldest
+## (its effect is cut short). Null for an empty pool.
+static func _take(pool: Array, next: int) -> Node3D:
+	if pool.is_empty():
+		return null
+	for i in pool.size():
+		var n: Node3D = pool[(next + i) % pool.size()]
+		if not n.visible:
+			return n
+	return pool[next % pool.size()]
+
+
+func _restart_tween(n: Node) -> Tween:
+	var old: Tween = n.get_meta("tw") if n.has_meta("tw") else null
+	if old and old.is_valid():
+		old.kill()
+	var tw := n.create_tween()
+	n.set_meta("tw", tw)
+	return tw
+
+
+func _build_fx_pools() -> void:
+	_budget = FX_BUDGET.get(WorldBuilder.quality, FX_BUDGET.medium)
+	var beam_mesh := MeshKit.box(Vector3(0.16, 0.16, 1.0))
+	var beam_mat := MeshKit.plain(Color(0.8, 0.5, 1.0), 0.2, 0.0, 3.0)
+	for i in int(_budget.beams):
+		var mi := MeshInstance3D.new()
+		mi.name = "Beam_%d" % i
+		mi.mesh = beam_mesh
+		mi.material_override = beam_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		add_child(mi)
+		_beams.append(mi)
+	for i in int(_budget.lights):
+		var light := OmniLight3D.new()
+		light.name = "Flash_%d" % i
+		light.light_energy = 0.0
+		light.visible = false
+		add_child(light)
+		_lights.append(light)
+	for i in int(_budget.texts):
+		var l := Label3D.new()
+		l.name = "Text_%d" % i
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.fixed_size = true
+		l.font_size = 40
+		l.outline_size = 10
+		l.outline_modulate = Color(0, 0, 0, 0.8)
+		l.visible = false
+		add_child(l)
+		_texts.append(l)
+
+
+## A burst's particle count on this quality preset (at least one).
+func _amount(n: int) -> int:
+	return maxi(1, roundi(n * float(_budget.particles)))
 
 
 # ------------------------------------------------------------------ open field

@@ -20,9 +20,24 @@ static func box(bg: Color, radius := 10, border := Color(1, 0.85, 0.5, 0.22), pa
 	return s
 
 
+static var _shared_boxes := {}
+
+## A box shared by every caller with the same look (buttons, panels): a panel
+## of ten buttons no longer makes fifty style boxes. Never change the result;
+## use box() for one that is changed afterwards.
+static func shared_box(bg: Color, radius := 10, border := Color(1, 0.85, 0.5, 0.22), pad := 10) -> StyleBoxFlat:
+	var key := "%s|%d|%s|%d" % [bg, radius, border, pad]
+	if not _shared_boxes.has(key):
+		_shared_boxes[key] = box(bg, radius, border, pad)
+	return _shared_boxes[key]
+
+
+static var _no_focus := StyleBoxEmpty.new()
+
+
 static func panel(pad := 10) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(PANEL, 12, Color(1, 0.85, 0.5, 0.22), pad))
+	p.add_theme_stylebox_override("panel", shared_box(PANEL, 12, Color(1, 0.85, 0.5, 0.22), pad))
 	return p
 
 
@@ -39,11 +54,11 @@ static func label(text: String, size := 18, color := INK) -> Label:
 static func style_button(b: Button, accent := false) -> void:
 	var base := Color(0.2, 0.15, 0.07, 0.92) if accent else Color(0.1, 0.11, 0.12, 0.88)
 	var edge := Color(1, 0.82, 0.4, 0.75) if accent else Color(1, 0.85, 0.5, 0.25)
-	b.add_theme_stylebox_override("normal", box(base, 10, edge, 8))
-	b.add_theme_stylebox_override("hover", box(base.lightened(0.08), 10, edge, 8))
-	b.add_theme_stylebox_override("pressed", box(base.lightened(0.18), 10, GOLD, 8))
-	b.add_theme_stylebox_override("disabled", box(Color(0.08, 0.08, 0.08, 0.6), 10, Color(1, 1, 1, 0.08), 8))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("normal", shared_box(base, 10, edge, 8))
+	b.add_theme_stylebox_override("hover", shared_box(base.lightened(0.08), 10, edge, 8))
+	b.add_theme_stylebox_override("pressed", shared_box(base.lightened(0.18), 10, GOLD, 8))
+	b.add_theme_stylebox_override("disabled", shared_box(Color(0.08, 0.08, 0.08, 0.6), 10, Color(1, 1, 1, 0.08), 8))
+	b.add_theme_stylebox_override("focus", _no_focus)
 	b.add_theme_color_override("font_color", INK)
 	b.add_theme_color_override("font_disabled_color", Color(0.66, 0.63, 0.58))
 	b.add_theme_font_size_override("font_size", 18)

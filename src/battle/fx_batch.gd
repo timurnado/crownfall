@@ -42,6 +42,18 @@ func _init(mesh: Mesh, material: Material, how: Orient, max_particles := 256) ->
 	visible = false
 
 
+## Changes how many particles of this look may live at once (before any is emitted).
+func set_cap(max_particles: int) -> void:
+	cap = max_particles
+	multimesh.instance_count = cap
+	multimesh.visible_instance_count = 0
+	_n = 0
+	_f.resize(cap * FIELDS)
+	_axis.resize(cap)
+	_ramp.resize(cap)
+	_shrink.resize(cap)
+
+
 ## Adds one particle. `ramp`: colour over life as [[t, Color], ...] (shared, not copied).
 ## Scale goes from size * s0 to size * s1 over the life; with `shrink_after` < 1 it
 ## then falls to zero over the rest of the life.

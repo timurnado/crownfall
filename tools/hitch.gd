@@ -63,23 +63,37 @@ func _ready() -> void:
 	var sim := battle.sim
 	while not battle._ended and Time.get_ticks_msec() / 1000.0 - _t0 < float(args.max_seconds):
 		var act_us := Time.get_ticks_usec()
+		var parts := {"select": 0.0, "build": 0.0, "deselect": 0.0, "n": 0, "max": 0.0, "what": ""}
 		while next < plan.size() and sim.gold >= sim.build_cost(plan[next][1]):
 			if plan[next][1] in sim.level.towers:
+				var u := Time.get_ticks_usec()
 				battle.select_slot(plan[next][0])
+				parts.select += (Time.get_ticks_usec() - u) / 1000.0
+				u = Time.get_ticks_usec()
 				battle.build_selected(plan[next][1])
+				parts.build += (Time.get_ticks_usec() - u) / 1000.0
+				parts.n += 1
 			next += 1
 		if next >= plan.size():
 			for slot in sim.towers:
 				var tw: SimTower = sim.towers[slot]
 				var br := BalanceBot.branch_for(tw, {})
 				if sim.can_upgrade(slot, br):
+					var u := Time.get_ticks_usec()
 					battle.select_slot(slot)
+					parts.select += (Time.get_ticks_usec() - u) / 1000.0
+					u = Time.get_ticks_usec()
 					battle.upgrade_selected(br)
+					parts.build += (Time.get_ticks_usec() - u) / 1000.0
+					parts.n += 1
+					parts.what = "upgrade %s to tier %d%s" % [tw.type_id, tw.level + 1, " " + tw.branch if tw.branch != "" else ""]
 					break
+		var du := Time.get_ticks_usec()
 		battle.deselect()
+		parts.deselect = (Time.get_ticks_usec() - du) / 1000.0
 		var act_ms := (Time.get_ticks_usec() - act_us) / 1000.0
 		if act_ms > 8.0:
-			_bot_ms.append([Time.get_ticks_msec() / 1000.0 - _t0, act_ms])
+			_bot_ms.append([Time.get_ticks_msec() / 1000.0 - _t0, act_ms, parts.n, parts.select, parts.build, parts.deselect, parts.what])
 		if sim.state == SimWorld.STATE_BUILD:
 			battle.start_wave()
 		var lead: SimEnemy = null
@@ -153,7 +167,7 @@ func _report(load_ms: float, load_compiles: int) -> void:
 		print("  hitch t=%6.1fs %6.1f ms  compiles %3d  wave %2d  enemies %3d  new %s  built %d  (last frame: process %.1f ms, render cpu %.1f, gpu %.1f)" % [
 			h.t, h.ms, h.compiles, h.wave, h.enemies, h.new, h.built, h.process, h.cpu, h.gpu])
 	for b in _bot_ms:
-		print("  bot actions t=%6.1fs took %.1f ms (build/upgrade through Battle, menus included)" % b)
+		print("  bot actions t=%6.1fs took %.1f ms over %d taps (select + menu %.1f, build/upgrade + panel %.1f, deselect %.1f) %s" % b)
 	if args.has("csv"):
 		var f := FileAccess.open(args.csv, FileAccess.WRITE)
 		for ms in frames:

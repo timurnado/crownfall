@@ -325,7 +325,7 @@ func build_selected(type_id: String) -> void:
 		last_built = type_id
 		if sim.maze:
 			view.hide_cell()
-		select_slot(_slot)
+		_reselect_next_frame(_slot)
 	else:
 		sfx.play("error")
 		if _slot >= 0 and sim.block_reason(_slot) != "":
@@ -334,9 +334,21 @@ func build_selected(type_id: String) -> void:
 
 func upgrade_selected(branch := "") -> void:
 	if _slot >= 0 and sim.upgrade_tower(_slot, branch):
-		select_slot(_slot)
+		_reselect_next_frame(_slot)
 	else:
 		sfx.play("error")
+
+
+## The tower panel after a build or upgrade opens on the next frame: the build
+## (sim, flow field, tower model) and the new panel (a dozen controls, text
+## shaping) each cost a few ms on a phone, together they missed a vsync.
+## Skipped if the player chose something else in between.
+func _reselect_next_frame(slot: int) -> void:
+	hud.close_panel()
+	view.show_range(Vector3.ZERO, 0.0)
+	await get_tree().process_frame
+	if _slot == slot and is_inside_tree() and sim.towers.has(slot) and not hud.panel_open():
+		select_slot(slot)
 
 
 func sell_selected() -> void:

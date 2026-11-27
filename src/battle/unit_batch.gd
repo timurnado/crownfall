@@ -57,7 +57,15 @@ func full_cost() -> int:
 		return 0
 	if _full_tris == 0:
 		_full_tris = _full.get_faces().size() / 3
-	return count() * _full_tris * (1 if cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else 2)
+	return count() * _full_tris * (1 if WorldBuilder.quality == "low" else 2)
+
+
+## Crowds over the triangle budget on medium: no unit shadows (the shadow pass
+## draws every unit a second time). Low never casts them.
+func set_shadow(on: bool) -> void:
+	var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on and WorldBuilder.quality != "low" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if cast_shadow != want:
+		cast_shadow = want
 
 
 ## Far zoom and big crowds: draw the low-detail mesh.
