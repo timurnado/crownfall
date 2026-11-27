@@ -23,7 +23,9 @@ func _init(page := "title") -> void:
 
 func _ready() -> void:
 	var level: Dictionary = Game.db.levels["greenvale_01"]
-	add_child(WorldBuilder.new().build(level, TerrainField.new(level)))
+	var wb := WorldBuilder.new()
+	wb.menu = true
+	add_child(wb.build(level, TerrainField.new(level)))
 	var obj: Array = level.world.objective.pos
 	_castle = Vector2(obj[0], obj[1])
 	_cam = StrategyCamera.new()

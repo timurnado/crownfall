@@ -78,6 +78,11 @@ var rng := RandomNumberGenerator.new()
 var _houses: Array[Vector2] = []
 var _house_boxes: Array = []  # [inverse transform, AABB] per house: its real footprint
 var flow_map_ms := 0.0
+## The main menu's backdrop: the camera stays ~80 m from the castle and never
+## zooms, so one shadow split over a shorter distance, half the grass tufts and
+## no pebbles look the same from there and cost less (MenuScreen sets it;
+## measured with tools/menu_hitch.tscn).
+var menu := false
 ## Cloud shadow strength of the last built level (the `cloud_shadow` shader global).
 var clouds := 0.0
 
@@ -189,6 +194,9 @@ func _sun() -> DirectionalLight3D:
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = QUALITY[quality].shadow_distance
+	if menu:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = minf(sun.directional_shadow_max_distance, 120.0)
 	return sun
 
 
@@ -613,10 +621,10 @@ func _ground_detail(root: Node3D) -> void:
 	if q.tufts > 0 and biome.get("tufts", true):
 		var tuft := GroundDetail.tuft_mesh()
 		tuft.surface_set_material(0, GroundDetail.tuft_material(biome))
-		var mmi := _multimesh(tuft, GroundDetail.tufts(field, rng, q.tufts, _houses), "GrassTufts")
+		var mmi := _multimesh(tuft, GroundDetail.tufts(field, rng, q.tufts / 2 if menu else q.tufts, _houses), "GrassTufts")
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mmi)
-	if q.pebbles > 0:
+	if q.pebbles > 0 and not menu:
 		var pebble := MeshKit.Assembly.new().add(MeshKit.blob(1.0, 0.35, 77.0, 4, 0.8), Transform3D.IDENTITY, MeshKit.pbr(biome.get("rock_tex", "wall"), 0.55, biome.get("rock_tint", Color(0.72, 0.7, 0.66)))).bake()
 		var mmi := _multimesh(pebble, GroundDetail.pebbles(field, rng, q.pebbles, _houses), "Pebbles")
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
