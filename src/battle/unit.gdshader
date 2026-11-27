@@ -19,6 +19,9 @@ uniform float quad = 0.0;        // 1: four legs, diagonal pairs
 uniform float wings = 0.0;       // 1: flap the wings (flyers)
 uniform float sway = 1.0;
 uniform float brightness = 1.0;
+uniform vec3 accent : source_color = vec3(0.9, 0.85, 0.7);  // the type's rim colour (UnitModels.ACCENT)
+uniform float accent_strength = 0.45;
+uniform float accent_wash = 0.14;  // how far the body colour leans toward the accent (luminance kept)
 
 varying vec4 status;
 varying float glow;
@@ -94,6 +97,9 @@ void vertex() {
 
 void fragment() {
 	vec3 col = COLOR.rgb * brightness;
+	float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+	vec3 acc_lin = accent / max(dot(accent, vec3(0.2126, 0.7152, 0.0722)), 0.05);
+	col = mix(col, acc_lin * luma, accent_wash * (1.0 - glow));
 	int s = int(status.b + 0.5);
 	if (s == 1) {
 		col = mix(col, vec3(0.45, 0.75, 1.0), 0.35);
@@ -111,6 +117,10 @@ void fragment() {
 	col = mix(col, vec3(1.0, 0.92, 0.85), 0.55 * status.a);
 	ALBEDO = col;
 	EMISSION = vec3(1.0, 0.92, 0.85) * 0.6 * status.a + (s == 3 ? vec3(0.08, 0.12, 0.16) : (s == 4 ? vec3(0.5, 0.16, 0.03) * (0.7 + 0.3 * sin(TIME * 13.0)) : vec3(0.0))) + COLOR.rgb * g * 1.6;
+	// Coloured rim: edges facing away from the camera glow in the type's colour,
+	// an outline that reads at game zoom on grass, ash and snow alike.
+	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.5);
+	EMISSION += accent * fr * accent_strength;
 	ROUGHNESS = s == 3 ? 0.25 : 0.85;
 	// A soft rim keeps small dark figures readable against road and grass from the strategy camera.
 	RIM = 0.45;

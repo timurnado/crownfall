@@ -44,6 +44,7 @@ static func material_for(type_id: String) -> ShaderMaterial:
 		var g: Dictionary = UnitModels.gait(type_id)
 		m.set_shader_parameter("h", UnitModels.height(type_id))
 		m.set_shader_parameter("brightness", UnitModels.brightness(type_id))
+		m.set_shader_parameter("accent", UnitModels.accent(type_id))
 		for k in g:
 			m.set_shader_parameter(k, g[k])
 		_mats[type_id] = m
