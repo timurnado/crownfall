@@ -499,7 +499,14 @@ func _on_event(ev: Dictionary) -> void:
 			refresh_paths()
 		"tower_built", "tower_upgraded":
 			_rebuild_tower(ev.slot)
-			puff(slot_world_pos(ev.slot) + Vector3(0, 1.0, 0), Color(0.75, 0.7, 0.62), 18, 4.0, 0.45)
+			var at := slot_world_pos(ev.slot)
+			puff(at + Vector3(0, 1.0, 0), Color(0.75, 0.7, 0.62), 18, 4.0, 0.45)
+			if ev.t == "tower_upgraded":
+				# A golden burst up the new walls: the upgrade reads even zoomed out.
+				ring(at + Vector3(0, 0.3, 0), 4.5, Color(1.0, 0.82, 0.35), 0.7)
+				puff(at + Vector3(0, 3.5, 0), Color(1.0, 0.85, 0.4), 26, 5.5, 0.3)
+				_flash(at + Vector3(0, 5, 0), Color(1.0, 0.8, 0.4), 14.0)
+				float_text(at + Vector3(0, 8.5, 0), "▲", Color(1.0, 0.85, 0.4), 1.4)
 		"tower_sold":
 			_thaw(ev.slot, false)
 			if _towers.has(ev.slot):

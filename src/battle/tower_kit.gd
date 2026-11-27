@@ -5,7 +5,15 @@ extends RefCounted
 ## Every tower: footprint <= ~3.2 m, 7-8.5 m tall, pivot at ground centre.
 ## `Head` (ballista, cannon) is a separate child that BattleView turns to aim.
 
-const TIER_SCALE := [1.0, 1.08, 1.16]
+## Height per tier (also where shots leave from) and the smaller widening: each
+## upgrade makes the tower visibly taller without crowding its neighbours.
+const TIER_SCALE := [1.0, 1.16, 1.32]
+const TIER_XZ := [1.0, 1.05, 1.1]
+
+
+static func tier_scale(level: int) -> Vector3:
+	var i := clampi(level, 0, 2)
+	return Vector3(TIER_XZ[i], TIER_SCALE[i], TIER_XZ[i])
 
 static var _m: Dictionary = {}
 
@@ -76,7 +84,7 @@ static func build(type_id: String, level: int, branch := "") -> Node3D:
 			"head_y": h.position.y if h else 0.0}
 		made.free()
 	var d: Dictionary = _baked[key]
-	var k: float = TIER_SCALE[clampi(level, 0, 2)]
+	var k := tier_scale(level)
 	var root := Node3D.new()
 	root.add_child(_mesh_node("Body", d.body, 0.0, k))
 	if d.head:
@@ -84,12 +92,12 @@ static func build(type_id: String, level: int, branch := "") -> Node3D:
 	return root
 
 
-static func _mesh_node(node_name: String, mesh: Mesh, y: float, k: float) -> MeshInstance3D:
+static func _mesh_node(node_name: String, mesh: Mesh, y: float, k: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
 	mi.mesh = mesh
 	mi.position.y = y
-	mi.scale = Vector3.ONE * k
+	mi.scale = k
 	return mi
 
 
@@ -139,16 +147,17 @@ static func _make(type_id: String, level: int, branch := "") -> Node3D:
 				"plague": _plague_vents(body)
 				"acid": _acid_tanks(body)
 	_banners(body, type_id, level, branch)
+	_tier_band(body, level)
 	var root := Node3D.new()
 	var bi := body.instance()
 	bi.name = "Body"
-	bi.scale = Vector3.ONE * k
+	bi.scale = tier_scale(level)
 	root.add_child(bi)
 	if head._order.size() > 0:
 		var hi := head.instance()
 		hi.name = "Head"
 		hi.position.y = head_y * k
-		hi.scale = Vector3.ONE * k
+		hi.scale = tier_scale(level)
 		root.add_child(hi)
 	return root
 
@@ -168,6 +177,20 @@ static func _square(a: MeshKit.Assembly, pts: Array, mat: Material, y0 := 0.0) -
 
 static func _ring(a: MeshKit.Assembly, r: float, y: float, h: float, mat: Material, segs := 20) -> void:
 	a.add(MeshKit.lathe(PackedVector2Array([Vector2(r, y), Vector2(r, y + h)]), segs), Transform3D.IDENTITY, mat)
+
+
+## A metal band round the tower's foot: bronze at tier 2, glowing gold at
+## tier 3 (with four gold studs), read at a glance from the strategy camera.
+static func _tier_band(a: MeshKit.Assembly, level: int) -> void:
+	if level < 1:
+		return
+	var gold := level >= 2
+	var mat := MeshKit.plain(Color(1.0, 0.78, 0.3), 0.3, 1.0, 0.45) if gold else MeshKit.plain(Color(0.72, 0.48, 0.24), 0.4, 0.9)
+	a.add(MeshKit.lathe(PackedVector2Array([Vector2(2.25, 0.0), Vector2(2.25, 0.3), Vector2(1.9, 0.38), Vector2(1.75, 0.3)]), 28, 0.0, false), Transform3D.IDENTITY, mat)
+	if gold:
+		for i in 4:
+			var ang := TAU * (i + 0.5) / 4.0
+			a.add(MeshKit.sphere(0.2, 8), MeshKit.at(Vector3(cos(ang) * 2.15, 0.42, sin(ang) * 2.15)), mat)
 
 
 ## Arrow slit / window on a wall face. `face` is the outward direction angle in degrees.
