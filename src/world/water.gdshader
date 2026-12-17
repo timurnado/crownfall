@@ -4,8 +4,10 @@ render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
 // (flow map, two phases blended so they never stretch), foam lines the banks.
 // No screen reads.
 
-uniform vec3 shallow : source_color = vec3(0.16, 0.34, 0.33);
-uniform vec3 deep : source_color = vec3(0.05, 0.14, 0.17);
+uniform vec3 shallow : source_color = vec3(0.2, 0.36, 0.3);
+uniform vec3 deep : source_color = vec3(0.05, 0.15, 0.17);
+// the sky colour at the horizon (WorldBuilder: the biome's sky_horizon), mirrored at grazing angles
+uniform vec3 sky : source_color = vec3(0.72, 0.8, 0.86);
 uniform sampler2D ripple : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D flow_map : filter_linear, repeat_disable;  // GroundDetail.flow_map
 uniform float map_extent = 100.0;
@@ -46,9 +48,14 @@ void fragment() {
 	foam = max(foam, streak);
 
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	vec3 col = mix(shallow, deep, 0.55) + fres * 0.08;
+	// shallow and see-through at the banks, dark in the channel (flow map A: depth);
+	// a slow broad swell of light and dark so the river is not one flat band
+	float depth = mix(0.7, fm.a, inside);
+	float swell = texture(ripple, uv * 0.13 + f * clock * 0.4).g;
+	vec3 col = mix(shallow, deep, smoothstep(0.0, 0.85, depth)) * mix(0.88, 1.12, swell);
+	col = mix(col, sky * 0.55, fres * 0.45);
 	ALBEDO = mix(col, vec3(0.82, 0.86, 0.84), foam * 0.85);
-	ALPHA = mix(mix(0.78, 0.95, fres), 0.96, foam);
+	ALPHA = mix(mix(mix(0.6, 0.86, smoothstep(0.0, 0.6, depth)), 0.97, fres), 0.96, foam);
 	ROUGHNESS = mix(0.08, 0.7, foam);
 	METALLIC = 0.0;
 	SPECULAR = mix(0.6, 0.2, foam);

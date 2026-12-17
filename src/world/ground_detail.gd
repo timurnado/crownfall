@@ -139,5 +139,6 @@ static func flow_map(field: TerrainField, extent: float) -> ImageTexture:
 		var foam := clampf(1.0 - depth / 0.9, 0.0, 1.0) if depth > -0.3 else 0.0
 		# Faster in the middle of the channel, slack at the banks.
 		var speed := clampf(1.0 - dist[k] / 7.0, 0.15, 1.0)
-		img.set_pixel(x, y, Color(0.5 + dirs[k].x * 0.5 * speed, 0.5 + dirs[k].y * 0.5 * speed, foam, 1.0))
+		# A: water depth, 0 at the bank, 1 from 2.2 m down (the water shader's shallow-to-deep colour)
+		img.set_pixel(x, y, Color(0.5 + dirs[k].x * 0.5 * speed, 0.5 + dirs[k].y * 0.5 * speed, foam, clampf(depth / 2.2, 0.0, 1.0)))
 	return ImageTexture.create_from_image(img)

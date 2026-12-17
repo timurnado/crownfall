@@ -21,14 +21,19 @@ uniform vec3 rock_tint : source_color = vec3(1.0);
 uniform vec3 dirt_tint : source_color = vec3(1.0);
 uniform vec3 road_tint : source_color = vec3(0.92, 0.88, 0.82);
 uniform float lava_glow = 0.0;
+// Broad patches (~200 m) leaning toward this colour (WorldBuilder.BIOMES ground_vary):
+// dry grass, darker ash, blue-shaded snow. Breaks the ground up at the widest zoom.
+uniform vec3 ground_vary : source_color = vec3(1.0);
 #include "res://src/world/clouds.gdshaderinc"
 
 varying vec3 wpos;
 varying vec3 wnrm;
+varying float view_dist;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	view_dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 }
 
 void fragment() {
@@ -36,10 +41,17 @@ void fragment() {
 	float macro = texture(macro_noise, uv * 0.011).r;
 	float macro2 = texture(macro_noise, uv * 0.043 + 0.37).r;
 
+	// The coarse layer is turned 37 degrees, so its repeats never line up with the
+	// fine one's; from far away (the widest zoom) the fine 6 m repeat fades into it.
+	vec2 ruv = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * uv;
+	float far = smoothstep(45.0, 120.0, view_dist);
 	vec3 grass = texture(grass_tex, uv * 0.16).rgb * grass_tint;
-	grass = mix(grass, texture(grass_tex, uv * 0.047).rgb * grass_tint, 0.45);
+	grass = mix(grass, texture(grass_tex, ruv * 0.047).rgb * grass_tint, mix(0.45, 0.72, far));
 	grass *= mix(0.72, 1.18, macro);
-	vec3 forest = texture(forest_tex, uv * 0.14).rgb * mix(0.75, 1.05, macro2) * forest_tint;
+	float patches = smoothstep(0.38, 0.72, texture(macro_noise, ruv * 0.0048 + 0.29).r);
+	vec3 vary = mix(vec3(1.0), ground_vary, patches * 0.85);
+	grass *= vary;
+	vec3 forest = texture(forest_tex, uv * 0.14).rgb * mix(0.75, 1.05, macro2) * forest_tint * mix(vec3(1.0), vary, 0.6);
 	vec3 rock = texture(rock_tex, uv * 0.09).rgb * mix(0.8, 1.1, macro2) * rock_tint;
 	vec3 road = texture(road_tex, uv * 0.22).rgb * road_tint;
 	vec3 dirt = texture(dirt_tex, uv * 0.15).rgb * dirt_tint;
