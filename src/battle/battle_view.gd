@@ -1426,19 +1426,44 @@ func _line_node(node_name: String, color: Color) -> MeshInstance3D:
 
 ## A flat strip `width` wide along a polyline, `lift` above the ground, sampled
 ## every `step` metres so it follows the terrain.
-func _ribbon(verts: PackedVector3Array, pts: PackedVector2Array, width: float, lift: float, step := 0.6) -> void:
+## Narrow strips (`narrow`: the walk lines, a third of a metre) take one height
+## per sample for both edges: half the lookups, no visible tilt.
+func _ribbon(verts: PackedVector3Array, pts: PackedVector2Array, width: float, lift: float, step := 0.6, narrow := false) -> void:
 	for i in pts.size() - 1:
 		var a := pts[i]
 		var b := pts[i + 1]
 		var n := maxi(1, ceili(a.distance_to(b) / step))
 		var side := (b - a).normalized().orthogonal() * width * 0.5
-		var l0 := _line_ground(a + side, lift)
-		var r0 := _line_ground(a - side, lift)
+		var s3 := Vector3(side.x, 0.0, side.y)
+		var l0: Vector3
+		var r0: Vector3
+		if narrow:
+			var c0 := _line_ground(a, lift)
+			l0 = c0 + s3
+			r0 = c0 - s3
+		else:
+			l0 = _line_ground(a + side, lift)
+			r0 = _line_ground(a - side, lift)
+		var at := verts.size()
+		verts.resize(at + n * 6)
 		for k in n:
 			var q := a.lerp(b, float(k + 1) / n)
-			var l1 := _line_ground(q + side, lift)
-			var r1 := _line_ground(q - side, lift)
-			verts.append_array([l0, r0, r1, l0, r1, l1])
+			var l1: Vector3
+			var r1: Vector3
+			if narrow:
+				var c1 := _line_ground(q, lift)
+				l1 = c1 + s3
+				r1 = c1 - s3
+			else:
+				l1 = _line_ground(q + side, lift)
+				r1 = _line_ground(q - side, lift)
+			verts[at] = l0
+			verts[at + 1] = r0
+			verts[at + 2] = r1
+			verts[at + 3] = l0
+			verts[at + 4] = r1
+			verts[at + 5] = l1
+			at += 6
 			l0 = l1
 			r0 = r1
 
@@ -1471,19 +1496,32 @@ static func _flat_mesh(verts: PackedVector3Array) -> ArrayMesh:
 	return mesh
 
 
+## The last few walk meshes by their lines: the preview of a cell off the walk
+## is the walk itself, and after a build the new walk is the preview just shown.
+var _lines_cache := {}
+
 func _lines_mesh(lines: Array, width: float) -> ArrayMesh:
 	if lines.is_empty():
 		return null
+	var key := [lines, width]
+	if _lines_cache.has(key):
+		return _lines_cache[key]
 	var verts := PackedVector3Array()
 	for pts in lines:
-		_ribbon(verts, _rounded(pts), width, 0.14)
-	return _flat_mesh(verts)
+		_ribbon(verts, _rounded(pts), width, 0.14, 0.6, true)
+	var mesh := _flat_mesh(verts)
+	if _lines_cache.size() >= 8:
+		_lines_cache.erase(_lines_cache.keys()[0])
+	_lines_cache[key] = mesh
+	return mesh
 
 
 ## The walk as the enemies take it (corners rounded the same way as SimRoute).
 static func _rounded(pts: PackedVector2Array) -> PackedVector2Array:
 	return SimRoute.from_points("", pts).points
 
+
+const WALK_WIDTH := 0.32  # the walk line and its preview (one cached mesh serves both)
 
 ## The current walk from each spawn; call when the maze changes.
 func refresh_paths() -> void:
@@ -1492,7 +1530,7 @@ func refresh_paths() -> void:
 	var lines := []
 	for id in sim.maze.spawns:
 		lines.append(sim.routes[id].points)
-	_path_line.mesh = _lines_mesh(lines, 0.32)
+	_path_line.mesh = _lines_mesh(lines, WALK_WIDTH)
 
 
 ## Show what building on `slot` would do: ghost tower, ring, new walk. `ok`
@@ -1513,7 +1551,7 @@ func show_cell(slot: int, type_id: String, ok: bool) -> void:
 	var lines: Array[PackedVector2Array] = []
 	if ok:
 		lines = sim.maze.preview_lines(slot)
-	_preview_line.mesh = _lines_mesh(lines, 0.3) if ok else null
+	_preview_line.mesh = _lines_mesh(lines, WALK_WIDTH) if ok else null
 	_preview_line.visible = ok
 	_show_walk_length(lines, slot)
 	var ring_mat := _range_ring.material_override as StandardMaterial3D
@@ -1545,6 +1583,8 @@ func _ghost_material(ok: bool) -> StandardMaterial3D:
 
 
 func hide_cell() -> void:
+	if _ghost_key == "" and _ghost == null:
+		return  # nothing shown (every tap deselects first)
 	_ghost_key = ""
 	if _ghost:
 		_ghost.queue_free()

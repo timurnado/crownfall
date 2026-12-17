@@ -32,6 +32,15 @@ var blocked := PackedByteArray()  # 1 rock/shrub, 2 tower
 var fixed := PackedByteArray()    # 1 where nothing may ever be built (rocks, spawn and goal cells)
 var dist := PackedInt32Array()    # cost to the nearest goal cell, UNREACHED if cut off
 var version := 0                  # bumps whenever the field is recomputed
+## The last preview's field (a tower on `extra` too): building there next reuses
+## it instead of running Dijkstra again (the player always previews a cell first).
+var _preview_extra := -1
+var _preview_version := -1
+var _preview_dist := PackedInt32Array()
+## next_cell over the live field, memoised per version (-2 = not worked out yet):
+## after a build every walker reroutes along the same few chains of cells.
+var _next := PackedInt32Array()
+var _next_version := -1
 
 
 func _init(def: Dictionary) -> void:
@@ -103,7 +112,11 @@ func buildable(i: int) -> bool:
 
 func set_tower(i: int, on: bool) -> void:
 	blocked[i] = 2 if on else 0
-	recompute()
+	if on and i == _preview_extra and version == _preview_version:
+		dist = _preview_dist  # the preview of this very cell already has it
+		version += 1
+	else:
+		recompute()
 
 
 # ------------------------------------------------------------------ flow field
@@ -114,9 +127,12 @@ func recompute() -> void:
 	version += 1
 
 
+## (The same rules as _step_ok, written out inline: this runs on every tap and
+## build on the open field, and GDScript calls and untyped arrays cost.)
 func _costs(grid: PackedByteArray) -> PackedInt32Array:
 	var d := PackedInt32Array()
-	d.resize(size())
+	var n := cols * rows
+	d.resize(n)
 	d.fill(UNREACHED)
 	var heap := PackedInt64Array()
 	for g in goals:
@@ -129,18 +145,43 @@ func _costs(grid: PackedByteArray) -> PackedInt32Array:
 		var di := int(top >> 16)
 		if di > d[i]:
 			continue
-		var c := col(i)
-		var r := row(i)
-		for nb in NEIGHBOURS:
-			var nc: int = c + nb[0]
-			var nr: int = r + nb[1]
-			if not _step_ok(grid, c, r, nc, nr):
-				continue
-			var j := index(nc, nr)
-			var nd: int = di + nb[2]
-			if nd < d[j]:
-				d[j] = nd
-				_push(heap, j, nd)
+		var c := i % cols
+		var r := i / cols
+		var e := c + 1 < cols and grid[i + 1] == 0
+		var w := c > 0 and grid[i - 1] == 0
+		var s := r + 1 < rows and grid[i + cols] == 0
+		var nn := r > 0 and grid[i - cols] == 0
+		# orthogonal steps, then diagonals only past two free cells (NEIGHBOURS order)
+		var nd := di + STRAIGHT
+		if e and nd < d[i + 1]:
+			d[i + 1] = nd
+			_push(heap, i + 1, nd)
+		if w and nd < d[i - 1]:
+			d[i - 1] = nd
+			_push(heap, i - 1, nd)
+		if s and nd < d[i + cols]:
+			d[i + cols] = nd
+			_push(heap, i + cols, nd)
+		if nn and nd < d[i - cols]:
+			d[i - cols] = nd
+			_push(heap, i - cols, nd)
+		nd = di + DIAGONAL
+		var j := i + cols + 1
+		if e and s and grid[j] == 0 and nd < d[j]:
+			d[j] = nd
+			_push(heap, j, nd)
+		j = i + cols - 1
+		if w and s and grid[j] == 0 and nd < d[j]:
+			d[j] = nd
+			_push(heap, j, nd)
+		j = i - cols + 1
+		if e and nn and grid[j] == 0 and nd < d[j]:
+			d[j] = nd
+			_push(heap, j, nd)
+		j = i - cols - 1
+		if w and nn and grid[j] == 0 and nd < d[j]:
+			d[j] = nd
+			_push(heap, j, nd)
 	return d
 
 
@@ -199,6 +240,17 @@ static func _pop(heap: PackedInt64Array) -> int:
 ## `extra` were blocked too? 4-neighbour BFS: diagonals that never squeeze
 ## between blocked cells reach exactly the same cells.
 func still_open(extra: int, must_reach: Array) -> bool:
+	if extra >= 0 and dist[extra] < UNREACHED:
+		# quick yes: every spawn and every cell to reach keeps its own walk
+		var paths := []
+		for id in spawns:
+			for s in spawns[id].cells:
+				paths.append(cells_from(s))
+		for i in must_reach:
+			if i >= 0:
+				paths.append(cells_from(i))
+		if keeps_paths(extra, paths):
+			return true
 	var grid := blocked.duplicate()
 	if extra >= 0:
 		grid[extra] = 2
@@ -249,10 +301,20 @@ func cells_from(start: int, d: PackedInt32Array = PackedInt32Array(), grid: Pack
 	var out: Array[int] = []
 	if start < 0 or d[start] >= UNREACHED:
 		return out
+	var live := d == dist and grid == blocked
+	if live and _next_version != version:
+		_next.resize(size())
+		_next.fill(-2)
+		_next_version = version
 	var i := start
 	out.append(i)
 	while d[i] > 0 and out.size() <= size():
-		i = next_cell(i, d, grid)
+		if live:
+			if _next[i] == -2:
+				_next[i] = next_cell(i, d, grid)
+			i = _next[i]
+		else:
+			i = next_cell(i, d, grid)
 		if i < 0:
 			break
 		out.append(i)
@@ -381,18 +443,52 @@ func total_path(extra := -1) -> float:
 ## preview); the live field is untouched. Empty if that would cut a spawn off.
 ## With `extra` -1, the current walking lines.
 func preview_lines(extra: int) -> Array[PackedVector2Array]:
-	var grid := blocked.duplicate()
-	var d := dist
-	if extra >= 0:
-		grid[extra] = 2
-		d = _costs(grid)
-	var out: Array[PackedVector2Array] = []
+	var paths := []
 	for id in spawns:
-		var path := cells_from(spawn_cell(id), d, grid)
+		paths.append(cells_from(spawn_cell(id)))
+	if extra >= 0 and not keeps_paths(extra, paths):
+		var grid := blocked.duplicate()
+		grid[extra] = 2
+		var d := _costs(grid)
+		_preview_extra = extra
+		_preview_version = version
+		_preview_dist = d
+		paths.clear()
+		for id in spawns:
+			paths.append(cells_from(spawn_cell(id), d, grid))
+	var out: Array[PackedVector2Array] = []
+	var k := 0
+	for id in spawns:
+		var path: Array[int] = paths[k]
+		k += 1
 		if path.is_empty():
 			return []
 		out.append(polyline(path, spawns[id].entry))
 	return out
+
+
+## True if a tower on `extra` leaves every walk in `paths` (cells from
+## cells_from on the live field) exactly as it is: `extra` is on none of them
+## and is not a corner beside one of their diagonal steps. Blocking a cell only
+## raises costs, so each path keeps its cost, nothing else gets cheaper, and
+## next_cell picks the same neighbour at every step: no Dijkstra needed.
+func keeps_paths(extra: int, paths: Array) -> bool:
+	for path: Array[int] in paths:
+		if path.is_empty():
+			return false
+		for k in path.size():
+			var a: int = path[k]
+			if a == extra:
+				return false
+			if k + 1 < path.size():
+				var b: int = path[k + 1]
+				var ca := a % cols
+				var cb := b % cols
+				if ca != cb and a / cols != b / cols:
+					# diagonal step: the two cells beside it must stay free
+					if extra == (a / cols) * cols + cb or extra == (b / cols) * cols + ca:
+						return false
+	return true
 
 
 ## Metres the enemies walk from the spawns to the gate (every spawn's walk

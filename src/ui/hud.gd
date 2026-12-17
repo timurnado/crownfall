@@ -41,6 +41,16 @@ var _pending_build := ""
 var _upgrade_btn: Button          # first upgrade button of the open tower panel (tools/demo checks it)
 var _upgrade_btns: Array[Button] = []
 var repeat_btn: Button            # "Again: <last tower>" in the build menu (tests, tools/demo)
+## The build menu and the tower panel are made once and refilled on every tap:
+## making ~30 controls and putting them in the tree cost 6-12 ms a tap on a
+## desktop CPU (theme caches, text shaping), several times that on a phone.
+## Each is a child of _context_body, shown only while it is the open panel.
+var _menu_box: VBoxContainer
+var _menu_btns := {}
+var _menu_info: Label
+var _menu_repeat: Button
+var _tower_box: VBoxContainer
+var _tw := {}  # the tower panel's controls by role
 var _toast_tween: Tween
 var _wave_box: VBoxContainer
 var _tip: PanelContainer
@@ -423,11 +433,16 @@ func set_targeting(active: bool) -> void:
 
 # ---------------------------------------------------------------- context panel
 
-func _open_panel() -> void:
+## `keep`: the cached panel (build menu or tower panel) to show; any other
+## content (enemy info) is freed, the cached panels are hidden.
+func _open_panel(keep: Control = null) -> void:
 	for c in _context_body.get_children():
+		if c == _menu_box or c == _tower_box:
+			c.visible = c == keep
+			continue
 		_context_body.remove_child(c)  # now, so the old content does not size the new panel
 		c.queue_free()
-	_build_btns.clear()
+	_build_btns = {}
 	_upgrade_btn = null
 	_upgrade_btns.clear()
 	_context.visible = true
@@ -477,7 +492,12 @@ func _fit_panel() -> void:
 
 ## The context panel sits where the ability bar and wave button live on narrow
 ## screens, so they step aside while it is open.
+var _bottom_shown := true
+
 func _set_bottom_bar(show: bool) -> void:
+	if show == _bottom_shown:
+		return  # every tap deselects first: no relayout of the bar for nothing
+	_bottom_shown = show
 	_ability_btns["_box"].visible = show
 	_wave_box.modulate.a = 1.0 if show else 0.0
 	_wave_box.mouse_filter = Control.MOUSE_FILTER_PASS if show else Control.MOUSE_FILTER_IGNORE
@@ -491,42 +511,69 @@ func close_panel() -> void:
 
 
 func _panel_header(title: String, subtitle := "") -> void:
+	_context_body.add_child(_header_row(title, subtitle))
+
+
+## Title, optional subtitle (named "Subtitle") and a close button; the labels
+## are in the row's "title" / "subtitle" metas.
+func _header_row(title: String, subtitle := "") -> HBoxContainer:
 	var head := UiKit.hbox(10)
 	var titles := UiKit.vbox(0)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titles.add_child(UiKit.label(title, 20, UiKit.GOLD))
+	var title_label := UiKit.label(title, 20, UiKit.GOLD)
+	titles.add_child(title_label)
+	head.set_meta("title", title_label)
 	if subtitle != "":
 		var sub := UiKit.label(subtitle, 15, UiKit.DIM)
 		sub.name = "Subtitle"
 		titles.add_child(sub)
+		head.set_meta("subtitle", sub)
 	head.add_child(titles)
 	var x := UiKit.icon_button("close", 48)
 	x.pressed.connect(func(): panel_closed.emit())
 	head.add_child(x)
-	_context_body.add_child(head)
+	return head
 
 
 ## `repeat`: the type built last in this battle; when set (and affordable or
 ## not), a one-tap "Again" button builds it straight away on this cell.
 func show_build_menu(sim: SimWorld, repeat := "") -> void:
-	_open_panel()
+	if _menu_box == null:
+		_make_build_menu(sim)
+	_open_panel(_menu_box)
 	_pending_build = ""
 	repeat_btn = null
-	if repeat != "" and repeat in sim.level.towers:
-		repeat_btn = UiKit.button(tr("hud.repeat_build") % ("%s  %d" % [tr(sim.tower_defs[repeat].name_key), sim.build_cost(repeat)]), Vector2(260, 52), true)
-		repeat_btn.name = "RepeatBuild"
-		repeat_btn.text = "      " + repeat_btn.text  # room for the tower icon on the left
-		var ic := IconRect.new(repeat, 26)
-		ic.position = Vector2(14, 13)
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		repeat_btn.add_child(ic)
+	_menu_repeat.visible = repeat != "" and repeat in sim.level.towers
+	if _menu_repeat.visible:
+		repeat_btn = _menu_repeat
+		repeat_btn.text = "      " + tr("hud.repeat_build") % ("%s  %d" % [tr(sim.tower_defs[repeat].name_key), sim.build_cost(repeat)])
+		(repeat_btn.get_node("Icon") as IconRect).icon = repeat
 		repeat_btn.disabled = sim.gold < sim.build_cost(repeat)
-		repeat_btn.pressed.connect(func(): build_confirmed.emit(repeat))
 		repeat_btn.set_meta("type", repeat)
-		_context_body.add_child(repeat_btn)
+	_menu_info.text = tr("hud.build_help")
+	_build_btns = _menu_btns.duplicate()
+	for id in _build_btns:
+		UiKit.style_button(_build_btns[id], false)
+		_build_btns[id].disabled = sim.gold < sim.build_cost(id)
+
+
+## The build menu's controls, once per battle (the level's tower list is fixed).
+func _make_build_menu(sim: SimWorld) -> void:
+	_menu_box = UiKit.vbox(8)
+	_menu_box.name = "BuildMenu"
+	_menu_repeat = UiKit.button("", Vector2(260, 52), true)
+	_menu_repeat.name = "RepeatBuild"
+	var ic := IconRect.new("archer", 26)
+	ic.name = "Icon"
+	ic.position = Vector2(14, 13)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_repeat.add_child(ic)
+	_menu_repeat.pressed.connect(func(): build_confirmed.emit(_menu_repeat.get_meta("type")))
+	_menu_box.add_child(_menu_repeat)
 	var info := UiKit.label(tr("hud.build_help"), 15, UiKit.DIM)
 	info.custom_minimum_size.x = 420
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_menu_info = info
 	var row := UiKit.hbox(6)
 	for id in sim.level.towers:
 		var b := _build_button(id, sim.build_cost(id))
@@ -535,20 +582,22 @@ func show_build_menu(sim: SimWorld, repeat := "") -> void:
 				build_confirmed.emit(id)
 				return
 			_pending_build = id
-			var s: Dictionary = sim.tower_defs[id].levels[0]
+			var st: Dictionary = sim.tower_defs[id].levels[0]
 			info.text = "%s — %s\n%s %d   %s %.0f   %s %.1f/s" % [tr(sim.tower_defs[id].name_key), tr(sim.tower_defs[id].role_key),
-				tr("hud.damage"), int(s.damage), tr("hud.range"), float(s.range), tr("hud.rate"), 1.0 / float(s.cooldown)]
+				tr("hud.damage"), int(st.damage), tr("hud.range"), float(st.range), tr("hud.rate"), 1.0 / float(st.cooldown)]
 			for other in _build_btns:
 				UiKit.style_button(_build_btns[other], other == id)
 			build_chosen.emit(id))
 		row.add_child(b)
-		_build_btns[id] = b
+		_menu_btns[id] = b
 	var x := UiKit.icon_button("close", 58)
 	x.custom_minimum_size = Vector2(58, 84)
 	x.pressed.connect(func(): panel_closed.emit())
 	row.add_child(x)
-	_context_body.add_child(info)
-	_context_body.add_child(row)
+	_menu_box.add_child(info)
+	_menu_box.add_child(row)
+	_menu_box.visible = false
+	_context_body.add_child(_menu_box)
 
 
 ## Tower choice: icon, short name and price.
@@ -573,57 +622,98 @@ func _build_button(id: String, cost: int) -> Button:
 
 
 func show_tower(sim: SimWorld, slot: int) -> void:
-	_open_panel()
+	if _tower_box == null:
+		_make_tower_panel()
+	_open_panel(_tower_box)
 	var t: SimTower = sim.towers[slot]
 	var s := t.stats()
 	var title := tr(t.def.name_key)
 	if t.branch != "":
 		title += "  ·  " + tr(t.def.branches[t.branch].name_key)
-	_panel_header(title, "%s   %s %d%s   %s %.0f   %s %.1f/s" % [tr("hud.level") % (t.level + 1),
+	_tw.title.text = title
+	_tw.subtitle.text = "%s   %s %d%s   %s %.0f   %s %.1f/s" % [tr("hud.level") % (t.level + 1),
 		tr("hud.damage"), int(s.damage), " ×%d" % int(s.multishot) if s.has("multishot") else "",
-		tr("hud.range"), float(s.range), tr("hud.rate"), 1.0 / float(s.cooldown)])
-	if t.needs_branch():
-		# Tier 3 is a choice: one card per branch with its price and what it does.
-		_context_body.add_child(UiKit.label(tr("hud.choose_branch"), 15, UiKit.GOLD))
-		var choice := UiKit.hbox(10)
-		for bid in t.branch_ids():
-			var bd: Dictionary = t.def.branches[bid]
-			var col := UiKit.vbox(4)
-			var b := UiKit.button("%s  %d" % [tr(bd.name_key), int(bd.cost)], Vector2(236, 52), true)
-			b.set_meta("slot", slot)
-			b.set_meta("branch", bid)
-			b.disabled = not sim.can_upgrade(slot, bid)
-			b.pressed.connect(func(): upgrade_pressed.emit(bid))
-			col.add_child(b)
-			var d := UiKit.label(tr(bd.desc_key), 14, UiKit.DIM)
-			d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			d.custom_minimum_size.x = 236
-			col.add_child(d)
-			choice.add_child(col)
-			_upgrade_btns.append(b)
+		tr("hud.range"), float(s.range), tr("hud.rate"), 1.0 / float(s.cooldown)]
+	# Tier 3 is a choice: one card per branch with its price and what it does.
+	var choosing := t.needs_branch()
+	_tw.choose.visible = choosing
+	_tw.cards.visible = choosing
+	var bids: Array = t.branch_ids() if choosing else []
+	for k in _tw.card_btns.size():
+		var b: Button = _tw.card_btns[k]
+		var col: Control = b.get_parent()
+		col.visible = k < bids.size()
+		if not col.visible:
+			continue
+		var bid: String = bids[k]
+		var bd: Dictionary = t.def.branches[bid]
+		b.text = "%s  %d" % [tr(bd.name_key), int(bd.cost)]
+		b.set_meta("slot", slot)
+		b.set_meta("branch", bid)
+		b.disabled = not sim.can_upgrade(slot, bid)
+		(_tw.card_descs[k] as Label).text = tr(bd.desc_key)
+		_upgrade_btns.append(b)
+	var up: Button = _tw.upgrade
+	up.visible = not choosing
+	if choosing:
 		_upgrade_btn = _upgrade_btns[0]
-		_context_body.add_child(choice)
-	var row := UiKit.hbox(8)
-	if not t.needs_branch():
-		_upgrade_btn = UiKit.button("", Vector2(170, 52), true)
+	else:
+		_upgrade_btn = up
 		if t.can_upgrade():
-			_upgrade_btn.text = "%s  %d" % [tr("hud.upgrade"), t.upgrade_cost()]
-			_upgrade_btn.set_meta("slot", slot)
-			_upgrade_btn.pressed.connect(func(): upgrade_pressed.emit(""))
+			up.text = "%s  %d" % [tr("hud.upgrade"), t.upgrade_cost()]
+			up.set_meta("slot", slot)
+			up.disabled = not sim.can_upgrade(slot)
 		else:
-			_upgrade_btn.text = tr("hud.max")
-			_upgrade_btn.disabled = true
-		_upgrade_btns.append(_upgrade_btn)
-		row.add_child(_upgrade_btn)
-	var mode := UiKit.button("%s: %s" % [tr("hud.target"), tr("hud.target." + t.target_mode)], Vector2(170, 52))
-	mode.pressed.connect(func(): target_mode_pressed.emit())
-	row.add_child(mode)
-	var sell := UiKit.button("%s  +%d" % [tr("hud.sell"), sim.sell_value(slot)], Vector2(130, 52))
-	sell.pressed.connect(func(): sell_pressed.emit())
-	row.add_child(sell)
-	_context_body.add_child(row)
-	if sim.full_refund():
-		_context_body.add_child(UiKit.label(tr("hud.full_refund"), 14, UiKit.DIM))
+			up.text = tr("hud.max")
+			up.remove_meta("slot")
+			up.disabled = true
+		_upgrade_btns.append(up)
+	_tw.mode.text = "%s: %s" % [tr("hud.target"), tr("hud.target." + t.target_mode)]
+	_tw.sell.text = "%s  +%d" % [tr("hud.sell"), sim.sell_value(slot)]
+	_tw.refund.visible = sim.full_refund()
+
+
+## The tower panel's controls, once per battle; show_tower fills them in.
+func _make_tower_panel() -> void:
+	_tower_box = UiKit.vbox(8)
+	_tower_box.name = "TowerPanel"
+	var head := _header_row("", " ")
+	_tw.title = head.get_meta("title")
+	_tw.subtitle = head.get_meta("subtitle")
+	_tower_box.add_child(head)
+	_tw.choose = UiKit.label(tr("hud.choose_branch"), 15, UiKit.GOLD)
+	_tower_box.add_child(_tw.choose)
+	_tw.cards = UiKit.hbox(10)
+	_tw.card_btns = []
+	_tw.card_descs = []
+	for k in 2:
+		var col := UiKit.vbox(4)
+		var b := UiKit.button("", Vector2(236, 52), true)
+		b.pressed.connect(func(): upgrade_pressed.emit(b.get_meta("branch")))
+		col.add_child(b)
+		var d := UiKit.label("", 14, UiKit.DIM)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.custom_minimum_size.x = 236
+		col.add_child(d)
+		_tw.cards.add_child(col)
+		_tw.card_btns.append(b)
+		_tw.card_descs.append(d)
+	_tower_box.add_child(_tw.cards)
+	var row := UiKit.hbox(8)
+	_tw.upgrade = UiKit.button("", Vector2(170, 52), true)
+	_tw.upgrade.pressed.connect(func(): upgrade_pressed.emit(""))
+	row.add_child(_tw.upgrade)
+	_tw.mode = UiKit.button("", Vector2(170, 52))
+	_tw.mode.pressed.connect(func(): target_mode_pressed.emit())
+	row.add_child(_tw.mode)
+	_tw.sell = UiKit.button("", Vector2(130, 52))
+	_tw.sell.pressed.connect(func(): sell_pressed.emit())
+	row.add_child(_tw.sell)
+	_tower_box.add_child(row)
+	_tw.refund = UiKit.label(tr("hud.full_refund"), 14, UiKit.DIM)
+	_tower_box.add_child(_tw.refund)
+	_tower_box.visible = false
+	_context_body.add_child(_tower_box)
 
 
 func show_enemy(sim: SimWorld, e: SimEnemy) -> void:
@@ -634,7 +724,12 @@ func show_enemy(sim: SimWorld, e: SimEnemy) -> void:
 
 
 func update_enemy(e: SimEnemy) -> void:
-	var sub: Label = _context_body.find_child("Subtitle", true, false)
+	var sub: Label = null
+	for c in _context_body.get_children():
+		if c != _menu_box and c != _tower_box:
+			sub = c.find_child("Subtitle", true, false)
+			if sub:
+				break
 	if sub and e:
 		var d := e.def
 		sub.text = "%s %d / %d   %s %d%%   %s %d%%   %s %.1f" % [tr("hud.health"), ceili(e.health), int(e.max_health),

@@ -272,6 +272,48 @@ Now rim 0.15 at power 6 and the wash capped at 2× per channel (`docs/screenshot
 Tier bands: the gold (emission 0.45) read as a flat yellow plate and the bronze vanished on the plot;
 now a deeper gold (emission 0.2) and a lighter bronze (`docs/screenshots/78`, `perf.gd tiers=1`).
 
+#### Open-field taps, 2026-12-17 (RTX 4060, 1280×720, medium, vsync 60, ×3)
+
+The 2026-11-27 pass left frames over 33 ms on the meadows and Frostpeak 2 (an open field too). Timing
+`Battle.select_slot` step by step in a windowed run (not headless, where the panel costs much less)
+showed where a tap went on Frostpeak 2: opening the build menu 3.6 ms, the walk preview (Dijkstra
+4.1 ms, ribbon mesh 3.3 ms, still-open check 1.2 ms, walk length 0.9 ms), then building 7.4 ms
+(Dijkstra again, every walker rerouted) and the walk line rebuilt 3.1 ms; a tower panel 6–12 ms
+(30-odd controls made and put in the tree each time). The grid is only 20 × 16 cells: all GDScript
+overhead.
+
+Fixes:
+- `FlowField.keeps_paths`: a tower on a cell that is not on any walk (nor a corner beside one of its
+  diagonal steps) cannot change the walk (costs only rise, the walk keeps its cost, `next_cell` picks
+  the same neighbour), so the preview and `still_open` skip Dijkstra for it.
+- The preview keeps its cost field; building on that cell next (always the case: a cell is previewed
+  before it is built on) uses it instead of a second Dijkstra.
+- `_costs` with its neighbour rules inline (no `_step_ok` call, no untyped arrays); `next_cell` on
+  the live field memoised per field version, so rerouting every walker follows chains already worked out.
+- `tests/test_open_field.gd::test_quick_preview_and_build_match_a_full_recompute` checks preview,
+  still-open and build against a full Dijkstra on 5 levels (a one-off run of old vs new code: 3086
+  cells, no difference, 5× faster).
+- `BattleView._lines_mesh` caches its last meshes by their lines (the preview off the walk is the walk,
+  the walk after a build is the preview just shown; both lines now 0.32 m wide), one height sample per
+  point for these narrow strips, vertices written into a sized array.
+- `Hud`: the build menu and the tower panel are made once per battle and refilled (texts, metas,
+  disabled) instead of rebuilt; the bottom bar and `hide_cell` skip work when nothing changes.
+
+Single taps (`tools/tap_probe.tscn`, windowed, mean): Frostpeak 2 select empty cell 12.9 → 5.4–6.1 ms,
+select tower 12.3 → 3.8–4.2 ms, build 2.5 → 2.1–2.5 ms (before: run with the old code).
+
+| Level | Before: worst / >33 / >50 ms | After |
+|---|---|---|
+| Meadow 2 | 45.2 / 4 / 0 | 91.8 / 1 / 1 (16 bot taps in one frame) |
+| Meadow 3 | 43.3 / 5 / 0 (81.0 / 2 / 1 on 2026-11-27) | 26.4 / 0 / 0 |
+| Meadow 4 | 99.9 / 4 / 1 | 26.6 / 0 / 0 |
+| Frostpeak 2 | 100.4 / 23 / 6 | 54.2 / 1 / 1 (8 bot taps in one frame) |
+
+Mean 16.7 ms, p99 16.8–16.9 ms (before up to 20.6). Every bot frame with one tap is now ≤ 9 ms of
+GDScript (before 10–30 ms on Frostpeak 2). The two frames left over 33 ms are the bot's upgrade burst
+(16 and 8 select + build/upgrade calls in one frame, ~4.6 ms each), which a finger cannot do. The
+t = 0 frame (3–4 towers at once) is 16–26 ms now.
+
 ## Phones
 
 - UI scale: on mobile `Game._apply_display` sets `content_scale_factor = clamp(4.4 / short-side-inches, 1.0, 1.7)`, so an iPhone gets ~1.7 (52-unit buttons ≈ 48 pt, 18-unit text ≈ 16 pt) and tablets stay at 1.0. Mobile is capped at 60 fps.

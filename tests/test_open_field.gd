@@ -334,3 +334,46 @@ func test_each_entrance_gets_its_own_preview_line() -> void:
 			var p := route.position_at(route.length * k / 40.0)
 			if m.cell_at(p) >= 0:
 				check(_dist_to_line(p, line) < m.cell * 0.75, "%s route follows its own preview line at %.0f %%" % [id, k * 2.5])
+
+
+## The quick paths of FlowField (a preview off the walk reuses the walk, a
+## build reuses its preview's field, next_cell is memoised, still_open says yes
+## early) give exactly what a full Dijkstra on the same grid gives.
+func test_quick_preview_and_build_match_a_full_recompute() -> void:
+	var mismatches := 0
+	var checks := 0
+	for id in MEADOWS + ["frostpeak_02"]:
+		var ff := FlowField.new(db().levels[id].field)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7 + id.length()
+		for step in 150:
+			var i := rng.randi() % ff.size()
+			if not ff.buildable(i):
+				continue
+			# the full answer: Dijkstra on the grid with a tower on i
+			var grid := ff.blocked.duplicate()
+			grid[i] = 2
+			var d := ff._costs(grid)
+			var want: Array[PackedVector2Array] = []
+			var open := true
+			for sid in ff.spawns:
+				var path := ff.cells_from(ff.spawn_cell(sid), d, grid)
+				if path.is_empty():
+					open = false
+					break
+				want.append(ff.polyline(path, ff.spawns[sid].entry))
+			var got := ff.preview_lines(i)
+			checks += 1
+			if open != (not got.is_empty()) or (open and got != want):
+				mismatches += 1
+			if ff.still_open(i, []) != open:
+				mismatches += 1
+			if open and rng.randf() < 0.5:
+				ff.set_tower(i, true)
+				if ff.dist != d:
+					mismatches += 1
+				var fresh := ff._costs(ff.blocked)
+				if ff.dist != fresh:
+					mismatches += 1
+	check(checks > 300, "enough cells tried (%d)" % checks)
+	eq(mismatches, 0, "quick preview / build / still_open match a full recompute")
