@@ -196,6 +196,7 @@ func add_birds(centre: Vector3, count: int, rng: RandomNumberGenerator) -> void:
 	mesh.surface_set_material(0, mat)
 	_bird_mm = MultiMesh.new()
 	_bird_mm.transform_format = MultiMesh.TRANSFORM_3D
+	_bird_mm.use_colors = true  # white: custom data alone renders garbage colours on OpenGL (see UnitBatch)
 	_bird_mm.use_custom_data = true
 	_bird_mm.mesh = mesh
 	_bird_mm.instance_count = count
@@ -205,6 +206,7 @@ func add_birds(centre: Vector3, count: int, rng: RandomNumberGenerator) -> void:
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # high up: a speck, not worth a shadow draw
 	add_child(mmi)
 	for i in count:
+		_bird_mm.set_instance_color(i, Color.WHITE)
 		_birds.append([centre + Vector3(rng.randf_range(-25, 25), 0, rng.randf_range(-25, 25)), rng.randf_range(14.0, 30.0),
 			rng.randf_range(0.12, 0.22) * (1.0 if i % 2 == 0 else -1.0), rng.randf() * TAU, rng.randf_range(24.0, 34.0), rng.randf_range(1.0, 1.4)])
 	_process(0.0)

@@ -5,7 +5,7 @@ extends MultiMeshInstance3D
 ## amount, status and hit flash in custom data; unit.gdshader animates them.
 ## Usage per frame: put() every visible unit, then flush().
 
-const FLOATS := 16  # 12 transform + 4 custom
+const FLOATS := 20  # 12 transform + 4 colour + 4 custom
 
 static var _mats: Dictionary = {}
 
@@ -23,6 +23,9 @@ func _init(type_id: String) -> void:
 	name = "Units_" + type_id
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	# The colour stays white, but it must be there: with custom data alone the OpenGL
+	# renderer (the fallback on phones without Vulkan) multiplied units by garbage.
+	multimesh.use_colors = true
 	multimesh.use_custom_data = true
 	if not type_id.is_empty():
 		_full = UnitModels.mesh(type_id)
@@ -108,10 +111,14 @@ func put(key: Variant, xf: Transform3D, custom: Color) -> void:
 	_data[o + 9] = b.y.z
 	_data[o + 10] = b.z.z
 	_data[o + 11] = xf.origin.z
-	_data[o + 12] = custom.r
-	_data[o + 13] = custom.g
-	_data[o + 14] = custom.b
-	_data[o + 15] = custom.a
+	_data[o + 12] = 1.0
+	_data[o + 13] = 1.0
+	_data[o + 14] = 1.0
+	_data[o + 15] = 1.0
+	_data[o + 16] = custom.r
+	_data[o + 17] = custom.g
+	_data[o + 18] = custom.b
+	_data[o + 19] = custom.a
 
 
 ## Removes an instance; the last one takes its place.

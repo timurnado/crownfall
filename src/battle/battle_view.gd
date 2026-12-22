@@ -248,9 +248,31 @@ func select_slot(slot: int) -> void:
 
 # ------------------------------------------------------------------ frame sync
 
-func sync(delta: float) -> void:
+## The sim steps 30 times a second and the screen draws 60 or more: everything
+## that moves is drawn between the last two steps (`_alpha` 0..1 of the way), or
+## it would stand still every other frame (tools/motion_check.tscn).
+const SIM_STEP := 1.0 / 30.0  # seconds
+var _alpha := 1.0
+var _speed := 1.0
+
+## Called right before the last sim step of a frame: remembers where all is.
+func snapshot() -> void:
+	for e in sim.enemies:
+		var n: Dictionary = _enemies.get(e.uid, {})
+		if not n.is_empty():
+			n.prev = enemy_world_pos(e)
+	for p in sim.projectiles:
+		var rec: Dictionary = _projectiles.get(p.uid, {})
+		if not rec.is_empty():
+			rec.prev = p.pos
+
+
+func sync(delta: float, alpha := 1.0, speed := 1.0) -> void:
+	_alpha = alpha
+	_speed = speed
 	_sync_enemies(delta)
 	_sync_projectiles()
+	_sync_towers(delta)
 	_barrier.visible = sim.barrier_time > 0.0
 	if _air_hint:
 		_air_hint.visible = sim.state == SimWorld.STATE_BUILD and _next_wave_has_air()
@@ -313,7 +335,7 @@ func _sync_enemies(delta: float) -> void:
 		var n: Dictionary = _enemies.get(e.uid, {})
 		if n.is_empty():
 			continue
-		var target := enemy_world_pos(e)
+		var target: Vector3 = (n.prev as Vector3).lerp(enemy_world_pos(e), _alpha)
 		var before: Vector3 = n.pos
 		n.pos = before.lerp(target, k)
 		var glider: bool = e.def.has("flight")
@@ -367,20 +389,38 @@ func _sync_enemies(delta: float) -> void:
 			n.phase = fposmod(n.phase + moved / (UnitModels.STRIDE_LENGTH * n.h_true * UNIT_SCALE), 1.0)
 			var want := 0.0 if frozen or delta <= 0.0 else clampf(moved / delta / maxf(float(e.def.speed) * 0.4, 0.1), 0.0, 1.0)
 			n.walk = lerpf(n.walk, want, 1.0 - exp(-10.0 * delta))
+		# A blow flashes and staggers the unit. Poison and fire drain a little every
+		# step: that is no blow (it kept poisoned units flashing white all the time).
 		var hp := e.health + e.shield
-		if hp < float(n.hp) - 0.5:
-			n.flash = 0.09
+		var drain := ((e.poison_dps if e.poison_time > 0.0 else 0.0) + (e.burn_dps if e.burn_time > 0.0 else 0.0)) * (delta * _speed + SIM_STEP)
+		if hp < float(n.hp) - 0.5 - drain:
+			n.flash = HIT_FLASH
+			if n.flinch < 0.15:
+				n.flinch = 1.0
 		n.hp = hp
 		n.flash = maxf(0.0, float(n.flash) - delta)
+		var boss: bool = e.def.get("boss", false)
+		if n.flinch > 0.0:
+			n.flinch = maxf(0.0, float(n.flinch) - delta * 5.0)
+			if not boss and not frozen:
+				var blow := sin(float(n.flinch) * PI)
+				xf.basis = xf.basis * Basis(Vector3.RIGHT, -0.2 * blow)
+				xf = xf.scaled_local(Vector3(1.0 + 0.05 * blow, 1.0 - 0.07 * blow, 1.0 + 0.05 * blow))
+		if n.grow < 1.0:  # strides out of the haze at the entrance instead of popping in
+			n.grow = minf(1.0, float(n.grow) + delta * 3.5 * _speed)
+			xf = xf.scaled_local(Vector3.ONE * lerpf(0.25, 1.0, ease(float(n.grow), 0.4)))
 		var status := 3.0 if frozen else (5.0 if e.quenched() else (1.0 if e.slow_time > 0.0 else (4.0 if e.burn_time > 0.0 else (2.0 if e.poison_time > 0.0 else 0.0))))
 		if not _in_view(n.pos + Vector3(0, n.h * 0.5, 0)):
 			_batch(n.type).drop(e.uid)
 			_bars.drop(e.uid)
 			continue
-		_batch(n.type).put(e.uid, xf, Color(n.phase, n.walk, status, 1.0 if n.flash > 0.0 else 0.0))
-		var boss: bool = e.def.get("boss", false)
+		_batch(n.type).put(e.uid, xf, Color(n.phase, n.walk, status, float(n.flash) / HIT_FLASH))
 		if e.health < e.max_health or e.shield < e.max_shield or boss:
-			var fill := Color(e.health / e.max_health, e.shield / e.max_shield if e.max_shield > 0.0 else 0.0, 1.0 if boss else 0.0, 0.0)
+			# bars drain, they do not jump
+			var kb := 1.0 - exp(-14.0 * delta)
+			n.bar = lerpf(n.bar, e.health / e.max_health, kb)
+			n.bar_s = lerpf(n.bar_s, e.shield / e.max_shield if e.max_shield > 0.0 else 0.0, kb)
+			var fill := Color(n.bar, n.bar_s if e.max_shield > 0.0 else 0.0, 1.0 if boss else 0.0, 0.0)
 			_bars.put(e.uid, Transform3D(Basis.IDENTITY, n.pos + Vector3(0, n.h + 0.8, 0)), fill)
 		else:
 			_bars.drop(e.uid)
@@ -391,6 +431,9 @@ func _sync_enemies(delta: float) -> void:
 
 
 ## Topple backwards (flyers drop to the ground first), lie still, sink away.
+const HIT_FLASH := 0.14  # seconds a blow's flash takes to fade
+
+
 func _sync_dying(delta: float) -> void:
 	for i in range(_dying.size() - 1, -1, -1):
 		var d: Dictionary = _dying[i]
@@ -416,9 +459,14 @@ func _sync_dying(delta: float) -> void:
 				_batch(d.type).drop(d.key)
 				_dying.remove_at(i)
 				continue
-		var basis := Basis(Vector3.UP, d.yaw) * Basis(Vector3.RIGHT, tilt)
-		var xf := Transform3D(basis.scaled(Vector3.ONE * UNIT_SCALE), Vector3(d.pos.x, y, d.pos.z))
-		_batch(d.type).put(d.key, xf, Color(d.phase, 0.0, 0.0, 1.0 if t < fall + 0.02 else 0.0))
+		# Each one falls its own way (`side`), thrown back a little by the blow.
+		var thrown := 1.0 - pow(1.0 - clampf(t / 0.4, 0.0, 1.0), 2.0)
+		var dir := float(d.yaw) + PI + float(d.side)
+		var push := thrown * 0.35 * float(d.h)
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, float(d.side))
+		var basis := Basis(Vector3.UP, d.yaw) * Basis(axis, tilt)
+		var xf := Transform3D(basis.scaled(Vector3.ONE * UNIT_SCALE), Vector3(d.pos.x + sin(dir) * push, y, d.pos.z + cos(dir) * push))
+		_batch(d.type).put(d.key, xf, Color(d.phase, -1.0, 0.0, clampf(1.0 - (t - fall) / HIT_FLASH, 0.0, 1.0)))
 
 
 func _batch(type_id: String) -> UnitBatch:
@@ -441,9 +489,10 @@ func _sync_projectiles() -> void:
 		var target: SimEnemy = sim.enemy_by_uid(p.target_uid)
 		if target != null:
 			rec.end_y = enemy_world_pos(target).y + UnitModels.height(target.type_id) * 0.55
-		var remaining := p.pos.distance_to(p.target_pos)
+		var at: Vector2 = (rec.prev as Vector2).lerp(p.pos, _alpha)
+		var remaining := at.distance_to(p.target_pos)
 		var f := clampf(1.0 - remaining / maxf(rec.total, 0.01), 0.0, 1.0)
-		var pos := Vector3(p.pos.x, lerpf(rec.start.y, rec.end_y, f) + sin(f * PI) * rec.arc, p.pos.y)
+		var pos := Vector3(at.x, lerpf(rec.start.y, rec.end_y, f) + sin(f * PI) * rec.arc, at.y)
 		var step: Vector3 = pos - rec.pos
 		# Keep the last heading when the step is (almost) vertical, e.g. at the top of a lob.
 		if step.length_squared() > 0.0001 and absf(step.normalized().y) < 0.995:
@@ -526,8 +575,9 @@ func _on_event(ev: Dictionary) -> void:
 		"tower_sold":
 			_thaw(ev.slot, false)
 			if _towers.has(ev.slot):
-				_towers[ev.slot].queue_free()
+				_sink_tower(_towers[ev.slot])
 				_towers.erase(ev.slot)
+				_aim.erase(ev.slot)
 				_merge_tower_bodies()
 			puff(slot_world_pos(ev.slot) + Vector3(0, 1.0, 0), Color(0.75, 0.7, 0.62), 14, 3.0, 0.4)
 		"shot": _on_shot(ev)
@@ -715,7 +765,9 @@ func _spawn_enemy(e: SimEnemy) -> void:
 		puff(g + Vector3(0, 0.5, 0), Color(0.92, 0.96, 1.0), 36, 11.0, 0.4)
 		smoke(g + Vector3(0, 0.8, 0), Color(0.85, 0.9, 0.95), 12, 2.6, 2.5)
 	_enemies[e.uid] = {"type": e.type_id, "pos": start, "yaw": yaw, "h": h_true * UNIT_SCALE, "h_true": h_true,
-		"phase": randf(), "walk": 0.0, "flash": 0.0, "hp": e.health + e.shield, "fx": 0.0, "dive": dive}
+		"phase": randf(), "walk": 0.0, "flash": 0.0, "hp": e.health + e.shield, "fx": 0.0, "dive": dive,
+		"prev": enemy_world_pos(e), "grow": 0.0 if e.emerge_time <= 0.0 and dive <= 0.0 else 1.0,
+		"flinch": 0.0, "bar": e.health / e.max_health, "bar_s": 1.0}
 
 
 ## Where an emerging enemy climbs out: back along its road and off to the side,
@@ -770,7 +822,7 @@ func _remove_enemy(uid: int, killed: bool) -> void:
 	if killed:
 		var key := -uid - 1  # dying units keep a slot under their own key
 		_dying.append({"key": key, "type": n.type, "pos": n.pos, "yaw": n.yaw, "h": n.h, "phase": n.phase,
-			"from_y": n.pos.y, "ground_y": field.walk_height(n.pos.x, n.pos.z), "t": 0.0, "puffed": false})
+			"side": randf_range(-0.8, 0.8), "from_y": n.pos.y, "ground_y": field.walk_height(n.pos.x, n.pos.z), "t": 0.0, "puffed": false})
 		_sync_dying(0.0)
 	batch.flush()
 	_bars.flush()
@@ -785,6 +837,13 @@ func _rebuild_tower(slot: int) -> void:
 	node.rotation.y = fposmod(slot * 1.7, TAU) if t.type_id in ["archer", "venom"] else 0.0
 	add_child(node)
 	_towers[slot] = node
+	var head := node.get_node_or_null("Head") as Node3D
+	if head:  # an upgraded tower keeps facing where it did
+		var yaw: float = _aim[slot].yaw if _aim.has(slot) else 0.0
+		_aim[slot] = {"yaw": yaw, "want": yaw, "kick": 0.0, "rest": head.position}
+		_pose_head(slot)
+	else:
+		_aim.erase(slot)
 	node.set_meta("popping", true)
 	_merge_tower_bodies()  # drops the old body of this slot, if any
 	node.scale = Vector3(1, 0.3, 1)
@@ -793,6 +852,16 @@ func _rebuild_tower(slot: int) -> void:
 	tw.tween_callback(func():
 		node.set_meta("popping", false)
 		_merge_tower_bodies())
+
+
+## A sold tower folds into its own dust instead of blinking out.
+func _sink_tower(node: Node3D) -> void:
+	node.name = "Sold"
+	for c in node.get_children():
+		(c as Node3D).visible = true
+	var tw := node.create_tween()
+	tw.tween_property(node, "scale", Vector3(0.85, 0.02, 0.85), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(node.queue_free)
 
 
 ## Rebuilds at most once per frame, however many towers changed. The bake runs
@@ -907,13 +976,9 @@ func _on_shot(ev: Dictionary) -> void:
 	var from := _muzzle(ev.slot)
 	var target: SimEnemy = sim.enemy_by_uid(ev.target)
 	var to := enemy_world_pos(target) + Vector3(0, UnitModels.height(target.type_id) * 0.55, 0) if target else from
-	if _towers.has(ev.slot):
-		var head: Node3D = _towers[ev.slot].get_node_or_null("Head")
-		if head:
-			head.rotation.y = atan2(to.x - from.x, to.z - from.z) - _towers[ev.slot].rotation.y
-			if _head_of.has(ev.slot):
-				var at: Array = _head_of[ev.slot]
-				(_head_batches[at[0]] as MultiMeshInstance3D).multimesh.set_instance_transform(at[1], _head_xform(ev.slot))
+	if _aim.has(ev.slot):
+		_aim[ev.slot].want = atan2(to.x - from.x, to.z - from.z)
+		_aim[ev.slot].kick = 1.0
 	if not ev.has("proj"):  # hitscan beam
 		_beam(from, to, Color(0.8, 0.5, 1.0))
 		return
@@ -925,13 +990,59 @@ func _on_shot(ev: Dictionary) -> void:
 	elif ev.kind == "frost":
 		arc = 1.2
 	var flat := Vector3(to.x - from.x, 0, to.z - from.z)
-	_projectiles[ev.proj] = {"start": from, "end_y": to.y, "kind": ev.kind, "arc": arc, "pos": from, "trail": 0.0,
+	_projectiles[ev.proj] = {"start": from, "end_y": to.y, "kind": ev.kind, "arc": arc, "pos": from, "trail": 0.0, "prev": Vector2(from.x, from.z),
 		"basis": Basis.looking_at(flat, Vector3.UP) if flat.length_squared() > 0.0001 else Basis.IDENTITY,
 		"total": Vector2(from.x, from.z).distance_to(Vector2(to.x, to.z))}
 	if ev.kind in ["shell", "mortar"]:
+		puff(from, Color(1.0, 0.72, 0.3), 5, 4.5, 0.35)
 		puff(from, Color(0.8, 0.78, 0.74), 12 if ev.kind == "mortar" else 8, 3.5, 0.55 if ev.kind == "mortar" else 0.4)
 	elif ev.kind == "fireball":
 		puff(from, Color(1.0, 0.55, 0.2), 8, 3.0, 0.4)
+	elif ev.kind == "frost":
+		puff(from, Color(0.8, 0.95, 1.0), 4, 2.0, 0.25)
+	elif ev.kind == "vial":
+		puff(from, Color(0.5, 0.95, 0.3), 4, 2.0, 0.25)
+
+
+## Turning heads (ballista, cannon): slot -> {yaw, want, kick, rest}. A head
+## follows its target between shots, swings to a new one instead of snapping,
+## and recoils along its barrel when it fires.
+var _aim := {}
+const HEAD_TURN := 14.0   # 1/s, exponential
+const HEAD_RECOIL := 0.45  # metres at the shot
+
+
+func _sync_towers(delta: float) -> void:
+	for slot in _aim:
+		var a: Dictionary = _aim[slot]
+		var t: SimTower = sim.towers.get(slot)
+		if t == null or not _towers.has(slot):
+			continue
+		var n: Dictionary = _enemies.get(t.target_uid, {})
+		if not n.is_empty() and t.freeze_time <= 0.0:
+			var to := Vector2(n.pos.x - t.pos.x, n.pos.z - t.pos.y)
+			if to.length() < float(t.stats().range) * 1.1 and to.length() > 0.1:
+				a.want = atan2(to.x, to.y)
+		var turn := angle_difference(a.yaw, a.want)
+		if absf(turn) < 0.002 and a.kick <= 0.0:
+			continue
+		a.yaw = wrapf(a.yaw + turn * (1.0 - exp(-HEAD_TURN * delta)), -PI, PI)
+		a.kick = maxf(0.0, float(a.kick) - delta * 4.0)
+		_pose_head(slot)
+
+
+func _pose_head(slot: int) -> void:
+	var a: Dictionary = _aim[slot]
+	var node: Node3D = _towers[slot]
+	var head := node.get_node_or_null("Head") as Node3D
+	if head == null:
+		return
+	head.rotation.y = float(a.yaw) - node.rotation.y
+	var back: float = HEAD_RECOIL * float(a.kick) * float(a.kick)
+	head.position = (a.rest as Vector3) - Vector3(sin(head.rotation.y), 0, cos(head.rotation.y)) * back
+	if _head_of.has(slot):
+		var at: Array = _head_of[slot]
+		(_head_batches[at[0]] as MultiMeshInstance3D).multimesh.set_instance_transform(at[1], _head_xform(slot))
 
 
 func _on_hit(ev: Dictionary) -> void:
@@ -958,7 +1069,7 @@ func _on_hit(ev: Dictionary) -> void:
 		"frost":
 			ring(c, ev.splash, Color(0.6, 0.88, 1.0), 0.4)
 			shards(c, Color(0.75, 0.94, 1.0), 16, 9.0, 1.0)
-			puff(c, Color(0.85, 0.96, 1.0), 12, 3.5, 0.7)
+			puff(c, Color(0.62, 0.86, 1.0, 0.45), 7, 3.5, 0.55)  # thin: a thick white cloud hid the target
 		"vial":
 			ring(c, ev.splash, Color(0.5, 0.95, 0.3), 0.45)
 			shards(c, Color(0.5, 1.0, 0.25), 12, 6.5, 0.7)
@@ -1246,12 +1357,13 @@ func float_text(at: Vector3, text: String, color: Color, size := 1.0) -> void:
 		return
 	l.text = text
 	l.modulate = color
-	l.pixel_size = 0.0011 * size
+	l.pixel_size = 0.0004 * size
 	l.position = at
 	l.visible = true
 	var tw := _restart_tween(l).set_parallel()
 	tw.tween_property(l, "position", at + Vector3(0, 2.5, 0), 0.8).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "modulate:a", 0.0, 0.8).set_ease(Tween.EASE_IN)
+	tw.tween_property(l, "pixel_size", 0.0011 * size, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.3)
 	tw.chain().tween_callback(l.hide)
 
 

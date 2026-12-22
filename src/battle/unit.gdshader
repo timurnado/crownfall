@@ -7,7 +7,7 @@ render_mode cull_back;
 // Model space: feet at y = 0, height `h`, facing +Z.
 // Vertex alpha: 1 body, 0.85 glowing body (lava cracks), 0.5 held item (rigid with the arm,
 // never a leg), 0 held and glowing.
-// INSTANCE_CUSTOM: r = gait phase (cycles), g = walk amount 0..1,
+// INSTANCE_CUSTOM: r = gait phase (cycles), g = walk amount 0..1 (-1: dead, no breathing),
 //                  b = status (0 none, 1 slowed, 2 poisoned, 3 frozen, 4 burning, 5 quenched), a = hit flash 0..1.
 
 uniform float h = 1.8;
@@ -76,6 +76,13 @@ void vertex() {
 		v.y += (0.5 - 0.5 * cos(2.0 * ph)) * 0.022 * h * walk;
 		v.x += sin(ph) * 0.035 * sway * walk * (v.y - hip_y) * upper;
 	}
+	// Standing units breathe: the chest swells and sinks (not while frozen or dead).
+	if (walk > -0.5 && walk < 0.999 && abs(cd.b - 3.0) > 0.5) {
+		float chest = smoothstep(hip_y, shoulder * h, v.y) * (1.0 - walk);
+		float breath = sin(TIME * 2.6 + cd.r * TAU);
+		v.y += breath * 0.012 * h * chest;
+		v.xz *= 1.0 + breath * 0.02 * chest;
+	}
 	if (wings > 0.5) {
 		// Everything above the shoulders and away from the spine flaps about the
 		// spine (Z axis) and a little about the shoulder line (X axis).
@@ -90,7 +97,7 @@ void vertex() {
 		v = mix(v, rot_x(v, 0.6 * h, -0.02 * h, flap * 0.35), wing);
 	}
 	VERTEX = v;
-	NORMAL = normalize(n);
+	NORMAL = dot(n, n) > 0.0001 ? normalize(n) : vec3(0.0, 1.0, 0.0);  // never NaN: glow would smear it
 	glow = 1.0 - smoothstep(0.1, 0.4, COLOR.a) + step(0.8, COLOR.a) * step(COLOR.a, 0.9);
 	COLOR.rgb = srgb_to_linear(COLOR.rgb);
 	status = cd;
@@ -118,9 +125,11 @@ void fragment() {
 	}
 	// Lava breathes; quenched lava dims to a dull red.
 	float g = glow * (s == 5 ? 0.2 : 0.85 + 0.15 * sin(TIME * 2.3));
-	col = mix(col, vec3(1.0, 0.92, 0.85), 0.55 * status.a);
+	col = mix(col, vec3(1.0, 0.92, 0.85), 0.5 * status.a);
 	ALBEDO = col;
-	EMISSION = vec3(1.0, 0.92, 0.85) * 0.6 * status.a + (s == 3 ? vec3(0.08, 0.12, 0.16) : (s == 4 ? vec3(0.5, 0.16, 0.03) * (0.7 + 0.3 * sin(TIME * 13.0)) : vec3(0.0))) + COLOR.rgb * g * 1.6;
+	// The flash stays under the glow threshold: brighter, it bloomed into a white
+	// blob that hid the unit it was meant to point out.
+	EMISSION = vec3(1.0, 0.92, 0.85) * 0.15 * status.a + (s == 3 ? vec3(0.08, 0.12, 0.16) : (s == 4 ? vec3(0.5, 0.16, 0.03) * (0.7 + 0.3 * sin(TIME * 13.0)) : vec3(0.0))) + COLOR.rgb * g * 1.6;
 	// Coloured rim: edges facing away from the camera glow in the type's colour,
 	// an outline that reads at game zoom on grass, ash and snow alike.
 	float fr = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), RIM_POWER);  // abs: some generated models have inward normals, which lit the whole unit

@@ -315,6 +315,12 @@ GDScript (before 10–30 ms on Frostpeak 2). The two frames left over 33 ms are 
 (16 and 8 select + build/upgrade calls in one frame, ~4.6 ms each), which a finger cannot do. The
 t = 0 frame (3–4 towers at once) is 16–26 ms now.
 
+#### Motion between sim steps (2026-12-22)
+
+The sim steps 30 times a second (`Battle.DT`), the screen draws 60 or 120. The view calls `snapshot()` before the last step of a frame and draws every enemy and projectile `_acc / DT` of the way between the two states, so motion is one step (33 ms) late but even. `tools/motion_check.tscn` at 60 fps, 1x: projectiles standing still in 53.2 % → 0.0 % of frames; spread (std / mean) of a walking enemy's steps 0.17 → 0.06.
+
+The cloud container has no Vulkan: Godot falls back to OpenGL there. Colours in its screenshots are not those of the Mobile renderer. A MultiMesh with custom data must also have `use_colors` (white), or OpenGL multiplies it by garbage.
+
 ## Phones
 
 - UI scale: on mobile `Game._apply_display` sets `content_scale_factor = clamp(4.4 / short-side-inches, 1.0, 1.7)`, so an iPhone gets ~1.7 (52-unit buttons ≈ 48 pt, 18-unit text ≈ 16 pt) and tablets stay at 1.0. Mobile is capped at 60 fps.

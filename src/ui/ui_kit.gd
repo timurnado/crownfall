@@ -63,6 +63,35 @@ static func style_button(b: Button, accent := false) -> void:
 	b.add_theme_color_override("font_disabled_color", Color(0.66, 0.63, 0.58))
 	b.add_theme_font_size_override("font_size", 18)
 	b.focus_mode = Control.FOCUS_NONE
+	if not b.has_meta("springs"):  # restyled buttons connect once
+		b.set_meta("springs", true)
+		b.button_down.connect(_spring.bind(b, 0.94, 0.06))
+		b.button_up.connect(_spring.bind(b, 1.0, 0.16))
+
+
+## Buttons give under the finger and spring back.
+static func _spring(b: Button, to: float, time: float) -> void:
+	if not b.is_inside_tree():
+		return
+	b.pivot_offset = b.size * 0.5
+	var old: Tween = b.get_meta("spring") if b.has_meta("spring") else null
+	if old and old.is_valid():
+		old.kill()
+	var tw := b.create_tween().set_ignore_time_scale()
+	tw.tween_property(b, "scale", Vector2(to, to), time).set_trans(Tween.TRANS_BACK if to == 1.0 else Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	b.set_meta("spring", tw)
+
+
+## A quick swell to draw the eye to something that changed.
+static func pulse(c: Control, amount := 1.25, time := 0.25) -> void:
+	c.pivot_offset = c.size * 0.5
+	var old: Tween = c.get_meta("pulse") if c.has_meta("pulse") else null
+	if old and old.is_valid():
+		old.kill()
+	c.scale = Vector2(amount, amount)
+	var tw := c.create_tween()
+	tw.tween_property(c, "scale", Vector2.ONE, time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	c.set_meta("pulse", tw)
 
 
 static func button(text: String, min_size := Vector2(120, 52), accent := false) -> Button:

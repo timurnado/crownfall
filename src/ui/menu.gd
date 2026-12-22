@@ -13,6 +13,7 @@ var _t := 0.0
 var _page := "title"
 var _reset_armed := false
 var _castle := Vector2.ZERO
+var _shown_page := ""
 var _codex_tab := "towers"
 var _region := ""  # campaign tab on show; empty = the region of the next level to play
 
@@ -66,6 +67,13 @@ func _rebuild() -> void:
 		"achievements": _achievements(margins)
 		"codex": _codex(margins)
 		_: _title(margins)
+	if _shown_page != _page:  # a new page glides in; a rebuilt one (locale, tab) just changes
+		_shown_page = _page
+		_root.modulate.a = 0.0
+		margins.position.y = 14.0
+		var tw := _root.create_tween().set_parallel()
+		tw.tween_property(_root, "modulate:a", 1.0, 0.16)
+		tw.tween_property(margins, "position:y", 0.0, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _vignette() -> TextureRect:

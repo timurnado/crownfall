@@ -255,10 +255,10 @@ func setup_abilities(ids: Array) -> void:
 
 func refresh(sim: SimWorld, speed: int) -> void:
 	_lives.text = str(sim.lives)
-	_gold.text = str(sim.gold)
+	_roll_gold(sim.gold)
 	_wave.text = tr("hud.wave") % [maxi(sim.wave_index + 1, 1) if sim.wave_index >= 0 else 0, sim.wave_count()]
 	var icon: IconRect = _speed_btn.find_child("Icon", true, false)
-	icon.icon = "fast" if speed > 1 else "play"
+	icon.icon = ["play", "fast", "faster"][clampi(speed, 1, 3) - 1]
 	icon.color = UiKit.GOLD if speed > 1 else UiKit.INK
 	var building := sim.state == SimWorld.STATE_BUILD
 	_start_btn.visible = building
@@ -280,6 +280,57 @@ func refresh(sim: SimWorld, speed: int) -> void:
 	for b in _upgrade_btns:
 		if is_instance_valid(b) and b.has_meta("slot"):
 			b.disabled = not sim.can_upgrade(b.get_meta("slot"), b.get_meta("branch", ""))
+
+
+## Gold rolls to its new value (a third of the way each frame, so within ~0.2 s).
+var _gold_shown := -1
+
+func _roll_gold(gold: int) -> void:
+	if _gold_shown == gold:
+		return
+	if _gold_shown < 0:
+		_gold_shown = gold
+	else:
+		var gap := gold - _gold_shown
+		_gold_shown += gap if absi(gap) < 3 else int(gap * 0.34) + signi(gap)
+	_gold.text = str(_gold_shown)
+
+
+## Lives lost: the counter jumps and the screen edges flash red.
+var _hurt: TextureRect
+
+func hurt() -> void:
+	UiKit.pulse(_lives, 1.6, 0.4)
+	if _hurt == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(0.8, 0.05, 0.02, 0.0))
+		g.set_color(1, Color(0.8, 0.05, 0.02, 0.6))
+		g.set_offset(0, 0.55)
+		var tex := GradientTexture2D.new()
+		tex.width = 64
+		tex.height = 64
+		tex.gradient = g
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 1.0)
+		_hurt = TextureRect.new()
+		_hurt.name = "Hurt"
+		_hurt.texture = tex
+		_hurt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_hurt.stretch_mode = TextureRect.STRETCH_SCALE
+		_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_hurt)
+		move_child(_hurt, 0)
+		_hurt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hurt.visible = true
+	_hurt.modulate.a = 1.0
+	var old: Tween = _hurt.get_meta("tw") if _hurt.has_meta("tw") else null
+	if old and old.is_valid():
+		old.kill()
+	var tw := _hurt.create_tween()
+	tw.tween_property(_hurt, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(_hurt.hide)
+	_hurt.set_meta("tw", tw)
 
 
 func set_wave_preview(sim: SimWorld) -> void:
@@ -305,6 +356,8 @@ func toast(text: String, color := UiKit.GOLD) -> void:
 	if _toast_tween:
 		_toast_tween.kill()
 	_toast.modulate.a = 1.0
+	_toast.reset_size()
+	UiKit.pulse(_toast, 1.18, 0.22)
 	_toast_tween = create_tween()
 	_toast_tween.tween_interval(1.6)
 	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 0.6)
@@ -445,6 +498,9 @@ func _open_panel(keep: Control = null) -> void:
 	_build_btns = {}
 	_upgrade_btn = null
 	_upgrade_btns.clear()
+	if not _context.visible:  # a fresh panel fades in; switching towers does not blink
+		_context.modulate.a = 0.0
+		_context.create_tween().tween_property(_context, "modulate:a", 1.0, 0.12)
 	_context.visible = true
 	_set_bottom_bar(false)
 	_fit_panel.call_deferred()
@@ -742,6 +798,8 @@ func _overlay_card(title: String, title_color: Color) -> VBoxContainer:
 	for c in _overlay.get_children():
 		c.queue_free()
 	_overlay.visible = true
+	_overlay.modulate.a = 0.0
+	_overlay.create_tween().tween_property(_overlay, "modulate:a", 1.0, 0.18)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(center)

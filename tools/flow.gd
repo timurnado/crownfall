@@ -13,7 +13,9 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	await _frames(5)
+	while main._swapping:
+		await get_tree().process_frame
+	await get_tree().create_timer(0.5).timeout
 	await _shot("title")
 	await _click(_find_button(main, tr("menu.settings")))
 	await _frames(3)
@@ -63,6 +65,9 @@ func _ready() -> void:
 	var level_btn := _find_button(main, tr("level.greenvale_meadow_01.name"))
 	_expect(level_btn != null and not level_btn.disabled, "level select opens with Foxglove Meadow")
 	await _click(level_btn)
+	await _frames(2)
+	while main._swapping:
+		await get_tree().process_frame
 	await _frames(6)
 	var battle: Battle = main._screen as Battle
 	_expect(battle != null, "clicking the level starts a battle")

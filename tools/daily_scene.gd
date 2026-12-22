@@ -20,9 +20,9 @@ func _ready() -> void:
 		Game.save.data.seen_enemies[id] = true
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
-	await _frames(3)
+	await _swapped(main)
 	main.show_menu("levels")
-	await _frames(4)
+	await _swapped(main)
 	_expect(_find_button(main, tr("menu.daily")) != null, "campaign page has a Daily Challenge button")
 	await _click(_find_button(main, tr("menu.daily")))
 	await _frames(3)
@@ -33,7 +33,7 @@ func _ready() -> void:
 	for id in ["greenvale_meadow_01", "greenvale_meadow_02", "greenvale_01", "greenvale_02"]:
 		Game.save.record_result(id, 2)
 	main.show_menu("levels")
-	await _frames(4)
+	await _swapped(main)
 	await _shot("daily_campaign")
 	await _click(_find_button(main, tr("menu.daily")))
 	await _frames(3)
@@ -44,7 +44,8 @@ func _ready() -> void:
 	await _shot("daily_page")
 	var shards := Game.save.shards_earned()
 	await _click(_find_button(main, tr("daily.play")))
-	await _frames(12)
+	await _frames(2)
+	await _swapped(main)
 	var battle = main._screen
 	_expect(battle is Battle and battle.daily.get("modifier", "") == today.modifier, "Play starts today's battle")
 	if not battle is Battle:
@@ -63,7 +64,7 @@ func _ready() -> void:
 	_expect(Game.save.stars_for(today.level) == 2, "the level's own stars are not touched")
 	await _shot("daily_won")
 	battle.finished.emit()
-	await _frames(4)
+	await _swapped(main)
 	_expect(_find_button(main, tr("menu.daily") + "  ✓") != null, "the button shows today is done")
 	await _click(_find_button(main, tr("menu.daily") + "  ✓"))
 	await _frames(3)
@@ -74,6 +75,13 @@ func _ready() -> void:
 	Game.save = player_save
 	_clear_save()
 	get_tree().quit()
+
+
+## Waits until the screen change (behind Main's cover) is over.
+func _swapped(main: Node) -> void:
+	while main._swapping:
+		await get_tree().process_frame
+	await get_tree().create_timer(0.5).timeout
 
 
 func _clear_save() -> void:

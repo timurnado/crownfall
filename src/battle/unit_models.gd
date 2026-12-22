@@ -220,6 +220,10 @@ static func _glb_mesh(type_id: String, low := false) -> Mesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.append_from(geo, 0, xf)
 	st.deindex()
+	# The generated files carry no normals, so units had no shading of their own
+	# (one constant direction, or a zero vector). Smooth ones, by shared position.
+	if geo.surface_get_arrays(0)[Mesh.ARRAY_NORMAL] == null:
+		st.generate_normals()
 	_add_weapons(st, type_id)
 	var out := _graded(st.commit(), type_id)
 	out.surface_set_material(0, _glb_mat)

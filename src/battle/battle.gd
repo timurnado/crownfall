@@ -5,7 +5,8 @@ extends Node3D
 
 signal finished  # player wants to leave (after result or from pause)
 
-const DT := 1.0 / 30.0
+const DT := BattleView.SIM_STEP
+const MAX_SPEED := 3  ## the speed button goes 1x, 2x, 3x, 1x
 var max_steps_per_frame := 8
 
 var level_id: String
@@ -117,7 +118,7 @@ func _ready() -> void:
 	if prewarm_enabled:
 		view.prewarm(view.ground(cam.focus))
 	_warm_frames = WARM_FRAMES
-	speed = int(Game.save.data.settings.get("speed", 1))
+	speed = clampi(int(Game.save.data.settings.get("speed", 1)), 1, MAX_SPEED)
 	Game.music.play("battle")
 	_announce_new_tower()
 
@@ -134,6 +135,8 @@ func _process(delta: float) -> void:
 		_acc += delta * speed
 		var steps := 0
 		while _acc >= DT and steps < max_steps_per_frame:
+			if _acc < DT * 2.0 or steps == max_steps_per_frame - 1:
+				view.snapshot()  # the last step of this frame: motion is drawn between it and the next
 			sim.step(DT)
 			_drain_events()
 			_acc -= DT
@@ -141,7 +144,7 @@ func _process(delta: float) -> void:
 		if steps == max_steps_per_frame:
 			_acc = 0.0  # never spiral if a frame was slow
 	_drain_events()
-	view.sync(delta)
+	view.sync(delta, clampf(_acc / DT, 0.0, 1.0), speed)
 	hud.refresh(sim, speed)
 	if _enemy_uid >= 0:
 		var e := sim.enemy_by_uid(_enemy_uid)
@@ -215,12 +218,18 @@ func _on_event(ev: Dictionary) -> void:
 			cam.shake(0.8, 0.6)
 			sfx.play("meteor_impact", -4.0)
 			hud.toast(tr("hud.dragon_landed"), UiKit.GOLD)
-		"leak": sfx.play("leak")
+		"leak":
+			sfx.play("leak")
+			if ev.lost > 0:
+				hud.hurt()
+				cam.shake(0.5, 0.35)
 		"tower_built": sfx.play("build")
 		"tower_upgraded": sfx.play("upgrade")
 		"tower_sold": sfx.play("sell")
 		"ability": sfx.play(ev.id)
-		"strike": sfx.play("meteor_impact")
+		"strike":
+			sfx.play("meteor_impact")
+			cam.shake(0.8, 0.45)
 		"victory":
 			_ended = true
 			if daily.is_empty():
@@ -246,7 +255,7 @@ func start_wave() -> void:
 
 
 func toggle_speed() -> void:
-	speed = 1 if speed > 1 else 2
+	speed = speed % MAX_SPEED + 1
 	Game.save.data.settings.speed = speed
 	Game.save.save_file()
 	sfx.play("ui_tap")

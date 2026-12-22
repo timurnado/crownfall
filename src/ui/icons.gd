@@ -51,6 +51,10 @@ func _draw() -> void:
 		"fast":
 			draw_colored_polygon(PackedVector2Array([p.call(3, 5), p.call(12, 12), p.call(3, 19)]), color)
 			draw_colored_polygon(PackedVector2Array([p.call(12, 5), p.call(21, 12), p.call(12, 19)]), color)
+		"faster":
+			for i in 3:
+				var x := 1.0 + i * 7.0
+				draw_colored_polygon(PackedVector2Array([p.call(x, 5), p.call(x + 8, 12), p.call(x, 19)]), color)
 		"compass":
 			# A ring and a needle whose red end points to the map's north.
 			draw_arc(c, 10 * u, 0, TAU, 32, color, w * 0.6)
