@@ -342,6 +342,11 @@ Mean 16.7 ms, p99 16.8–17.0 ms everywhere. The motion pass adds no frame over 
 
 Budget (`tools/perf.tscn qualities=medium`, 1920×1080, towers on every slot, far / default / near): Greenvale 1 90 / 87 / 74 draws, 534k / 536k / 446k triangles; Greenvale 6 86 / 81 / 71, 533k / 521k / 454k; Meadow 3 86 / 81 / 66, 515k / 513k / 440k; Ashen 2 75 / 76 / 67, 306k / 334k / 279k; Frostpeak 2 67 / 63 / 54, 433k / 484k / 386k. 150 extra enemies (`tools/crowd.tscn`, Greenvale 6): 106 / 108 / 114 draws, 604k / 574k / 493k. Inside 120 draws and 700k triangles everywhere.
 
+Animation check on the same GPU (`tools/clip.tscn`, 1280×720, `--fixed-fps 30 --write-movie`, frame by frame; options added: `sell=10` sells the tower in view, `leak=1` plays a leak at frame 60):
+- Head turn and recoil (cannon, ballista), hit stagger and flash, death falls, the upgrade burst: nothing broken or overdone. The ▲ of an upgrade is large at near zoom, but it ends at the size it had before the pass.
+- Sale: the sold tower's body stays in the merged tower mesh until the next merge lands from its worker thread (75–120 ms here with 18–26 towers, several times that on a phone). The 0.22 s fold played inside that full-size copy, so on a phone the tower would blink out. The fold now waits for the merge without it (`BattleView._sinking`).
+- Leak: the red edge went from 0.55 of the way out at 0.6 alpha to 0.72 at 0.42 alpha, and fades in 0.5 s instead of 0.6. Before, it tinted most of a 16:9 screen red on every leak. The shake (0.5 × distance / 115 m, 0.35 s) stays.
+
 ## Phones
 
 - UI scale: on mobile `Game._apply_display` sets `content_scale_factor = clamp(4.4 / short-side-inches, 1.0, 1.7)`, so an iPhone gets ~1.7 (52-unit buttons ≈ 48 pt, 18-unit text ≈ 16 pt) and tablets stay at 1.0. Mobile is capped at 60 fps.

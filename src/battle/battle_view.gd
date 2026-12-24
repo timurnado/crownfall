@@ -854,9 +854,22 @@ func _rebuild_tower(slot: int) -> void:
 		_merge_tower_bodies())
 
 
-## A sold tower folds into its own dust instead of blinking out.
+## A sold tower folds into its own dust instead of blinking out. While its body
+## is still in the merged mesh (the new merge lands a few frames later, longer on
+## a phone) the fold would play hidden inside that full-size copy, so it waits
+## for the merge without it.
+var _sinking: Array[Node3D] = []
+
 func _sink_tower(node: Node3D) -> void:
 	node.name = "Sold"
+	var body := node.get_node_or_null("Body") as Node3D
+	if body != null and not body.visible:
+		_sinking.append(node)
+		return
+	_fold(node)
+
+
+func _fold(node: Node3D) -> void:
 	for c in node.get_children():
 		(c as Node3D).visible = true
 	var tw := node.create_tween()
@@ -950,6 +963,10 @@ func _finish_tower_merge(gen: int, mesh: ArrayMesh, bodies: Array[MeshInstance3D
 	for body in bodies:
 		if is_instance_valid(body):
 			body.visible = false
+	for node in _sinking:
+		if is_instance_valid(node):
+			_fold(node)
+	_sinking.clear()
 	last_merge_ms = ms
 
 

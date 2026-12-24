@@ -1,16 +1,23 @@
 extends Node
-## A few seconds of close-up battle for judging animation, frame by frame:
+## A few seconds of close-up battle for judging animation, frame by frame
+## (frame 100: upgrade of slot 10, frame 150: sale of slot `sell`, default 7):
 ##   xvfb-run -a godot --path . --resolution 960x540 --fixed-fps 30 --write-movie /tmp/clip.avi res://tools/clip.tscn [-- frames=240]
 
 var battle: Battle
 var _n := 0
 var _frames := 240
+var _sell := 7
+var _leak := false
 
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("frames="):
 			_frames = int(a.substr(7))
+		if a.begins_with("sell="):  # the slot sold at frame 150 (10: the one in view)
+			_sell = int(a.substr(5))
+		if a == "leak=1":  # frame 60: what a leak does (red edges, shake)
+			_leak = true
 	Game.save = SaveGame.new("user://clip_save.json")
 	for id in Game.db.enemies:
 		Game.save.data.seen_enemies[id] = true
@@ -43,9 +50,12 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_n += 1
+	if _n == 60 and _leak:
+		battle.hud.hurt()
+		battle.cam.shake(0.5, 0.35)
 	if _n == 100:
 		battle.sim.upgrade_tower(10)
 	if _n == 150:
-		battle.sim.sell_tower(7)
+		battle.sim.sell_tower(_sell)
 	if _n >= _frames:
 		get_tree().quit()

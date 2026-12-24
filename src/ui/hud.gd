@@ -303,9 +303,11 @@ func hurt() -> void:
 	UiKit.pulse(_lives, 1.6, 0.4)
 	if _hurt == null:
 		var g := Gradient.new()
+		# A rim, not a wash: from 0.55 at 0.6 alpha it tinted most of a wide screen
+		# red, on every leak (RTX 4060 check, 2026-12-24).
 		g.set_color(0, Color(0.8, 0.05, 0.02, 0.0))
-		g.set_color(1, Color(0.8, 0.05, 0.02, 0.6))
-		g.set_offset(0, 0.55)
+		g.set_color(1, Color(0.8, 0.05, 0.02, 0.42))
+		g.set_offset(0, 0.72)
 		var tex := GradientTexture2D.new()
 		tex.width = 64
 		tex.height = 64
@@ -328,7 +330,7 @@ func hurt() -> void:
 	if old and old.is_valid():
 		old.kill()
 	var tw := _hurt.create_tween()
-	tw.tween_property(_hurt, "modulate:a", 0.0, 0.6)
+	tw.tween_property(_hurt, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(_hurt.hide)
 	_hurt.set_meta("tw", tw)
 
