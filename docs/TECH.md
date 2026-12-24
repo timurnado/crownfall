@@ -347,6 +347,8 @@ Animation check on the same GPU (`tools/clip.tscn`, 1280×720, `--fixed-fps 30 -
 - Sale: the sold tower's body stays in the merged tower mesh until the next merge lands from its worker thread (75–120 ms here with 18–26 towers, several times that on a phone). The 0.22 s fold played inside that full-size copy, so on a phone the tower would blink out. The fold now waits for the merge without it (`BattleView._sinking`).
 - Leak: the red edge went from 0.55 of the way out at 0.6 alpha to 0.72 at 0.42 alpha, and fades in 0.5 s instead of 0.6. Before, it tinted most of a 16:9 screen red on every leak. The shake (0.5 × distance / 115 m, 0.35 s) stays.
 
+Transitions (`tools/flow.tscn` recorded with `--write-movie`, mean brightness per frame): menu → battle fades to black in 0.12 s, stays black while the battle builds and warms up, then fades in over 0.3 s; battle → menu (leave, confirm) does the same. On every menu page change the whole screen brightened by half for a frame and sank back over 0.16 s: the page fade took `_root` to alpha 0 with the vignette in it. Now only the page fades and glides, and the vignette stays (no spike in the brightness trace). The speed button goes 1x → 2x → 3x → 1x with the play / fast / faster icons. Both are now checked in `flow.gd`, and so is the way back to the level select.
+
 ## Phones
 
 - UI scale: on mobile `Game._apply_display` sets `content_scale_factor = clamp(4.4 / short-side-inches, 1.0, 1.7)`, so an iPhone gets ~1.7 (52-unit buttons ≈ 48 pt, 18-unit text ≈ 16 pt) and tablets stay at 1.0. Mobile is capped at 60 fps.

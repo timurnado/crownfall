@@ -69,10 +69,12 @@ func _rebuild() -> void:
 		_: _title(margins)
 	if _shown_page != _page:  # a new page glides in; a rebuilt one (locale, tab) just changes
 		_shown_page = _page
-		_root.modulate.a = 0.0
+		# Only the page fades, not the vignette: with it the whole screen flashed
+		# bright for a frame on every page change (RTX 4060 check, 2026-12-24).
+		margins.modulate.a = 0.0
 		margins.position.y = 14.0
-		var tw := _root.create_tween().set_parallel()
-		tw.tween_property(_root, "modulate:a", 1.0, 0.16)
+		var tw := margins.create_tween().set_parallel()
+		tw.tween_property(margins, "modulate:a", 1.0, 0.16)
 		tw.tween_property(margins, "position:y", 0.0, 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
