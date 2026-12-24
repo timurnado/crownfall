@@ -135,4 +135,14 @@ Rule (owner): Hunyuan models never replace the TripoSR ones. They live in `asset
 - [x] Units have normals (the generated files carry none) and a white instance colour (without it the OpenGL renderer drew them white or neon; `tests/test_unit_normals.gd`, `docs/screenshots/84`).
 - [x] Screens fade into each other (`Main._swap`), menu pages glide in, buttons give under the finger, gold rolls, panels and overlays fade in.
 - [x] Third game speed (3x).
-- [ ] Check on a real GPU: unit brightness and rim now that units are shaded (`UnitModels.LIGHT`, `accent_strength` were tuned without normals), frame times (`tools/hitch.tscn`).
+- [x] Check on a real GPU (2026-12-24, RTX 4060, Mobile, medium; TECH.md after "Motion between sim steps"): unit brightness and rim with normals, against b49fcf8 in a worktree. Almost no change, so `UnitModels.LIGHT` and `accent_strength` stay (`docs/screenshots/85`). Frame times on Greenvale 1/6, Meadow 3, Ashen 2, Frostpeak 2: no new frame over 33 ms, and the budget holds (≤ 114 draws, ≤ 604k triangles with 150 extra enemies).
+
+### GPU check of the motion pass (2026-12-24, owner's list; resume from the first unchecked item)
+
+- [x] 1. Enemy brightness with normals: no tuning needed (screenshot 85).
+- [x] 2. Frame times: no new frame over 33 ms. One 110.9 ms frame on Ashen 2 was the OS (4.8 ms of game time, not in the rerun). Meadow 3's 32–35 ms frame at the bot's first upgrade was already there before the motion pass (b49fcf8: 34.0 / 33.9 ms). `hitch.gd` got `over=` and `compiles=1`, and every listed frame now shows enemies gone, abilities cast and lives lost.
+- [x] 3. Animations (`tools/clip.tscn`, new `sell=` and `leak=1`): a sold tower now folds after the merged tower mesh drops it. Before, on a phone, the fold played hidden inside that full-size copy and the tower blinked out. The red leak edge is thinner (0.42 alpha from 0.72 of the way out, was 0.6 from 0.55). Head turn, recoil, stagger, falls and the upgrade burst are fine.
+- [x] 4. Transitions: every menu page change flashed the whole screen bright (the fade took the vignette with it); now only the page fades. Fades into and out of battle and the 1x/2x/3x button work and are checked in `flow.gd`.
+- [x] 5. `tools/flow.tscn`: the 5 FAILs were the tool's (level tiles have no button text since 47c1c5f). It now has its own save, expects the ability tour and double-taps off the meadow's grid: 0 FAILs.
+- [x] All tests (2026-12-24): `tests/` 127 / 0 failed, 0 broken scripts; flow 25 PASS, ability_tour_check 23, pick_check 22, demo 26, scroll_check 3, menu_orbit_check, motion_check 1x and 3x: all PASS, 0 FAIL.
+- [ ] Open, not caused by this pass: 18–20 pipeline compiles around the bot's first upgrade on Meadow 3 (about 34 ms together with the bot's taps in that frame). A probe could not pin them to one part of the upgrade.
