@@ -323,6 +323,25 @@ The cloud container has no Vulkan: Godot falls back to OpenGL there. Colours in 
 
 Checked on the RTX 4060 (Vulkan, Mobile, 2026-12-24): the imported enemy GLBs do carry no normals, so `generate_normals` runs. Under Vulkan the units look almost the same with and without them (`preview_units cam=top phase=0.25`, three biomes, b49fcf8 vs f8d91d0 in a worktree): 4 % of the pixels change, their mean luma +6 % on grass, −3 % on ash, −7 % on snow, mixed per unit; the type rim shows a little more on ash (troll, orc). Nothing too dark, washed out or too bright that was not so before, so `UnitModels.LIGHT` (0.62) and `accent_strength` (0.15) stay (`docs/screenshots/85`). The harpy is the darkest unit on grass and ash, as before; its pink rim keeps it readable.
 
+#### Frame times after the motion pass (2026-12-24, RTX 4060, 1280×720, medium, vsync 60, ×3)
+
+`tools/hitch.tscn` on five levels; earlier numbers from the 2026-11-27 and 2026-12-17 tables.
+
+| Level | Before: worst / >33 / >50 ms | After f8d91d0 |
+|---|---|---|
+| Greenvale 1 | 20.0–27.3 / 0 / 0 | 24.4 / 0 / 0 |
+| Greenvale 6 | 20.0–27.3 / 0 / 0 | 25.6 / 0 / 0 |
+| Meadow 3 | 26.4 / 0 / 0 | 34.5 / 1 / 0, rerun 32.1 / 0 / 0 |
+| Ashen 2 | 21.8 / 0 / 0 | 110.9 / 1 / 1, rerun 19.5 / 0 / 0 |
+| Frostpeak 2 | 54.2 / 1 / 1 | 28.7 / 0 / 0 |
+
+Mean 16.7 ms, p99 16.8–17.0 ms everywhere. The motion pass adds no frame over 33 ms:
+- Ashen 2's 110.9 ms frame had 4.8 ms of process time, 0.3 ms render CPU, 2.0 ms GPU and no compiles, and did not come back in the rerun: the OS, not the game.
+- Meadow 3's 32–35 ms frame is the bot's first upgrade (it starts upgrading when its build plan is done), with 18–20 pipeline compiles nearby and 3 to 20 bot taps in that frame. The b49fcf8 worktree (before the motion pass) shows it too: 34.0 / 33.9 ms, 18–19 compiles, at the first upgrade. Not fixed here. Taking the upgrade apart in a probe (ring, puff, flash light, ▲, the tier-2 model as a node and merged) did not give the same set of compiles twice, because the compiles are counted when the background compile finishes. A finger makes one upgrade per tap, and the bot does several in that frame.
+- `hitch.gd` options for this: `over=MS` lists frames over MS instead of 33, `compiles=1` lists every frame with a pipeline compile; every listed frame shows enemies gone, abilities the bot cast and lives lost.
+
+Budget (`tools/perf.tscn qualities=medium`, 1920×1080, towers on every slot, far / default / near): Greenvale 1 90 / 87 / 74 draws, 534k / 536k / 446k triangles; Greenvale 6 86 / 81 / 71, 533k / 521k / 454k; Meadow 3 86 / 81 / 66, 515k / 513k / 440k; Ashen 2 75 / 76 / 67, 306k / 334k / 279k; Frostpeak 2 67 / 63 / 54, 433k / 484k / 386k. 150 extra enemies (`tools/crowd.tscn`, Greenvale 6): 106 / 108 / 114 draws, 604k / 574k / 493k. Inside 120 draws and 700k triangles everywhere.
+
 ## Phones
 
 - UI scale: on mobile `Game._apply_display` sets `content_scale_factor = clamp(4.4 / short-side-inches, 1.0, 1.7)`, so an iPhone gets ~1.7 (52-unit buttons ≈ 48 pt, 18-unit text ≈ 16 pt) and tablets stay at 1.0. Mobile is capped at 60 fps.

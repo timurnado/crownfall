@@ -6,7 +6,8 @@ extends Node
 ## Prints frame count, mean, 99th percentile and worst frame time, every frame
 ## over 33 ms with what happened in it (pipeline compilations from the
 ## renderer, enemy types seen for the first time, towers built, wave), and the
-## load time of the battle. Vsync stays on as on a phone; max fps 60.
+## load time of the battle. over=25: list frames over 25 ms instead of 33
+## (the summary counts them too). compiles=1: list every frame with a pipeline compile. Vsync stays on as on a phone; max fps 60.
 
 const HITCH_MS := 33.0
 const COMPILE_MONITORS := [
@@ -26,6 +27,9 @@ var _towers := 0
 var _running := false
 var _t0 := 0.0
 var _bot_ms := []  # [time, ms] of the bot's own taps (build, upgrade) over 8 ms
+var _cast := []  # abilities the bot cast since the last frame
+var _last_enemies := 0
+var _last_lives := -1
 
 
 func _ready() -> void:
@@ -101,10 +105,12 @@ func _ready() -> void:
 			if lead == null or e.progress() > lead.progress():
 				lead = e
 		if lead and lead.progress() > 0.45:
-			sim.cast_ability("meteor", lead.pos)
-			sim.cast_ability("frost_nova", lead.pos)
+			for id in ["meteor", "frost_nova"]:
+				if sim.cast_ability(id, lead.pos):
+					_cast.append(id)
 		if lead and lead.progress() > 0.85:
-			sim.cast_ability("barrier", lead.pos)
+			if sim.cast_ability("barrier", lead.pos):
+				_cast.append("barrier")
 		await get_tree().process_frame
 	_running = false
 	_report(load_ms, load_compiles)
@@ -131,9 +137,15 @@ func _process(_delta: float) -> void:
 			new_types.append(e.type_id)
 	var built := battle.sim.towers.size() - _towers
 	_towers = battle.sim.towers.size()
-	if ms > HITCH_MS:
+	var gone := maxi(0, _last_enemies - battle.sim.enemies.size())
+	_last_enemies = battle.sim.enemies.size()
+	var cast := _cast
+	_cast = []
+	var lost := maxi(0, _last_lives - battle.sim.lives) if _last_lives >= 0 else 0
+	_last_lives = battle.sim.lives
+	if ms > float(args.get("over", HITCH_MS)) or (new_compiles > 0 and args.get("compiles", "0") == "1"):
 		hitches.append({"t": Time.get_ticks_msec() / 1000.0 - _t0, "ms": ms, "compiles": new_compiles, "wave": battle.sim.wave_index + 1,
-			"enemies": battle.sim.enemies.size(), "new": new_types, "built": built,
+			"enemies": battle.sim.enemies.size(), "new": new_types, "built": built, "gone": gone, "cast": cast, "lost": lost,
 			"process": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 			"cpu": RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu(),
 			"gpu": RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())})
@@ -164,8 +176,8 @@ func _report(load_ms: float, load_compiles: int) -> void:
 		args.level, RenderingServer.get_video_adapter_name(), args.quality, args.speed, n, mean, p99, worst, hitches.size(), over50,
 		load_ms, load_compiles, battle.sim.state, battle.sim.wave_index + 1])
 	for h in hitches:
-		print("  hitch t=%6.1fs %6.1f ms  compiles %3d  wave %2d  enemies %3d  new %s  built %d  (last frame: process %.1f ms, render cpu %.1f, gpu %.1f)" % [
-			h.t, h.ms, h.compiles, h.wave, h.enemies, h.new, h.built, h.process, h.cpu, h.gpu])
+		print("  hitch t=%6.1fs %6.1f ms  compiles %3d  wave %2d  enemies %3d (-%d)  new %s  built %d  cast %s  lives -%d  (last frame: process %.1f ms, render cpu %.1f, gpu %.1f)" % [
+			h.t, h.ms, h.compiles, h.wave, h.enemies, h.gone, h.new, h.built, h.cast, h.lost, h.process, h.cpu, h.gpu])
 	for b in _bot_ms:
 		print("  bot actions t=%6.1fs took %.1f ms over %d taps (select + menu %.1f, build/upgrade + panel %.1f, deselect %.1f) %s" % b)
 	if args.has("csv"):
