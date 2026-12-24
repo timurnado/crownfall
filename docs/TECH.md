@@ -321,6 +321,8 @@ The sim steps 30 times a second (`Battle.DT`), the screen draws 60 or 120. The v
 
 The cloud container has no Vulkan: Godot falls back to OpenGL there. Colours in its screenshots are not those of the Mobile renderer. A MultiMesh with custom data must also have `use_colors` (white), or OpenGL multiplies it by garbage.
 
+Checked on the RTX 4060 (Vulkan, Mobile, 2026-12-24): the imported enemy GLBs do carry no normals, so `generate_normals` runs. Under Vulkan the units look almost the same with and without them (`preview_units cam=top phase=0.25`, three biomes, b49fcf8 vs f8d91d0 in a worktree): 4 % of the pixels change, their mean luma +6 % on grass, −3 % on ash, −7 % on snow, mixed per unit; the type rim shows a little more on ash (troll, orc). Nothing too dark, washed out or too bright that was not so before, so `UnitModels.LIGHT` (0.62) and `accent_strength` (0.15) stay (`docs/screenshots/85`). The harpy is the darkest unit on grass and ash, as before; its pink rim keeps it readable.
+
 ## Phones
 
 - UI scale: on mobile `Game._apply_display` sets `content_scale_factor = clamp(4.4 / short-side-inches, 1.0, 1.7)`, so an iPhone gets ~1.7 (52-unit buttons ≈ 48 pt, 18-unit text ≈ 16 pt) and tablets stay at 1.0. Mobile is capped at 60 fps.
