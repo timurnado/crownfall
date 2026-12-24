@@ -11,6 +11,9 @@ func _ready() -> void:
 		if a.begins_with("out="):
 			out = a.substr(4)
 	DirAccess.make_dir_recursive_absolute(out)
+	# A fresh save of its own: the flow expects a new player (only the first meadow
+	# open, every hint unseen) and must not touch the player's own save.
+	Game.save = SaveGame.new("user://flow_save.json")
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	while main._swapping:
@@ -47,7 +50,7 @@ func _ready() -> void:
 	await _click(_find_button(main, tr("menu.play")))
 	await _frames(3)
 	await _shot("levels")
-	_expect(_find_button(main, tr("level.greenvale_06.name")) != null and _find_button(main, tr("level.greenvale_01.name")) != null,
+	_expect(_find_tile(main, "greenvale_06") != null and _find_tile(main, "greenvale_01") != null,
 		"level select lists the Greenvale road levels")
 	var shards_btn: Button = null
 	for n in main.find_children("*", "Button", true, false):
@@ -62,7 +65,7 @@ func _ready() -> void:
 		await _click(_find_button(main, tr("menu.back")))
 		await _frames(3)
 	# The campaign opens on the first meadow (open field): every player can start there.
-	var level_btn := _find_button(main, tr("level.greenvale_meadow_01.name"))
+	var level_btn := _find_tile(main, "greenvale_meadow_01")
 	_expect(level_btn != null and not level_btn.disabled, "level select opens with Foxglove Meadow")
 	await _click(level_btn)
 	await _frames(2)
@@ -94,6 +97,11 @@ func _ready() -> void:
 		battle.build_selected("archer")
 		_expect(battle.sim.towers.has(cell), "tower built on the meadow")
 		battle.deselect()
+		await _frames(3)
+		# The first meadow walks through the abilities next (ability_tour_check.tscn
+		# tests the tour itself); skipped here, the wave hint follows.
+		_expect(battle.hud.ability_tour_visible(), "then the ability tour opens")
+		battle.get_node("Tutorial").tour_skip()
 		await _frames(3)
 		_expect(battle.hud._tip_label.text == tr("hint.start_field"), "third hint: start the wave")
 		await _shot("hint_start")
@@ -132,7 +140,16 @@ func _ready() -> void:
 		battle.cam.zoom_by(10.0)
 		await _frames(20)
 		var far := battle.cam._target_distance
-		var centre := get_viewport().get_final_transform() * (get_viewport().get_visible_rect().size * 0.5)
+		# Off the meadow's grid: on a cell the first tap selects it and the second
+		# one is a selection too (Battle._on_double_tap), so look for open ground.
+		battle.deselect()
+		var canvas := get_viewport().get_visible_rect().size * 0.5
+		for p in [Vector2(0.5, 0.5), Vector2(0.1, 0.5), Vector2(0.9, 0.5), Vector2(0.5, 0.15), Vector2(0.5, 0.85), Vector2(0.1, 0.15), Vector2(0.9, 0.85)]:
+			var q: Vector2 = get_viewport().get_visible_rect().size * p
+			if battle._pick_cell(q) < 0 and battle.tower_at(q) < 0:
+				canvas = q
+				break
+		var centre := get_viewport().get_final_transform() * canvas
 		for k in 2:
 			for pressed in [true, false]:
 				var ev := InputEventMouseButton.new()
@@ -148,6 +165,14 @@ func _ready() -> void:
 		var f0 := battle.cam._target_focus
 		await _frames(10)
 		_expect(battle.cam._target_focus.distance_to(f0) > 1.0, "a fling keeps the camera gliding")
+		# the speed button goes 1x, 2x, 3x and back to 1x
+		battle.speed = 1
+		var seen := []
+		for k in 3:
+			await _click(battle.hud._speed_btn)
+			await _frames(1)
+			seen.append([battle.speed, (battle.hud._speed_btn.find_child("Icon", true, false) as IconRect).icon])
+		_expect(seen == [[2, "fast"], [3, "faster"], [1, "play"]], "speed button cycles 1x, 2x, 3x, 1x %s" % [seen])
 		battle.set_paused(true)
 		await _frames(2)
 		var leave := _find_button(main, tr("hud.quit"))
@@ -155,7 +180,15 @@ func _ready() -> void:
 		await _frames(2)
 		_expect(main._screen == battle and leave.text == tr("hud.confirm_leave"), "leaving asks for a second tap")
 		await _shot("pause_confirm")
-		battle.set_paused(false)
+		await _click(leave)
+		await _frames(2)
+		_expect(main._swapping and main._cover.visible, "the second tap fades out to the menu")
+		while main._swapping:
+			await get_tree().process_frame
+		await get_tree().create_timer(0.4).timeout
+		_expect(main._screen is MenuScreen and not main._cover.visible, "back on the level select, the cover gone")
+		_expect(_find_tile(main, "greenvale_meadow_01") != null, "the level select lists the levels again")
+		await _shot("back_to_levels")
 	print("\n".join(report))
 	get_tree().quit()
 
@@ -165,6 +198,15 @@ func _find_button(root: Node, text: String) -> Button:
 		if n.text == text and n.is_visible_in_tree():
 			return n
 	return null
+
+
+## A level tile on the campaign page: a button without text, its name in a label inside.
+func _find_tile(root: Node, level_id: String) -> Button:
+	var label := _find_label(root, tr(Game.db.levels[level_id].name_key))
+	var n: Node = label
+	while n != null and not n is Button:
+		n = n.get_parent()
+	return n as Button
 
 
 func _find_label(root: Node, text: String) -> Label:
